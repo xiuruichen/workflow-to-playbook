@@ -148,6 +148,9 @@ def main(argv: list[str] | None = None) -> int:
     el.add_argument("--llm", action="store_true", help="a local model writes the questions and reads your answers (needs the local model)")
     el.add_argument("--questions", default="v0_open", help="question strategy for --llm (see playbook/interview_prompts.py), or 'template'")
     el.add_argument("sessions", nargs="*", help="session ids or paths (default: every session with decisions)")
+    md = sub.add_parser("ml-demo", help="fast simulation: ML engineers triaging runs (senior vs junior, 4 difficulty tiers); writes AGENTS.md files")
+    md.add_argument("--out", type=Path, default=Path("ml-demo"))
+    md.add_argument("--seeds", type=int, default=3)
     rp = sub.add_parser("replay", help="test whether the judgment calls reproduce your later decisions (fit on the earliest 70%%)")
     rp.add_argument("sessions", nargs="*", help="session ids or paths (default: every session with decisions)")
     rp.add_argument("--model", action="store_true", help="also ask the local model to decide with and without the judgment section (slow on a laptop)")
@@ -167,6 +170,13 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--ratios", action="store_true", help="report/elicit: also try ratios of readouts as features")
     pl.add_argument("--out", type=Path, help="make: page path (default pilot.html); report: report path (default pilot_report.md)")
     args = p.parse_args(argv)
+
+    if args.cmd == "ml-demo":
+        from . import mlsim
+
+        print(mlsim.write_demo(args.out, args.seeds))
+        print(f"\nWrote {args.out}/report.md, AGENTS.senior.md, AGENTS.junior.md")
+        return 0
 
     from .recorder import import_video, is_archived, list_sessions, record_session, resolve_session
 

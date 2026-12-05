@@ -39,6 +39,7 @@ from .elicit import Answer, apply_answers
 from .generator import review_reasons
 from .knowledge import annotate_playbook
 from .models import InputVariable, Playbook, Step
+from .security import redact
 
 MAX_NAME = 64  # Agent Skills frontmatter limits
 MAX_DESCRIPTION = 1024
@@ -304,6 +305,17 @@ def _judgment_md(j: dict) -> list[str]:
     return out + [""]
 
 
+def render_agents_md(judgment: dict | None, source: str = "recorded decisions") -> str:
+    """A drop-in AGENTS.md / CLAUDE.md section for a coding agent: only the judgment, no step procedure."""
+    if not judgment:
+        return "# Training-run triage judgment\n\nNot enough recorded decisions yet (need about 6; 20-40 is better).\n"
+    body = _judgment_md(judgment)[2:]  # drop the "## Judgment calls" heading, we write our own
+    return redact("\n".join(["# Training-run triage judgment", "",
+                      f"Source: {source}. Unwritten rules of when to stop, restart or leave a run alone, "
+                      "inferred from observed behaviour. Read before acting on a training run; "
+                      "never act on a rule below if it says to ask first.", ""] + body))
+
+
 def render_skill_md(pb: Playbook, skill: dict | None = None) -> str:
     sk = skill or build_skill(pb)
     # JSON strings are valid YAML scalars, so the frontmatter needs no YAML library.
@@ -350,7 +362,8 @@ def render_skill_md(pb: Playbook, skill: dict | None = None) -> str:
 def skill_files(pb: Playbook, judgment: dict | None = None) -> dict[str, str]:
     """{filename: text}, e.g. for a download, without touching the disk."""
     sk = build_skill(pb, judgment)
-    return {"SKILL.md": render_skill_md(pb, sk), "skill.json": json.dumps(sk, indent=2, ensure_ascii=False) + "\n"}
+    return {"SKILL.md": redact(render_skill_md(pb, sk)),
+            "skill.json": redact(json.dumps(sk, indent=2, ensure_ascii=False) + "\n")}
 
 
 def write_skill(pb: Playbook, out_dir: Path, judgment: dict | None = None) -> Path:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import socket
 from pathlib import Path
 from urllib.parse import urlparse
@@ -69,3 +70,26 @@ def check_storage(path: Path, allow_synced: bool) -> None:
             f"{path} is inside a {service} folder, so recordings would be uploaded to the cloud. "
             "Use the default local data folder (unset SESSIONS_DIR), or set ALLOW_SYNCED_DIR=true to override."
         )
+
+
+# Secrets that turn up in terminals, run commands and configs. Patterns favour precision on well-known
+# token shapes; the generic `key=value` rule catches the rest. This reduces leaks, it does not prove none.
+_SECRET_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+    re.compile(r"\b(?:sk|pk)-[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\bhf_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
+    re.compile(r"(?i)(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*\S{8,}"),
+    re.compile(r"(?i)(WANDB_API_KEY\s*=\s*)\S+"),
+    re.compile(r"\b[0-9a-f]{40}\b"),  # W&B keys and git-style hashes: a 40-hex string is never worth keeping
+]
+
+
+def redact(text: str) -> str:
+    """Replace likely secrets in text with [REDACTED]."""
+    for pat in _SECRET_PATTERNS:
+        text = pat.sub(lambda m: (m.group(1) if pat.groups else "") + "[REDACTED]", text)
+    return text
