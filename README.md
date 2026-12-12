@@ -95,6 +95,9 @@ playbook log --run r12 spikes=3 batch_size=512 --did "Stop run" --why "diverging
 playbook ingest checks.csv                  # columns run,time,action plus readouts; a blank action means nobody looked and is skipped
 playbook ingest metrics.csv --checks checks.csv   # each check takes the latest metrics of its run at or before it
 playbook learn                              # fit rules, write judgment.json; every rule starts unreviewed, and unreviewed rules only ever make `judge` ask
+playbook review                             # read each rule in plain words: approve, edit, reject or skip; then answer questions about checks no rule explains
+playbook review --approve-all --yes         # scripted: approve everything and print each rule (for tests and CI)
+playbook agents-md                          # write the approved rules into CLAUDE.md (or AGENTS.md) between markers, leaving the rest of the file alone
 playbook judge --readouts '{"spikes": 3, "batch_size": 512}' --previous '{"batch_size": 512}'
 ```
 

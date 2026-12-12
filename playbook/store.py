@@ -103,14 +103,15 @@ def _locked(path: Path):
         os.close(fd)
 
 
-def write_atomic(path: Path, text: str) -> None:
-    """Replace the file in one step, so a crash leaves the old text or the new, never half of it."""
-    with _locked(path):
+def write_atomic(path: Path, text: str, shared: bool = False) -> None:
+    """Replace the file in one step, so a crash leaves the old text or the new, never half of it. `shared` is for a file that belongs to the
+    user's project (CLAUDE.md): no lock file beside it, and the usual permissions instead of owner-only."""
+    with (contextlib.nullcontext() if shared else _locked(path)):
         tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
         try:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-                f.write(text)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if shared else 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(text.encode("utf-8"))
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, path)
@@ -304,3 +305,25 @@ def log_check(run: str, readouts: dict, did: str, why: str = "", facts: dict | N
     rec["outcome"] = known_outcome(rec["outcome"]) if rec["outcome"] != NONE else NONE
     add_checks([rec])
     return rec
+
+
+def read_answers() -> list:
+    """The engineer's answers (elicit.Answer), or a plain message naming the damaged line."""
+    from . import elicit
+
+    path = answers_path()
+    out = []
+    if path.is_file():
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.strip():
+                try:
+                    out.append(elicit.Answer(**json.loads(line)))
+                except (ValueError, TypeError) as exc:
+                    raise StoreError(f"{path} line {n} is not a valid answer ({exc}). Fix or delete that line; nothing was changed.") from None
+    return out
+
+
+def write_answers(answers: list) -> None:
+    from dataclasses import asdict
+
+    write_atomic(answers_path(), "".join(json.dumps(redact_data(asdict(a)), ensure_ascii=False) + "\n" for a in answers))

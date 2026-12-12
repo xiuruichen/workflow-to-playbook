@@ -9,7 +9,7 @@ from pathlib import Path
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md")
 
 
 def add_parsers(sub) -> None:
@@ -25,6 +25,12 @@ def add_parsers(sub) -> None:
     ig.add_argument("path", type=Path, help="a CSV with columns run, time, action and the readouts, or a metrics CSV when --checks is given")
     ig.add_argument("--checks", type=Path, help="a CSV of run, time, action: the moments you looked; each takes the latest metrics of that run at or before it")
     ig.add_argument("--run", help="the run's name when the file has no run column (default: the file name)")
+    rv = sub.add_parser("review", help="read each learned rule in plain words and approve, edit, reject or skip it (unapproved rules never drive an answer)")
+    rv.add_argument("--list", action="store_true", help="only list the rules and their status")
+    rv.add_argument("--approve-all", action="store_true", help="approve every rule without reading it (prints each one); needs --yes")
+    rv.add_argument("--yes", action="store_true", help="with --approve-all: do not ask")
+    am = sub.add_parser("agents-md", help="write the approved rules into CLAUDE.md (or AGENTS.md) between playbook markers, leaving the rest of the file alone")
+    am.add_argument("path", nargs="?", type=Path, help="default: CLAUDE.md, or AGENTS.md if that is the one that exists")
     sub.add_parser("learn", help="fit rules from your logged checks and write judgment.json (nothing drives an answer until you approve it)")
 
 
@@ -55,6 +61,26 @@ def _dispatch(args, ask, say) -> int:
         from . import learn
 
         learn.learn(say)
+        return 0
+    if args.cmd == "review":
+        from . import review
+
+        if args.list:
+            review.listing(say)
+        elif args.approve_all:
+            if not args.yes:
+                raise UserError("--approve-all approves every rule without you reading it. Add --yes if that is what you want.")
+            review.approve_all(say)
+        elif sys.stdin is not None and sys.stdin.isatty():
+            review.review_rules(ask, say)
+        else:
+            review.listing(say)
+            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or use --approve-all --yes.")
+        return 0
+    if args.cmd == "agents-md":
+        from . import review
+
+        say(f"Wrote the approved rules to {review.write_agents_md(args.path)}.")
         return 0
     return 1
 
