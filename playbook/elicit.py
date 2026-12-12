@@ -20,12 +20,13 @@ from __future__ import annotations
 
 import json
 import statistics
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
 from . import induce
 from .decisions import Decision, slug
+from .files import DataError, write_text
 
 N_SIMILAR = 3
 
@@ -107,15 +108,56 @@ def tag_candidates(q: Question, questions: list[Question]) -> list[Decision]:
     return out
 
 
-def apply_answers(decisions: list[Decision], answers: list[Answer]) -> list[Decision]:
-    """Add each answer's fact as a feature: 1.0 on the decisions it was tagged on, 0.0 elsewhere."""
-    for a in answers:
-        if not a.fact:
+DERIVED = ("changed_", "delta_")  # prefixes of the features computed from a readout and its previous value
+
+
+def is_readout_name(name: str, readouts) -> bool:
+    """True if `name` already means a value on screen (or its change), so it cannot also name a fact: one feature would replace the other, and
+    every rule about that value would silently be about the fact instead."""
+    name = slug(name)
+    return name in readouts or any(name.startswith(p) and name[len(p):] in readouts for p in DERIVED)
+
+
+def ask_fact(ask, say, decisions: list[Decision]) -> str | None:
+    """Ask for the name of a condition (optional). The name of a readout is not accepted: it already means the number on screen."""
+    readouts = {n for d in decisions for n in d.readouts}
+    while fact := ask("Name the condition in a few words (optional): ").strip():
+        if not slug(fact):
+            say("A condition's name needs at least one letter a-z or digit, for example warming up. Type one, or press Enter for none.")
             continue
-        name, tagged = slug(a.fact), {a.key, *a.also}
+        if not is_readout_name(fact, readouts):
+            return fact
+        say(f"{slug(fact)} is already the name of a value you log. Give the condition another name (what was special about this case?), or press Enter for none.")
+    return None
+
+
+def apply_answers(decisions: list[Decision], answers: list[Answer]) -> list[Decision]:
+    """Add each named condition as a 0/1 feature: 1.0 on the decisions it was tagged on. Answers naming the same condition are one claim, tagged
+    piece by piece, so their decisions are united, also with any the condition was already stated on. A condition named like a readout is left out."""
+    readouts = {n for d in decisions for n in d.readouts}
+    tagged: dict[str, set[str]] = {}
+    for a in answers:
+        if a.fact and slug(a.fact) and not is_readout_name(a.fact, readouts):
+            tagged.setdefault(slug(a.fact), set()).update({a.key, *a.also})
+    for name, keys in tagged.items():
         for d in decisions:
-            d.features[name] = 1.0 if key(d) in tagged else 0.0
+            d.features[name] = 1.0 if key(d) in keys else d.features.get(name, 0.0)
     return decisions
+
+
+def apply_last(decisions: list[Decision], answers: list[Answer]) -> list[Decision]:
+    """How the published runs (H4, E5, amendment 4) applied answers: one by one, so the last answer naming a condition replaces the cases the earlier
+    ones tagged. Kept only so that those numbers can be reproduced; everything else uses `apply_answers`."""
+    for a in answers:
+        if a.fact:
+            tagged = {a.key, *a.also}
+            for d in decisions:
+                d.features[slug(a.fact)] = 1.0 if key(d) in tagged else 0.0
+    return decisions
+
+
+def copies(decisions: list[Decision]) -> list[Decision]:
+    return [replace(d, features=dict(d.features)) for d in decisions]
 
 
 def vet(decisions: list[Decision], answers: list[Answer]) -> tuple[list[Answer], list[Answer]]:
@@ -130,8 +172,8 @@ def vet(decisions: list[Decision], answers: list[Answer]) -> tuple[list[Answer],
     dropped: list[Answer] = []
 
     def score(extra: list[Answer]) -> tuple[float, int]:
-        copy = [Decision(**{**d.__dict__, "features": dict(d.features)}) for d in decisions]
-        apply_answers(copy, extra)
+        copy = copies(decisions)
+        apply_last(copy, extra)
         return induce.accuracy(induce.fit(copy), copy), len(induce.disagreements(copy))
 
     groups: dict[str, list[Answer]] = {}
@@ -152,33 +194,35 @@ def vet(decisions: list[Decision], answers: list[Answer]) -> tuple[list[Answer],
 def save_answers(answers: list[Answer], path: Path) -> None:
     """Write the answers in one step (a crash leaves the old file or the new). The person's words are passed through `security.redact` first:
     an answer can mention a key or a password."""
-    import os
-    import uuid
-
     from .security import redact_data
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
-    tmp.write_text("".join(json.dumps(redact_data(asdict(a)), ensure_ascii=False) + "\n" for a in answers), encoding="utf-8")
-    os.replace(tmp, path)
+    write_text(path, "".join(json.dumps(redact_data(asdict(a)), ensure_ascii=False) + "\n" for a in answers))
 
 
 def load_answers(path: Path) -> list[Answer]:
     if not path.is_file():
         return []
-    return [Answer(**json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    out = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.strip():
+            try:
+                out.append(Answer(**json.loads(line)))
+            except (ValueError, TypeError) as exc:
+                raise DataError(f"{path} line {n} is not a valid answer ({exc}). Fix or delete that line; nothing was changed.") from None
+    return out
 
 
 def effect(decisions: list[Decision], answers: list[Answer]) -> dict:
     """What the answers changed: the rule and how many decisions it explains, before and after.
 
     Both are measured on the decisions the person was asked about plus all others, using the
-    rule fitted on everything (training accuracy), and by leave-one-out disagreements.
+    rule fitted on everything (training accuracy), and by leave-one-out disagreements. The decisions given are not changed.
     """
     before_tree = induce.fit(decisions)
     before = {"rule": induce.rules(before_tree), "accuracy": induce.accuracy(before_tree, decisions),
               "unexplained": len(induce.disagreements(decisions))}
-    apply_answers(decisions, answers)
+    decisions = apply_answers(copies(decisions), answers)
     after_tree = induce.fit(decisions)
     after = {"rule": induce.rules(after_tree), "accuracy": induce.accuracy(after_tree, decisions),
              "unexplained": len(induce.disagreements(decisions))}

@@ -12,7 +12,7 @@ from numbers import Real
 
 from . import induce
 from .decisions import Decision, slug
-from .elicit import Answer, apply_answers
+from .elicit import DERIVED, Answer, apply_answers, is_readout_name
 from .security import redact
 
 ASK = "ask a human"
@@ -70,8 +70,11 @@ def build_judgment(decisions: list[Decision], answers: list[Answer] | None = Non
         later = None if held_out is None else round(held_out, 3)
     used = {p for f in induce.features_used(tree) if not f.startswith(("changed_", "delta_")) for p in f.split("/")}
     names = sorted({f for d in decisions for f in d.readouts} & used)  # a value the rules ignore can drift freely
-    tagged = {slug(a.fact): len({a.key, *a.also}) for a in answers if a.fact}
-    stated = [{"fact": a.fact, "reason": a.reason, "decisions_tagged": tagged.get(slug(a.fact), 0), "asked_at": a.asked_at}
+    tagged: dict[str, set[str]] = {}
+    for a in answers:
+        if a.fact:
+            tagged.setdefault(slug(a.fact), set()).update({a.key, *a.also})
+    stated = [{"fact": a.fact, "reason": a.reason, "decisions_tagged": len(tagged[slug(a.fact)]) if a.fact else 0, "asked_at": a.asked_at}
               for a in answers if a.fact or a.reason]
     stated += [{"fact": f, "reason": "stated when the check was logged", "decisions_tagged": n, "asked_at": None}
                for f, n in (stated_facts or {}).items() if f not in tagged]
@@ -224,10 +227,10 @@ def _words(given) -> dict[str, str]:
     if given is None:
         return {}
     if not isinstance(given, dict):
-        raise InputError(f"words on screen must be a JSON object of labels to words, not {type(given).__name__}")
+        raise InputError(f"screen_words must be a JSON object of labels to words, not {type(given).__name__}")
     bad = {k: v for k, v in given.items() if not isinstance(v, str) or not v.strip()}
     if bad:
-        raise InputError(f"words on screen: {next(iter(bad))!r} must be a non-empty word, not {next(iter(bad.values()))!r}")
+        raise InputError(f"screen_words: {next(iter(bad))!r} must be a non-empty word, not {next(iter(bad.values()))!r}")
     return {slug(str(k)): v.strip().lower() for k, v in given.items()}
 
 
@@ -299,6 +302,20 @@ def _names_in(feature: str) -> set[str]:
     return set(feature.split("/")) if "/" in feature else {feature.split("=", 1)[0]}
 
 
+def _one_meaning(judgment: dict, used: list[str], readouts: dict, facts: dict, fact_names: set[str]) -> None:
+    """Refuse a fact that is really a readout, and a number that is really a fact. `facts={"spikes": true}` would otherwise be read as spikes = 1 and
+    could get a confident answer although no number was given."""
+    numbers = set(judgment.get("basis", {}).get("readouts_seen", [])) | set(judgment.get("basis", {}).get("observed_ranges", {}))
+    for f in used:
+        if f.startswith(DERIVED) or "/" in f:
+            numbers |= _names_in(f)
+    numbers -= {n for n in numbers if "/" in n}
+    if wrong := sorted(f for f in facts if is_readout_name(f, numbers)):
+        raise InputError(f"{', '.join(wrong)} is a readout (a number on screen), not a fact. Pass its value in the readouts; if you cannot see it, leave it out")
+    if wrong := sorted(n for n in readouts if n in fact_names and n not in numbers):
+        raise InputError(f"{', '.join(wrong)} is a fact the engineer states (true or false), not a readout. Pass it in facts; if nobody told you, leave it out")
+
+
 def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: bool) -> dict:
     raw = [r for r in (readouts, previous, cats, facts) if isinstance(r, dict)]
     readouts, previous = _numbers("readouts", readouts), _numbers("previous readouts", previous)
@@ -312,6 +329,7 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
     known = fact_names | set(judgment.get("basis", {}).get("readouts_seen", [])) | {p for n in judgment.get("basis", {}).get("observed_ranges", {}) for p in n.split("/")}
     for f in used:
         known |= _names_in(f)
+    _one_meaning(judgment, used, readouts, facts, fact_names)
     unrecognised = list(dict.fromkeys(str(k) for r in raw for k in r if slug(str(k)) not in known))
     if (far := _out_of_range(judgment, used, readouts)):
         return _answer(ASK, far, unrecognised=unrecognised)

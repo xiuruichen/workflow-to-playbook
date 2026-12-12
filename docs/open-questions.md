@@ -20,7 +20,14 @@
 - OCR can drop the space in a label (`Batchsize`). Names that differ only by underscores are merged (`decisions.unify_names`); other variants, two spellings on one screen, and category labels are not.
 - The decision log needs readouts as `Label: value` text; charts and unlabelled numbers are not read.
 - A long recording of many checks needs `--dwell` and `--navigation`; nothing infers which controls only move to the next item (experiment E7).
-- `decisions.add_ratios` is switched on per call site (`--ratios`), not stored with the log.
+- `export --judgment` and `replay` fit the plain tree, not the automatic choice (`fit_auto`), so a rule about a rate appears there only if ratios were added. The agent tests (H5, H19) measured it that way; changing it needs a new amendment and fresh seeds.
+- `decisions.add_ratios` is switched on per call site (`--ratios`), not stored with the log. `fit_auto` ignores ratios added beforehand and tries its own.
+- `judge` checks ranges only for the readouts its rules use. An absurd value in a readout no rule uses does not make it ask, because values such as a run number are always new.
+- In low-power mode the model can list one action twice where two windows meet (no merge pass). Two steps with the same title within a second are probably one.
+- A recording that is killed leaves its events and screenshots but no `manifest.json`, and there is no command to recover it.
+- The password check in the recorder needs the control to say it is a password field or a telling name (Windows only). A terminal prompt is not recognised.
+- `examples/city-population-lookup` is a snapshot made by an older version; its `skill.json` is not the current format.
+- There is no `playbook doctor` to collect versions and settings for a bug report without private content.
 
 ## Engineer beta: open questions and facts to quote carefully
 
@@ -43,6 +50,6 @@ Facts to get right when describing results:
 
 Known problems found while preparing the beta (the red CI after `fb6d70e` was dependency drift, not that commit: `opencv-python` 5.1 broke OCR on Python 3.12, and `openai` 3.63 reads fields the old test fixture did not provide):
 
-- `elicit.key` formats time with `:g`, so real timestamps with more than 6 digits collide.
-- `decisions.add_context` compares `changed_x` and `delta_x` with the previous decision of any session, so mixed runs give wrong "just changed" values.
+- (Research tools only; the beta gives every check its own id and compares within a run.) `elicit.key` formats time with `:g`, so real timestamps with more than 6 digits collide.
+- (Research tools only, same reason.) `decisions.add_context` compares `changed_x` and `delta_x` with the previous decision of any session, so mixed runs give wrong "just changed" values.
 

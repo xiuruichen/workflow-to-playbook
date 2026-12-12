@@ -207,7 +207,7 @@ def normalise_names(items, what: str, convert=lambda k, v: v) -> dict:
 def make_check(run: str, readouts: dict, outcome: str, *, words: dict | None = None, facts: dict | None = None, why: str = "",
                source: str = "engineer", at: float | None = None, id: str | None = None, confirmed: bool | None = None) -> dict:
     """One check as it is stored. Names are normalised (`Batch size` -> `batch_size`) and text is redacted; a wrong-typed value is an error."""
-    for what, given, example in (("readouts", readouts, '{"spikes": 3}'), ("labels ", words, '{"vendor": "known"}'), ("facts", facts, '{"warmup": true}')):
+    for what, given, example in (("readouts", readouts, '{"spikes": 3}'), ("screen_words", words, '{"vendor": "known"}'), ("facts", facts, '{"warmup": true}')):
         if given is not None and not isinstance(given, dict):  # an agent once passed the engineer's whole sentence as words
             raise StoreError(f"The {what} must be names with values, for example {example}, not {type(given).__name__}. Put the engineer's own explanation in why.")
     run = redact(str(run or "").strip())
@@ -264,6 +264,28 @@ def read_checks() -> list[dict]:
     return out
 
 
+def _check_names(records: list[dict], stored: list[dict]) -> None:
+    """Refuse a name that would mean two things: a number on one check and a stated fact on another (the rules could not tell them apart), or a readout
+    called changed_x or delta_x, which are the names of computed features. A report by an agent that you have not confirmed cannot reserve a name."""
+    from . import elicit
+
+    trusted = [c for c in stored if c.get("source") != "agent-reported" or c.get("confirmed")]
+    readouts = {n for c in [*trusted, *records] for n in c["readouts"]}
+    facts = {f for c in [*trusted, *records] for f in c.get("facts", {})} | {slug(a.fact) for a in read_answers() if a.fact}
+    for rec in records:
+        for n in rec["readouts"]:
+            if n.startswith(elicit.DERIVED):
+                raise StoreError(f"The readout {n!r} starts like a value playbook computes itself (changed_x and delta_x compare x with the previous check). "
+                                 "Give it another name, or leave it out and log x; nothing was stored.")
+        for f in rec.get("facts", {}):
+            if elicit.is_readout_name(f, readouts):
+                raise StoreError(f"The fact {f!r} has the same name as a value you log, so one would replace the other. Give the fact another name; nothing was stored.")
+        for n in sorted(facts & set(rec["readouts"])):
+            if not any(n in c["readouts"] for c in trusted):  # else the name is a readout, and `learn` says the old fact was not used
+                raise StoreError(f"{n!r} is already the name of a fact you state (true or false), so it cannot also be a number. Use --fact {n}, or give the number "
+                                 "another name; nothing was stored.")
+
+
 def _is_number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -288,9 +310,11 @@ def add_checks(records: list[dict]) -> int:
     """Append checks whose id is not stored yet (importing the same file twice adds nothing). Returns how many were added."""
     path = checks_path()
     with _locked(path):  # the read and the append happen under one lock
-        have = {c["id"] for c in read_checks()}
+        stored = read_checks()
+        have = {c["id"] for c in stored}
         new = [r for r in records if r["id"] not in have]
         if new:
+            _check_names(new, stored)
             _append_lines(path, [json.dumps(r, ensure_ascii=False) for r in new])
     return len(new)
 

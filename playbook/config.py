@@ -101,4 +101,8 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    try:
+        return Settings()
+    except (OSError, UnicodeDecodeError) as exc:  # e.g. a placeholder a sync service (OneDrive) has not downloaded
+        print(f"Warning: the .env file in {PROJECT_ROOT} could not be read ({exc}); using the defaults. Keep the project outside OneDrive or Dropbox.", file=sys.stderr)
+        return Settings(_env_file=None)

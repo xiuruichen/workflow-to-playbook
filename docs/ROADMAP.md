@@ -20,7 +20,7 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Engineer beta: log, ingest, learn, review | built (`playbook log`, `ingest`, `learn`, `review`, `agents-md`, `mcp`, `sample`, `data`; the README is now a one-page first run and the research README is `docs/research.md`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
 | Observability classes | built, heuristic | checked only against planted ground truth |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
-| Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with seven amendments |
+| Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with eleven amendments |
 
 Nothing has been tested with a real expert. Everything so far used a scripted person, or an AI that wrote the rule it applied.
 
@@ -49,7 +49,7 @@ Nothing has been tested with a real expert. Everything so far used a scripted pe
 |---|---|---|---|
 | Iyamu 2026 (`iyamu2026activityframes`) | Model-free compilation of raw capture into evidence-linked episodes | `frames.py` | built |
 | Wornow 2024 (`wornow2024wonderbread`) | Evaluate documentation (step recall) separately from judgment | `evaluate.py` | built; not re-scored |
-| Brennig 2025, Zuin 2025 | Ask targeted questions to draw out tacit knowledge; iterate with self-critique | `elicit.py`; `interview.py` (`--llm`) | built; scripted experts; pre-registered bars on extraction and end-to-end gain not met with a 4B model |
+| Brennig 2025, Zuin 2025 | Ask targeted questions to draw out tacit knowledge; iterate with self-critique | `elicit.py`; `interview.py` (`--llm`) | built; scripted experts; with a 4B model the bars on extraction and end-to-end gain were missed in round 1 and met in round 2 (H11, H13); which misfit to ask first is unsolved (H12) |
 | Ng and Russell 2000 (`ng2000irl`) | Recover the rule behind behaviour, here as a readable classifier including the "no action" outcome | `induce.py` | built |
 | Polanyi 1966, Nonaka and Takeuchi 1995 | Tacit versus explicit framing | `knowledge.py` | built; heuristic |
 | Huang 2026 (`huang2026work2skill`) | Skills carry rules, dependencies and completion checks | `skill.py` | built; no agent replay yet |
@@ -77,10 +77,12 @@ The classes O1–O6 ([tacit-knowledge.md](tacit-knowledge.md#observability-class
 
 See [open-questions.md](open-questions.md): the consent and ethics route for anyone other than the researcher, the scope of a first paper, the human-labelled set for H7, and the theme and participant for the pilot.
 
-## Engineer beta (v0.2.0b1)
+## Engineer beta (v0.2.0b2)
 
 Built: a core install (no OpenCV, model or key), `log`, `ingest`, `learn`, `review`, `agents-md`, an MCP server with `judge` and `log_decision`, a packaged simulated sample (`playbook sample`; its runs are named `sample-NN` so `playbook data --delete-sample` can remove exactly them), and a CI job that installs the built wheel without extras and runs the README loop (`scripts/quickstart_check.py`).
 
 A first live test with Claude Code 2.1.346 and an independent check found problems that are fixed before release: the `mcp --install` line (an option now stands between `--env` and the name, and `--scope user` registers the server for every project), action labels written two ways, `none` read as "no answer" (the answer now carries `meaning`), review edits with a malformed number, names that collide after normalising, W&B columns, semicolon and tab files with decimal commas, a `CLAUDE.md` block that listed rules and went stale (it now lists none), and tracebacks on bad input (one sentence now; `PLAYBOOK_DEBUG=1` shows the traceback).
 
-Not done: use by anyone outside the project (the README status line is worded as of the v0.2.0b1 release and must be updated when that changes), a clean-machine timing by someone who has not seen the project, ethics review before any data comes back.
+v0.2.0b2 fixes what a second review and a repository audit found in v0.2.0b1. A fact named like a readout (`spikes`) replaced the number on every check, so one answer in `review` could wipe out the learned rules, and `judge` could answer with confidence from `facts={"spikes": true}` although no number was given; such names are now refused, and `learn` leaves out any that are already stored and says so. A reason given in `review` without a condition name made every later `learn` stop. In the research tools: typed passwords are masked (not only the field's value), answers naming one condition are united on every path, `fit_auto` ignores ratios added beforehand, files are replaced in one step, and damaged files, archives without decisions and an unreadable `.env` give a message. The published numbers do not change (the runs they come from keep the original way of applying answers).
+
+Not done: use by anyone outside the project (the README status line is worded as of the v0.2.0b2 release and must be updated when that changes), a clean-machine timing by someone who has not seen the project, ethics review before any data comes back.

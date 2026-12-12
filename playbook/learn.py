@@ -48,8 +48,25 @@ def usable(check: dict) -> bool:
     return check.get("source") != "agent-reported" or bool(check.get("confirmed"))
 
 
+def unusable_facts(checks: list[dict], answers: list[elicit.Answer] | None = None) -> dict[str, str]:
+    """Facts that cannot be used because their name already means a readout (or its change), with where each was said. Using one would replace the
+    number on every check, so the rules about that number would silently be about the fact. `log` and `review` refuse such names; v0.2.0b1 stored them."""
+    readouts = {n for c in checks for n in c["readouts"]}
+    out: dict[str, str] = {}
+    for c in checks:
+        for f in c.get("facts", {}):
+            if elicit.is_readout_name(f, readouts):
+                out.setdefault(slug(f), f"check {c['id']} of run {c['run']}")
+    for a in answers or []:
+        if a.fact and elicit.is_readout_name(a.fact, readouts):
+            out.setdefault(slug(a.fact), f"your answer about {a.session}")
+    return out
+
+
 def to_decisions(checks: list[dict], answers: list[elicit.Answer] | None = None) -> list[Decision]:
     """Decisions in time order (ties in file order) with context per run, words, facts and answers as features."""
+    unusable = unusable_facts(checks, answers)
+    answers = [a for a in answers or [] if a.fact and slug(a.fact) and slug(a.fact) not in unusable]
     order = sorted(range(len(checks)), key=lambda i: (checks[i]["time"], i))
     decisions = [Decision(session=f"{checks[i]['run']}/{checks[i]['id']}", t0=0.0, t1=0.0, window=store.when_text(checks[i]["time"]), readouts=dict(checks[i]["readouts"]),
                           outcome=checks[i]["outcome"], cats=dict(checks[i].get("words", {}))) for i in order]
@@ -70,18 +87,12 @@ def to_decisions(checks: list[dict], answers: list[elicit.Answer] | None = None)
         previous[run] = d.readouts
         d.features = feats
     by_id = {c["id"]: c for c in checks}
-    names = sorted({slug(f) for c in checks for f in c.get("facts", {})} | {slug(a.fact) for a in (answers or []) if a.fact})
+    names = sorted(({slug(f) for c in checks for f in c.get("facts", {})} | {slug(a.fact) for a in answers}) - set(unusable))
     for d in decisions:
         said = {slug(f): v for f, v in by_id[d.session.split("/", 1)[1]].get("facts", {}).items()}
         for name in names:
             d.features[name] = 1.0 if said.get(name) else 0.0  # not stated: 0 for fitting (judge treats it as unknown)
-    for a in answers or []:
-        if a.fact:
-            tagged = {a.key, *a.also}
-            for d in decisions:
-                if elicit.key(d) in tagged:
-                    d.features[slug(a.fact)] = 1.0
-    return decisions
+    return elicit.apply_answers(decisions, answers)
 
 
 def _copies(ds: list[Decision]) -> list[Decision]:
@@ -239,12 +250,14 @@ def build(checks: list[dict], answers: list[elicit.Answer]) -> tuple[dict, list[
     held = held_out_accuracy(decisions)
     fitted, dropped = prepare(decisions)
     auto = induce.fit_auto(fitted)
-    stated = {f: sum(bool(c.get("facts", {}).get(f)) for c in checks) for f in sorted({slug(k) for c in checks for k in c.get("facts", {})})}
+    unusable = unusable_facts(checks, answers)
+    answers = [replace(a, fact=None) if a.fact and (not slug(a.fact) or slug(a.fact) in unusable) else a for a in answers]  # the words are kept, the name is not a fact
+    stated = {f: sum(bool(c.get("facts", {}).get(f)) for c in checks) for f in sorted({slug(k) for c in checks for k in c.get("facts", {})}) if f not in unusable}
     judgment = build_judgment(fitted, answers, auto=auto, held_out=held, runs=len({run_of(d) for d in fitted}), stated_facts=stated)
     judgment["basis"]["dropped_drifting"] = sorted(dropped)
     judgment["basis"]["fitted_with"] = auto.choice
     judgment["basis"]["includes_sample"] = any(store.is_sample(c) for c in checks)  # simulated checks from `playbook sample` are in these rules
-    return judgment, auto.prepare(decisions), {"auto": auto, "held_out": held, "dropped": dropped}
+    return judgment, auto.prepare(decisions), {"auto": auto, "held_out": held, "dropped": dropped, "unusable": unusable}
 
 
 def learn(say=print) -> dict:
@@ -272,6 +285,8 @@ def learn(say=print) -> dict:
         + (f"; on the latest 30% it had not seen: {b['accuracy_on_later_decisions']:.0%}." if b["accuracy_on_later_decisions"] is not None else "."))
     if notes["dropped"]:
         say(f"Ignored values that only drift within a run: {', '.join(sorted(notes['dropped']))}.")
+    for name, where in notes["unusable"].items():
+        say(f"The fact {name!r} ({where}) was not used: that is already the name of a value you log, so it would have replaced the number. State it again under another name.")
     say("Rules (nothing drives an answer until you approve it with `playbook review`):")
     for i, r in enumerate(judgment["rules"], 1):
         thin = "  [few examples]" if r["thin_evidence"] else ""

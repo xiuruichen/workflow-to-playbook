@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import elicit, induce
 from .decisions import NONE, Decision, add_context, slug
+from .files import DataError
 from .knowledge import classify_decision
 
 THEMES = {
@@ -142,14 +143,22 @@ def render_html(cases: list[dict], theme: str, seed: int) -> str:
 
 def load_log(path: Path) -> tuple[list[Decision], dict]:
     """The page's download -> decisions in the pipeline's form (one session per case, in order) and the raw log."""
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    act = raw.get("meta", {}).get("act", "act")
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        act, cases = raw.get("meta", {}).get("act", "act"), raw["cases"]
+    except (ValueError, KeyError, AttributeError) as exc:
+        raise DataError(f"{path} is not a log the pilot page downloaded ({type(exc).__name__}: {exc}). Download it from the page again.") from None
     out = []
-    for c in raw["cases"]:
-        t = float(c["index"]) * 30.0
-        out.append(Decision(f"case{c['index']:03d}", t, t + float(c.get("dwell_s", 10.0)), "pilot",
-                            {slug(k): float(v) for k, v in c["readouts"].items()}, act if c["choice"] == "act" else NONE,
-                            cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()}))
+    for n, c in enumerate(cases, 1):
+        try:
+            t = float(c["index"]) * 30.0
+            out.append(Decision(f"case{c['index']:03d}", t, t + float(c.get("dwell_s", 10.0)), "pilot",
+                                {slug(k): float(v) for k, v in c["readouts"].items()}, act if c["choice"] == "act" else NONE,
+                                cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()}))
+        except KeyError as exc:
+            raise DataError(f"{path}: case {n} has no {exc.args[0]!r}, so the log is incomplete. Download it from the page again.") from None
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise DataError(f"{path}: case {n} cannot be read ({exc}). Download the log from the page again.") from None
     return add_context(out), raw
 
 
@@ -252,7 +261,7 @@ def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=N
             if not reason:
                 say("")
                 continue
-            fact = ask("Name the condition in a few words (optional): ").strip() or None
+            fact = elicit.ask_fact(ask, say, decisions)
             also: list[str] = []
             if fact:
                 cands = elicit.tag_candidates(q, questions)

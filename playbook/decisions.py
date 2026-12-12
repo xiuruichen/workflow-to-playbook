@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
+from .files import DataError, write_text
 from .frames import DWELL_MIN_S, compile_frames
 from .models import Event, Manifest
 
@@ -264,7 +265,7 @@ def add_ratio_pairs(decisions: list[Decision], pairs: list[tuple[str, str]]) -> 
 
 
 def save_decisions(decisions: list[Decision], path: Path) -> None:
-    path.write_text("".join(json.dumps(d.to_dict(), ensure_ascii=False) + "\n" for d in decisions), encoding="utf-8")
+    write_text(path, "".join(json.dumps(d.to_dict(), ensure_ascii=False) + "\n" for d in decisions))
 
 
 def load_decisions(path: Path) -> list[Decision]:
@@ -314,6 +315,9 @@ def pool(session_dirs: list[Path], **kw) -> list[Decision]:
     for s in sorted(session_dirs, key=lambda p: Path(p).stem):
         if has_saved(s):
             d = _load_saved(s)
+        elif Path(s).suffix == ".pbx":
+            raise DataError(f"{Path(s).name} is an archive without saved decisions, or it cannot be opened with the key on this computer. "
+                            f"Run `playbook restore {Path(s).stem}`, then `playbook decisions {Path(s).stem}`.")
         else:
             d = build_decisions(Path(s), **kw)
             save_decisions(d, Path(s) / "decisions.jsonl")

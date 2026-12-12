@@ -127,7 +127,7 @@ Checks, answers and rules are plain files in one folder (`PLAYBOOK_HOME`, else y
 playbook/    the package: recorder, analyzer, decisions, induce, elicit, knowledge, pilot, benchmarks, archives
 app.py       the Streamlit UI
 scripts/     live tests (real window, real mouse), experiment runners
-tests/       about 230 tests; no model or key needed (a few need the local OCR; one needs node)
+tests/       about 490 tests; no model or key needed (a few need the local OCR; one needs node)
 docs/        the documentation above; docs/results/ holds every result file
 examples/    a generated playbook to open in a browser
 ```
@@ -136,7 +136,7 @@ examples/    a generated playbook to open in a browser
 pytest       # the vision client is mocked; archives use throwaway keys
 ```
 
-The tests also run on GitHub Actions (Ubuntu and Windows) for every push and pull request. Git tags `freeze-1` to `freeze-4` mark the code at each pre-registered point.
+The tests also run on GitHub Actions (Ubuntu and Windows) for every push and pull request. Another job installs the built package on Windows, macOS and Linux and runs the README. Git tags `freeze-1` to `freeze-6b` mark the code at each pre-registered point.
 
 ## Limits to know about
 

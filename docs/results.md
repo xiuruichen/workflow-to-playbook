@@ -1,6 +1,6 @@
 # Results
 
-Everything below was produced with a scripted person, an AI acting as the person, or synthetic recordings. **No real expert has been tested.** Hypotheses H1–H7, criteria and seeds were written before the runs ([evaluation-protocol.md](evaluation-protocol.md), with seven dated amendments); every number links to a file in [`results/`](results/README.md), which also gives the command that reproduces it. Predictions that turned out wrong are said so.
+Everything below was produced with a scripted person, an AI acting as the person, or synthetic recordings. **No real expert has been tested.** Hypotheses H1–H7, criteria and seeds were written before the runs ([evaluation-protocol.md](evaluation-protocol.md), with eleven dated amendments); every number links to a file in [`results/`](results/README.md), which also gives the command that reproduces it. Predictions that turned out wrong are said so.
 
 ## The decision work at a glance
 

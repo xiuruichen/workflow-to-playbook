@@ -2,7 +2,7 @@
 
 This tool learns, from your own past decisions, when you stop, restart or leave a training run alone. You review the rules it finds and approve the ones that are right. Your coding agent (Claude Code) can then ask for your judgment through a tool, and it is told to stop and ask you whenever the rules do not cover the situation.
 
-**Status: beta.** When v0.2.0b1 was released, no one outside the project had used it, and every result so far came from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
+**Status: beta.** When v0.2.0b2 was released, no one outside the project had used it, and every result so far came from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
 
 ## Install (about 2 minutes)
 
@@ -12,7 +12,7 @@ Windows PowerShell (this avoids `Activate.ps1`, which PowerShell often blocks):
 
 ```powershell
 python -m venv playbook-env
-playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl
+playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl
 Set-Alias playbook (Resolve-Path playbook-env\Scripts\playbook.exe)   # lasts for this window; repeat it in a new one
 playbook --help
 ```
@@ -21,12 +21,12 @@ macOS or Linux:
 
 ```bash
 python3 -m venv playbook-env
-playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl
+playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl
 source playbook-env/bin/activate
 playbook --help
 ```
 
-If you use `uv`: `uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl` puts `playbook` on your PATH.
+If you use `uv`: `uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl` puts `playbook` on your PATH.
 
 ## Try it on simulated data (about 3 minutes)
 
@@ -71,6 +71,8 @@ playbook log --run r12 spikes=3 batch_size=512 loss=0.8 --did "Stop run" --why "
 playbook log --run r12 spikes=0 batch_size=512 loss=0.7 --did nothing --fact warmup     # a fact the screen does not show
 ```
 
+A fact needs a name of its own: the name of a value you log (`spikes`) is refused, because it could not mean both.
+
 Or import past checks from a CSV with columns `run`, `time` and `action`, then your readouts (`time` can be a step number, a timestamp or an ISO date):
 
 ```
@@ -80,7 +82,7 @@ playbook ingest metrics.csv --checks my_checks.csv   # metrics.csv has run, time
 
 Files separated by semicolons, tabs or bars are read as such, and a decimal comma (`0,5`) is read as 0.5 there. In a comma-separated file `0,5` is refused rather than guessed, and `1,234.5` is a thousands separator. A Weights & Biases export is fine: `_step` (or `_timestamp`) is the time when there is no plain time column, and `_runtime` and the like are ignored and named. Two columns that become the same readout name (`train/loss` and `train_loss`), a repeated column, or two runs that would be stored under one name (`a/b` and `a-b`) are refused with a message naming them. Identical rows inside one file are counted once.
 
-Write numbers plainly (`0.5`, `1234`). Files with decimal commas or thousands separators are read when the meaning is certain and refused when it is not; the import summary says how they were read, so check it.
+Write numbers plainly (`0.5`, `1234`). Files with decimal commas or thousands separators are read when the meaning is certain and refused when it is not; the import summary says how they were read, so check it. Write a time zone in ISO times (`2026-01-05T10:00Z`) or leave it out everywhere; without one your computer's local time is assumed.
 
 A blank `action` means nobody looked and the row is skipped; only `none` or `nothing` is a decision to leave the run alone. A metrics export with thousands of rows nobody looked at cannot be used on its own, because it would teach false rules.
 
@@ -110,5 +112,5 @@ Everything stays on your computer. Checks, answers and rules are plain text file
 ## More
 
 - [Research write-up](docs/research.md): the method, the experiments and what failed. [Results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
-- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"`.
+- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"`.
 - MIT license ([LICENSE](LICENSE)).

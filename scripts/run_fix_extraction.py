@@ -3,7 +3,7 @@
     python scripts/run_fix_extraction.py --set dev     # development paraphrases: prompts may be tuned against these
     python scripts/run_fix_extraction.py --set test    # fresh test paraphrases: run once, after the code is tagged
 
-Scores both methods ("v0" = one free extraction, "gated" = yes/no vote, quoted phrase, majority of three prompts)
+Scores both methods ("v0" = one free extraction, "gated" = ITEM / SELF / NONE classification, quoted phrase, majority of three prompts)
 on the same answers with the local 4B model. A condition counts as extracted if it is non-empty and grounded in the
 answer (a near-substring); for clear answers that is the target, for vague and irrelevant answers the target is none.
 """

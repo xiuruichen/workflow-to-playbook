@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 from .config import PROJECT_ROOT, get_settings
+from .files import DataError
 
 
 def _progress(frac: float, msg: str) -> None:
@@ -95,7 +96,7 @@ def _list_line(path: Path) -> str:
     return f"🔒 {path.stem:<28} {status}"
 
 
-WHEEL_URL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"
+WHEEL_URL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"
 BETA_ORDER = ("sample", "log", "ingest", "learn", "review", "judge", "mcp", "agents-md", "data")
 
 
@@ -110,6 +111,14 @@ def _order_help(p: argparse.ArgumentParser, sub) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except DataError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(
@@ -456,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not reason:
                     print()
                     continue
-                fact = input("Name the condition in a few words (optional): ").strip() or None
+                fact = elicit.ask_fact(input, print, decisions)
                 also: list[str] = []
                 if fact:
                     cands = elicit.tag_candidates(q, questions)

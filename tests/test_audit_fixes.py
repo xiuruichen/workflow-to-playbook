@@ -1,0 +1,208 @@
+"""Found after v0.2.0b1: a name that means both a readout and a stated fact, and the findings of the 2026-12 repository audit that still applied."""
+
+import json
+
+import pytest
+
+from playbook import decisions as dec
+from playbook import elicit, induce, ingest, interview, learn, mcp_server, pilot, review, store, study
+from playbook.decisions import Decision
+from playbook.judgment import InputError
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "home"))
+    return tmp_path
+
+
+@pytest.fixture
+def sample(home):
+    ingest.ingest(store.write_sample(home / "s.csv"))
+    learn.learn(lambda *_: None)
+    review.approve_all(lambda *_: None)
+    return home
+
+
+def _rules():
+    said = []
+    data = learn.learn(said.append)
+    return [(r["when"], r["then"], r["support"]) for r in data["judgment"]["rules"]], "\n".join(said)
+
+
+def _answer(fact, i=5):
+    d = learn.to_decisions(store.read_checks())[i]
+    return elicit.Answer(d.session, d.t1, "they came late", fact=fact)
+
+
+# ------------------------------------------------------------------ one name, two meanings
+
+@pytest.mark.parametrize("fact", ["spikes", "Spikes", "changed batch size", "delta spikes"])
+def test_an_answer_named_like_a_readout_does_not_replace_the_readout(sample, fact):
+    before, _ = _rules()
+    store.write_answers([_answer(fact)])
+    after, said = _rules()
+    assert after == before
+    assert store.slug(fact) in said and "not used" in said
+    assert store.read_answers()[0].reason == "they came late"  # the words are kept
+
+
+def test_a_reason_without_a_named_condition_is_enough(sample):
+    """In v0.2.0b1 pressing Enter at the optional condition name made every later `learn` stop with an AttributeError."""
+    before, _ = _rules()
+    for fact in (None, "???"):  # the second as v0.2.0b1 could store it
+        store.write_answers([_answer(fact)])
+        assert _rules()[0] == before
+        assert [s["reason"] for s in store.read_judgment()["judgment"]["stated_by_person"] if s["reason"]] == ["they came late"]
+
+
+def test_a_stored_fact_named_like_a_readout_does_not_replace_the_readout(sample):
+    before, _ = _rules()
+    rec = store.make_check("r1", {"loss": 1.0}, "nothing", facts={"spikes": True})
+    with open(store.checks_path(), "a", encoding="utf-8") as f:  # as v0.2.0b1 stored it
+        f.write(json.dumps(rec) + "\n")
+    after, said = _rules()
+    assert [r[0] for r in after] == [r[0] for r in before] and "spikes" in said and "not used" in said
+
+
+def test_judge_refuses_a_fact_that_is_really_a_readout(sample):
+    for fact in ("spikes", "Spikes", "changed_batch_size"):
+        with pytest.raises(InputError, match="readout"):
+            mcp_server.advise({"batch_size": 256}, facts={fact: True}, first_check=True)
+    assert mcp_server.advise({"spikes": 3, "batch_size": 256}, facts={"warmup": True}, first_check=True)["outcome"] == "Stop run"
+
+
+def test_judge_refuses_a_readout_that_is_really_a_fact(home):
+    for i in range(24):
+        store.log_check(f"r{i}", {"spikes": i % 2 * 3}, "Stop run" if i % 2 and i % 3 else "nothing", facts={"warmup": True} if i % 2 and not i % 3 else None)
+    learn.learn(lambda *_: None)
+    review.approve_all(lambda *_: None)
+    assert any("warmup" in c for r in store.read_judgment()["judgment"]["rules"] for c in r["when"])
+    with pytest.raises(InputError, match="fact"):
+        mcp_server.advise({"spikes": 3, "warmup": 7}, first_check=True)
+
+
+def test_logging_refuses_a_name_already_used_the_other_way(sample):
+    n = len(store.read_checks())
+    with pytest.raises(store.UserError, match="spikes"):
+        store.log_check("r1", {"loss": 1.0}, "nothing", facts={"spikes": True})
+    store.log_check("r1", {"loss": 1.0}, "nothing", facts={"warmup": True})
+    with pytest.raises(store.UserError, match="warmup"):
+        store.log_check("r1", {"warmup": 1.0}, "nothing")
+    with pytest.raises(store.UserError, match="delta_loss"):
+        store.log_check("r1", {"delta_loss": 1.0}, "nothing")
+    (sample / "c.csv").write_text("run,time,action,warmup\na,1,none,3\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="warmup"):
+        ingest.ingest(sample / "c.csv")
+    assert len(store.read_checks()) == n + 1
+
+
+def test_an_agents_unconfirmed_report_cannot_reserve_a_name(home):
+    store.log_check("r1", {"spikes": 1}, "nothing", facts={"loss": True}, source="agent-reported", confirmed=False)
+    store.log_check("r1", {"loss": 1.0}, "nothing")
+    assert len(store.read_checks()) == 2
+
+
+def test_review_asks_again_when_the_condition_is_the_name_of_a_readout(tmp_path):
+    ds = [Decision(f"r{i}/c", 0, 0, "", {"spikes": float(i % 4)}, "Stop" if i % 4 > 1 and i != 2 else "none", features={"spikes": float(i % 4)}) for i in range(24)]
+    replies, said = iter(["it was new", "spikes", "???", "warming up", ""]), []
+
+    def ask(_):
+        try:
+            return next(replies)
+        except StopIteration:
+            raise EOFError from None
+
+    pilot.ask_loop(ds, tmp_path / "a.jsonl", ask=ask, say=said.append)
+    assert [a.fact for a in elicit.load_answers(tmp_path / "a.jsonl")] == ["warming up"]
+    assert any("spikes" in s and "another name" in s for s in said)
+
+
+# ------------------------------------------------------------------ answers naming one condition (audit 9.2)
+
+def _three():
+    return [Decision(f"s{i}", 0, 0, "", {"x": float(i)}, "none", features={"x": float(i)}) for i in range(3)]
+
+
+def test_answers_naming_one_condition_are_united_on_every_path():
+    answers = [elicit.Answer("s0", 0, "a", "warmup", ["s1@0"]), elicit.Answer("s2", 0, "b", "Warmup")]
+    for apply in (elicit.apply_answers, interview.apply_union):
+        assert [d.features["warmup"] for d in apply(_three(), answers)] == [1.0, 1.0, 1.0]
+
+
+def test_measuring_the_effect_of_answers_leaves_the_decisions_alone():
+    answers = [elicit.Answer("s0", 0, "a", "warmup")]
+    for effect in (elicit.effect, interview.effect):
+        ds = _three()
+        effect(ds, answers)
+        assert all(set(d.features) == {"x"} for d in ds)
+
+
+# ------------------------------------------------------------------ ratios already present (audit 12.1)
+
+def test_fit_auto_gives_the_same_answer_when_ratios_were_added_before():
+    ds = study.build(study.domains()["service"], 40, 11).decisions
+    clean = induce.fit_auto(ds)
+    again = induce.fit_auto(dec.add_ratios([Decision(**{**d.__dict__, "features": dict(d.features)}) for d in ds]))
+    assert (again.choice, again.cv, again.rules()) == (clean.choice, clean.cv, clean.rules())
+
+
+# ------------------------------------------------------------------ files cut short, and messages instead of tracebacks
+
+def test_a_damaged_cached_reply_is_asked_again(settings, monkeypatch):
+    from playbook.analyzer import VisionClient
+
+    client = VisionClient(settings)
+    monkeypatch.setattr(client, "_call_with_retry", lambda *a, **k: "fresh")
+    messages = [{"role": "user", "content": "hi"}]
+    assert client.chat(messages) == "fresh"
+    path = client._cache_path(messages, None)
+    path.write_text('{"model": "x", "con', encoding="utf-8")
+    assert client.chat(messages) == "fresh"
+    assert json.loads(path.read_text(encoding="utf-8"))["content"] == "fresh"
+
+
+def test_a_damaged_ocr_cache_is_read_again(tmp_path):
+    from playbook.ocr import SessionOCR
+
+    (tmp_path / "ocr.json").write_text('{"a": [', encoding="utf-8")
+    assert SessionOCR(tmp_path).cache == {}
+
+
+def test_a_damaged_answers_file_names_the_line(tmp_path):
+    (tmp_path / "e.jsonl").write_text('{"session": "s", "t1": 1, "reason": "r"}\n{"sess', encoding="utf-8")
+    with pytest.raises(ValueError, match="line 2"):
+        elicit.load_answers(tmp_path / "e.jsonl")
+
+
+def test_a_damaged_pilot_log_names_the_case(tmp_path):
+    p = tmp_path / "log.json"
+    p.write_text(json.dumps({"meta": {}, "cases": [{"index": 0, "choice": "act"}]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="case 1.*readouts"):
+        pilot.load_log(p)
+
+
+def test_an_archived_session_without_decisions_says_to_restore_it(tmp_path):
+    p = tmp_path / "20260101-000000.pbx"
+    p.write_bytes(b"not readable")
+    with pytest.raises(ValueError, match="restore"):
+        dec.pool([p])
+
+
+def test_an_unreadable_env_file_falls_back_to_the_defaults(monkeypatch, capsys):
+    from playbook import config
+
+    real = config.Settings
+
+    def broken(**kw):
+        if "_env_file" not in kw:
+            raise OSError(22, "Invalid argument")
+        return real(**kw)
+
+    monkeypatch.setattr(config, "Settings", broken)
+    config.get_settings.cache_clear()
+    try:
+        assert config.get_settings().provider == real(_env_file=None).provider
+        assert ".env" in capsys.readouterr().err
+    finally:
+        config.get_settings.cache_clear()

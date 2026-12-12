@@ -7,8 +7,8 @@ open questions). Confidence is the model's own estimate adjusted by rules that t
 can't see (missing input-event evidence, repaired output, long gaps between frames) and, on
 local models, by how firmly it chose the step's target and value (token_certainty.py).
 
-The model is reached through Gemini's OpenAI-compatible endpoint, so any OpenAI-compatible
-vision API can be substituted by changing GEMINI_BASE_URL / GEMINI_MODEL.
+The model is reached through an OpenAI-compatible endpoint chosen in backend.py: a local server by
+default, or Gemini if the user opts in (PROVIDER=gemini and ALLOW_CLOUD=true).
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from . import prompts
 from .backend import EMPTY_REPLY_HINT, OUT_OF_MEMORY_HINT, Backend, is_out_of_memory, resolve_backend
 from .config import Settings, get_settings
+from .files import write_text
 from .hardware import be_gentle, cpu_threads
 from .ocr import SessionOCR
 from .ocr import set_threads as ocr_set_threads
@@ -367,10 +368,15 @@ class VisionClient:
         self.last_token_scores = None
         path = self._cache_path(messages, response_format)
         if path.exists():
-            self.cache_hits += 1
-            cached = json.loads(path.read_text(encoding="utf-8"))
-            self.last_token_scores = cached.get("token_scores")
-            return cached["content"]
+            try:
+                cached = json.loads(path.read_text(encoding="utf-8"))
+                content = cached["content"]
+            except (ValueError, KeyError, TypeError):
+                pass  # cut short by a crash: ask again, which replaces it
+            else:
+                self.cache_hits += 1
+                self.last_token_scores = cached.get("token_scores")
+                return content
         if self.before_call:
             hook, self.before_call = self.before_call, None
             hook()
@@ -382,7 +388,7 @@ class VisionClient:
             if self.last_token_scores is not None:
                 entry["token_scores"] = self.last_token_scores
         self._logprobs = None
-        path.write_text(json.dumps(entry), encoding="utf-8")
+        write_text(path, json.dumps(entry))
         return content
 
     def _sleep(self, seconds: float, msg: str) -> None:

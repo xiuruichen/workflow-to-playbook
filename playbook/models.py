@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .files import write_text
+
 EventKind = Literal["click", "double_click", "right_click", "drag", "scroll", "type", "key", "hotkey", "focus"]
 ReviewLabel = Literal["unreviewed", "correct", "wrong"]
 MAX_TEXT_IN_PROMPT = 300
@@ -87,7 +89,7 @@ class Manifest(BaseModel):
     events: list[Event] = Field(default_factory=list)
 
     def save(self, session_dir: Path) -> None:
-        (session_dir / "manifest.json").write_text(self.model_dump_json(indent=2), encoding="utf-8")
+        write_text(session_dir / "manifest.json", self.model_dump_json(indent=2))
 
     @classmethod
     def load(cls, session_dir: Path) -> "Manifest":
@@ -212,7 +214,7 @@ class Playbook(BaseModel):
             s.needs_review = s.confidence < self.threshold or bool(s.review_note)
 
     def save(self, session_dir: Path) -> None:
-        (session_dir / "playbook.json").write_text(self.model_dump_json(indent=2), encoding="utf-8")
+        write_text(session_dir / "playbook.json", self.model_dump_json(indent=2))
 
     @classmethod
     def load(cls, session_dir: Path) -> "Playbook":

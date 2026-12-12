@@ -353,6 +353,12 @@ def _copies(decisions: list[Decision]) -> list[Decision]:
     return [replace(d, features=dict(d.features)) for d in decisions]
 
 
+def _without_ratios(decisions: list[Decision]) -> list[Decision]:
+    """Copies without quotient features. `fit_auto` adds the ratios itself; ones the caller added before would make the plain tree not plain, and
+    would have been chosen with the decisions to be predicted in view."""
+    return [replace(d, features={k: v for k, v in d.features.items() if "/" not in k}) for d in decisions]
+
+
 def _fit_kind(decisions: list[Decision], kind: str):
     if kind == "rulelist":
         return fit_rulelist(decisions)
@@ -408,7 +414,8 @@ class Auto:
 def fit_auto(decisions: list[Decision], margin: float = AUTO_MARGIN, menu=AUTO_MENU) -> Auto:
     """Fit the plain tree unless a more elaborate variant (ratio features, a lookahead tree, a rule list) predicts clearly
     better under blocked cross-validation on the same decisions (by `margin`). Nothing is tuned on the data to be predicted,
-    and with fewer than ten decisions only the plain tree is fitted."""
+    and with fewer than ten decisions only the plain tree is fitted. Ratio features already on the decisions are ignored."""
+    decisions = _without_ratios(decisions)
     cv = {(r, k): _cv_accuracy(decisions, r == "ratios", k) for r, k in menu}
     base = cv[menu[0]]
     best = max(menu, key=lambda m: (cv[m], -menu.index(m)))

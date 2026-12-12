@@ -4,6 +4,8 @@ Python 3.10+ on Windows, macOS or Linux. Everything runs on your machine; nothin
 
 ## Install
 
+Clone outside OneDrive, Dropbox or any other synced folder: a sync service can replace files in `.venv` and `.env` with placeholders that cannot be read.
+
 ```bash
 python -m venv .venv
 # Windows:  .venv\Scripts\activate        macOS/Linux:  source .venv/bin/activate
