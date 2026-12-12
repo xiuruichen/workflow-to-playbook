@@ -13,7 +13,6 @@ Nothing is printed to stdout except the protocol. Errors are one or two plain se
 from __future__ import annotations
 
 import sys
-from datetime import datetime
 from typing import Any
 
 from . import learn, store
@@ -50,7 +49,7 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
         found = previous_for(str(run))
         if found:
             previous, used = found["readouts"], {"id": found["id"], "run": found["run"], "source": found["source"],
-                                                 "at": datetime.fromtimestamp(found["time"]).isoformat(timespec="seconds"), "readouts": found["readouts"]}
+                                                 "at": store.when_text(found["time"]), "readouts": found["readouts"]}
             note = f"Previous check taken from the last stored check of run {run} (id {found['id']}, at {used['at']}); pass `previous` or `first_check` to override."
         else:
             note = (f"No check of run {run} is stored, so no previous check was used and none was assumed. If this is the run's first check, call again with "
@@ -80,6 +79,10 @@ def build_server():
                 return fn(*a, **kw)
             except (UserError, InputError) as exc:
                 raise ToolError(str(exc)) from None
+            except ToolError:
+                raise
+            except Exception as exc:  # never a raw error to the agent
+                raise ToolError(f"The tool could not answer ({type(exc).__name__}). Tell the engineer; nothing was changed.") from None
         return run_it
 
     # Types are `Any` on purpose: a typed signature would let the protocol layer coerce "3" to 3.0 or True to 1.0, and the checks in judgment.judge

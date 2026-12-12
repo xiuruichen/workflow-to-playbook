@@ -56,6 +56,19 @@ def examples(judgment: dict, decisions: list[Decision], n: int = 3) -> list[list
     return out
 
 
+def shadowed(judgment: dict, decisions: list[Decision]) -> list[str]:
+    """Rules that decide none of your checks any more because a rule above them (probably one you just edited) covers them first."""
+    left, out = list(decisions), []
+    for i, r in enumerate(judgment["rules"], 1):
+        fired = [d for d in left if learn.matches(r["when"], d)]
+        gone = {id(d) for d in fired}
+        left = [d for d in left if id(d) not in gone]
+        n = int(str(r["support"]).split("/")[-1]) if "/" in str(r["support"]) else 0
+        if not fired and n and r["status"] == "approved" and any(x["when"] != x["fitted_when"] for x in judgment["rules"][:i - 1]):
+            out.append(f"rule {i} ({' and '.join(r['when'])} -> {r['then']}) no longer decides any of your checks: a rule above it, which you edited, covers them first.")
+    return out
+
+
 def _show(d: Decision) -> str:
     seen = ", ".join(f"{k}={v:g}" for k, v in d.readouts.items())
     return f"{d.session}: saw {seen}; you did {d.outcome}"
@@ -130,13 +143,15 @@ def review_rules(ask=input, say=print) -> None:
             if pick == "e":
                 text = ask(f"New conditions, joined by 'and' (now: {' and '.join(r['when'])}): ").strip()
                 try:
-                    when = learn.check_conditions(re.split(r"\s+and\s+", text))
+                    when = learn.check_conditions(re.split(r"\s+and\s+", text), learn.known_names(data["judgment"]))
                 except store.UserError as exc:
                     say(str(exc))
                     continue
                 set_review(data, decisions, i, "approved", when)
                 r = store.read_judgment()["judgment"]["rules"][i]
                 say(f"    Saved as approved. Counted again on your checks: {describe(r)}")
+                for warning in shadowed(store.read_judgment()["judgment"], decisions):
+                    say(f"    Warning: {warning}")
                 break
             say("    Type a, e, r, s or q.")
         if pick == "q":

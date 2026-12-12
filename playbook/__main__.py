@@ -156,7 +156,12 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--model", action="store_true", help="also ask the local model to decide with and without the judgment section (slow on a laptop)")
     jd = sub.add_parser("judge", help="apply an exported skill's decision rules to one situation (what an agent should call instead of applying thresholds itself)")
     jd.add_argument("--rules", type=Path, default=None, help="a skill.json written by `export --judgment` (or a judgment JSON); default: the rules `playbook learn` wrote")
-    jd.add_argument("--readouts", required=True, help='numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')
+    jd.add_argument("values", nargs="*", help="what you see, as name=value: spikes=3 batch_size=512 (a word is fine too: vendor=known). Works in every shell, unlike JSON")
+    jd.add_argument("--run", help="the run's name: its last logged check is the previous one")
+    jd.add_argument("--previously", nargs="*", default=[], help="the readouts at the previous check, as name=value, instead of looking it up")
+    jd.add_argument("--fact", action="append", default=[], help="something you state that the screen does not show, for example --fact warmup=no")
+    jd.add_argument("--json", action="store_true", help="print the answer as JSON")
+    jd.add_argument("--readouts", default=None, help='(older form, used with --rules) numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')
     jd.add_argument("--cats", default="{}", help='words on screen now, as JSON, e.g. \'{"vendor": "known"}\'')
     jd.add_argument("--previous", default=None, help="the readouts at the previous check, as JSON, for the rules about change")
     jd.add_argument("--facts", default="{}", help='things you state that the screen does not show, as JSON, e.g. \'{"warmup": false}\' (a fact not given is unknown, not false)')
@@ -177,6 +182,8 @@ def main(argv: list[str] | None = None) -> int:
 
     beta_cli.add_parsers(sub)
     args = p.parse_args(argv)
+    if args.cmd == "judge" and args.rules is None and args.readouts is None:
+        args.cmd = "judge-plain"  # the plain-arguments form, same function as the MCP tool
     if args.cmd in beta_cli.COMMANDS:  # the engineer beta runs on the core install: dispatched before anything that needs OpenCV
         return beta_cli.run(args)
 

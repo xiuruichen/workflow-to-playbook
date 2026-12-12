@@ -38,6 +38,7 @@ class Imported:
     already_there: int = 0
     skipped: dict[str, int] = field(default_factory=dict)
     left_alone: int = 0
+    ignored: set = field(default_factory=set)  # columns with text in them: only numbers are readouts
 
     def skip(self, why: str) -> None:
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -46,6 +47,8 @@ class Imported:
         parts = [f"{self.read} rows read, {self.used} used as checks ({self.added} new, {self.already_there} already stored), {sum(self.skipped.values())} skipped"]
         parts += [f"  skipped {n}: {why}" for why, n in self.skipped.items()]
         parts.append(f"{self.left_alone} of the checks are 'left alone'.")
+        if self.ignored:
+            parts.append(f"Ignored columns (not numbers): {', '.join(sorted(self.ignored))}. Only numbers are readouts.")
         if not self.left_alone:
             parts.append("Warning: none of these checks is a decision to leave the run alone (action none or nothing). Rules learned from only actions will "
                          "stop every run. Add the times you looked and did nothing.")
@@ -78,8 +81,10 @@ def _rows(path: Path) -> tuple[list[str], list[dict]]:
             reader = csv.DictReader(f)
             rows = list(reader)
             return [c.strip() for c in (reader.fieldnames or [])], [{(k or "").strip(): v for k, v in r.items()} for r in rows]
+    except FileNotFoundError:
+        raise store.UserError(f"The file {path} does not exist. Check the name and the folder you are in.") from None
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
-        raise store.UserError(f"Cannot read {path}: {exc}") from None
+        raise store.UserError(f"Cannot read {path}: {getattr(exc, 'strerror', None) or exc}.") from None
 
 
 def _col(cols: list[str], names: tuple[str, ...]) -> str | None:
@@ -94,8 +99,16 @@ def _action(text: str) -> str | None:
     return NONE if text.casefold() in store.LEFT_ALONE else text
 
 
-def _readouts(row: dict, skip: set[str]) -> dict[str, float]:
-    return {slug(c): v for c, raw in row.items() if c not in skip and c and (v := _number(raw)) is not None}
+def _readouts(row: dict, skip: set[str], ignored: set | None = None) -> dict[str, float]:
+    out = {}
+    for c, raw in row.items():
+        if c in skip or not c:
+            continue
+        if (v := _number(raw)) is not None:
+            out[slug(c)] = v
+        elif ignored is not None and (raw or "").strip():
+            ignored.add(c)
+    return out
 
 
 def _check_id(run: str, t: float, outcome: str, readouts: dict) -> str:
@@ -125,7 +138,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                 out.skip("blank action (nobody looked)")
             elif t is None:
                 out.skip("time is not a number or an ISO date")
-            elif not (readouts := _readouts(row, meta)):
+            elif not (readouts := _readouts(row, meta, out.ignored)):
                 out.skip("no numeric readouts")
             else:
                 r = (row.get(rcol) or "").strip() if rcol else ""
@@ -140,7 +153,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         meta = {tcol, acol, rcol}
         for row in mrows:
             t = parse_time(row[tcol])
-            if t is not None and (readouts := _readouts(row, meta)):
+            if t is not None and (readouts := _readouts(row, meta, out.ignored)):
                 metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
         for series in metrics.values():
             series.sort(key=lambda p: p[0])
@@ -155,7 +168,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                 out.skip("time is not a number or an ISO date")
             else:
                 before = [m for m in metrics.get(r, []) if m[0] <= t]
-                readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta)}
+                readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored)}
                 if not readouts:
                     out.skip(f"no metrics for run {r} at or before that time")
                 else:

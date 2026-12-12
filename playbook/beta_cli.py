@@ -9,7 +9,7 @@ from pathlib import Path
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain")
 
 
 def add_parsers(sub) -> None:
@@ -41,6 +41,9 @@ def run(args, ask=input, say=print) -> int:
         return _dispatch(args, ask, say)
     except (UserError, InputError) as exc:
         print(str(exc), file=sys.stderr)
+        return 1
+    except EOFError:  # stdin is closed or empty (a script, NUL on Windows): whatever was saved before is kept
+        print("The input ended while a question was waiting, so there is no keyboard to answer it. Anything already saved is kept; give the answers as arguments or run it in a terminal.", file=sys.stderr)
         return 1
     except OSError as exc:  # a folder given as a file, no permission, a full disk
         print(f"Cannot read or write a file ({exc.strerror or exc}: {getattr(exc, 'filename', None) or 'unknown file'}). Check the path and try again.", file=sys.stderr)
@@ -82,6 +85,8 @@ def _dispatch(args, ask, say) -> int:
             review.listing(say)
             say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or use --approve-all --yes.")
         return 0
+    if args.cmd == "judge-plain":
+        return _judge(args, say)
     if args.cmd == "mcp":
         try:
             from . import mcp_server
@@ -104,6 +109,8 @@ def _log(args, ask, say) -> dict:
     from . import store
 
     readouts, words = store.parse_assignments(args.values)
+    if args.values and not readouts:
+        raise UserError("A check needs at least one value that is a number, for example spikes=3. Words such as vendor=known are extra.")
     run_name, did, why = args.run, args.did, args.why
     last = store.last_check(run_name)
     try:
@@ -125,3 +132,31 @@ def _log(args, ask, say) -> dict:
         raise UserError("Not enough to log a check, and there is no keyboard to ask. Give it all as arguments, for example: "
                         "playbook log --run r12 spikes=3 batch_size=512 --did \"Stop run\"") from None
     return store.log_check(run_name, readouts, did, why, store.parse_facts(args.fact), words)
+
+
+def _judge(args, say) -> int:
+    """`playbook judge spikes=3 batch_size=512 [--run r12]`: the same function the MCP tool calls, with arguments that survive PowerShell's quoting."""
+    import json
+
+    from . import mcp_server, store
+
+    readouts, words = store.parse_assignments(args.values)
+    if not readouts:
+        raise UserError("Give what you see as numbers, for example: playbook judge --run r12 spikes=3 batch_size=512")
+    previous = store.parse_assignments(args.previously)[0] if args.previously else None
+    out = mcp_server.advise(readouts, args.run, words or None, store.parse_facts(args.fact) or None, previous, args.first_check)
+    if args.json:
+        say(json.dumps(out))
+        return 0
+    say(f"Answer: {out['outcome']}")
+    if out["suggested"]:
+        say(f"The rule says: {out['suggested']} (a suggestion, not an answer)")
+    say(f"Why: {out['reason']}")
+    if out["missing"]:
+        say("Needed: " + "; ".join(out["missing"]))
+    if out["unrecognised"]:
+        say("Not recognised: " + ", ".join(out["unrecognised"]))
+    if out["note"]:
+        say(out["note"])
+    say("This is advice about one person's habits, not an instruction." + (" Ask the engineer." if out["outcome"] == "ask a human" else ""))
+    return 0

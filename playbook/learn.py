@@ -25,7 +25,7 @@ from datetime import datetime
 
 from . import elicit, induce, mlfeatures, store
 from .decisions import NONE, Decision, _recurring_categories, slug
-from .judgment import _COND, THIN_SUPPORT, build_judgment
+from .judgment import _COND, THIN_SUPPORT, _names_in, build_judgment
 
 MIN_DECISIONS = 6
 THIN_DECISIONS = 40
@@ -50,7 +50,7 @@ def usable(check: dict) -> bool:
 def to_decisions(checks: list[dict], answers: list[elicit.Answer] | None = None) -> list[Decision]:
     """Decisions in time order (ties in file order) with context per run, words, facts and answers as features."""
     order = sorted(range(len(checks)), key=lambda i: (checks[i]["time"], i))
-    decisions = [Decision(session=f"{checks[i]['run']}/{checks[i]['id']}", t0=0.0, t1=0.0, window=None, readouts=dict(checks[i]["readouts"]),
+    decisions = [Decision(session=f"{checks[i]['run']}/{checks[i]['id']}", t0=0.0, t1=0.0, window=store.when_text(checks[i]["time"]), readouts=dict(checks[i]["readouts"]),
                           outcome=checks[i]["outcome"], cats=dict(checks[i].get("words", {}))) for i in order]
     kept = _recurring_categories(decisions)
     previous: dict[str, dict[str, float]] = {}  # run -> readouts at that run's previous check
@@ -130,13 +130,27 @@ def matches(when: list[str], d: Decision) -> bool:
     return True
 
 
-def check_conditions(conds: list[str]) -> list[str]:
-    """Validate edited conditions (the grammar judge reads): `feature <= number`, `feature > number`, or `always`. Returns them cleaned."""
+def known_names(judgment: dict) -> list[str]:
+    """The names a rule may talk about: readouts logged, word labels, stated facts. Empty for an old export that does not record them."""
+    b = judgment.get("basis", {})
+    if "readouts_seen" not in b:
+        return []
+    return sorted(set(b["readouts_seen"]) | set(b.get("words_seen", {})) | {slug(s["fact"]) for s in judgment.get("stated_by_person", []) if s.get("fact")})
+
+
+def check_conditions(conds: list[str], known: list[str] | None = None) -> list[str]:
+    """Validate edited conditions (the grammar judge reads): `feature <= number`, `feature > number`, or `always`. Returns them cleaned.
+    With `known`, a name that was never logged is refused: judge would ask about it forever."""
     out = []
     for c in conds:
         c = re.sub(r"\s+", " ", c.strip())
-        if c != "always" and not _COND.match(c):
+        m = _COND.match(c)
+        if c != "always" and not m:
             raise LearnError(f"{c!r} is not a condition I can read. Write feature <= number or feature > number, for example spikes > 1.5.")
+        if m and known:
+            bad = sorted(n for n in _names_in(m["f"]) if n not in known)
+            if bad:
+                raise LearnError(f"I have never seen {', '.join(bad)} in your checks. Names I know: {', '.join(known)} (also changed_<name>, delta_<name>, <a>/<b>).")
         out.append(c)
     if not out:
         raise LearnError("A rule needs at least one condition (or 'always').")
@@ -146,9 +160,16 @@ def check_conditions(conds: list[str]) -> list[str]:
 def apply_reviews(judgment: dict, reviews: dict, decisions: list[Decision]) -> None:
     """Set each rule's status and edits from `reviews` (keyed by the original fitted rule text and outcome). An edited rule keeps its original key,
     and its support is counted again on the stored decisions, because the fitted support belongs to the old thresholds."""
+    # A tree leaf means the same whatever the other leaves are. A rule in a list (and any `always`) means "when the rules above did not apply", so its key
+    # holds the rules above it: an approved `always -> none` must not stay approved once the stop rule above it is gone.
+    ordered = "rulelist" in judgment.get("basis", {}).get("fitted_with", "")
+    above: list[str] = []
     for rule in judgment["rules"]:
-        rule["key"] = rule.get("key") or rule_key(rule.get("fitted_when", rule["when"]), rule["then"])
         rule.setdefault("fitted_when", list(rule["when"]))
+        base = rule_key(rule["fitted_when"], rule["then"])
+        rule["key"] = f"after [{'; '.join(above)}]: {base}" if above and (ordered or rule["fitted_when"] == ["always"]) else base
+        above.append(base)
+    for rule in judgment["rules"]:
         rule["when"] = list(rule["fitted_when"])
         rev = reviews.get(rule["key"])
         rule["status"] = rev["status"] if rev else "unreviewed"

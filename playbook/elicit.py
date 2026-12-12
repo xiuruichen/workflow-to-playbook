@@ -42,7 +42,9 @@ class Question:
     differences: list[tuple[str, float, float]]  # (feature, this value, median over `similar`)
 
     def text(self) -> str:
-        lines = [f"In {self.decision.session} (at {self.decision.t1:.0f}s) you did: {self.decision.outcome}.",
+        d = self.decision
+        where = f"run {d.session.split('/', 1)[0]}, {d.window}" if "/" in d.session and d.t1 == 0 and d.window else f"{d.session} (at {d.t1:.0f}s)"  # a logged check has a time or step, not seconds into a recording
+        lines = [f"In {where} you did: {self.decision.outcome}.",
                  f"The rule fitted to your other decisions expected: {self.expected}.",
                  f"On screen: {self.decision.features}"]
         if self.differences:

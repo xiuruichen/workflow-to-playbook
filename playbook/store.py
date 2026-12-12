@@ -274,6 +274,16 @@ def inventory() -> list[Path]:
     return sorted(p for p in home().glob("*") if p.is_file() and not p.name.endswith(".lock")) if home().exists() else []
 
 
+def when_text(t: float) -> str:
+    """A check's time for people: a small number is a step ("step 4200"), a plausible epoch time a date, anything else is shown as it is."""
+    if abs(t) < 1e8:
+        return f"step {t:g}"
+    try:
+        return datetime.fromtimestamp(t).isoformat(timespec="minutes")
+    except (OverflowError, OSError, ValueError):
+        return f"time {t:g}"
+
+
 # --------------------------------------------------------------------------- logging one check
 
 def parse_assignments(tokens: list[str]) -> tuple[dict[str, float], dict[str, str]]:
