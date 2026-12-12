@@ -26,6 +26,8 @@ from . import store
 from .decisions import NONE, slug
 
 TIME_COLS = ("time", "timestamp", "step", "t")
+WANDB_TIME_COLS = ("_step", "_timestamp")  # Weights & Biases exports: used as the time only when there is no plain time column
+BOOKKEEPING = ("_step", "_runtime", "_timestamp")  # W&B's own columns, never readouts
 ACTION_COLS = ("action", "did")
 RUN_COLS = ("run", "run_id")
 
@@ -39,6 +41,9 @@ class Imported:
     skipped: dict[str, int] = field(default_factory=dict)
     left_alone: int = 0
     ignored: set = field(default_factory=set)  # columns with text in them: only numbers are readouts
+    bookkeeping: set = field(default_factory=set)  # W&B _step, _runtime, _timestamp left out of the readouts
+    duplicates: int = 0  # identical rows inside the file, counted once
+    delimiter: str = ","
 
     def skip(self, why: str) -> None:
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -47,6 +52,12 @@ class Imported:
         parts = [f"{self.read} rows read, {self.used} used as checks ({self.added} new, {self.already_there} already stored), {sum(self.skipped.values())} skipped"]
         parts += [f"  skipped {n}: {why}" for why, n in self.skipped.items()]
         parts.append(f"{self.left_alone} of the checks are 'left alone'.")
+        if self.delimiter != ",":
+            parts.append(f"The file is separated by {'a tab' if self.delimiter == chr(9) else repr(self.delimiter)}; numbers written with a decimal comma were read as such.")
+        if self.duplicates:
+            parts.append(f"{self.duplicates} duplicate row(s) inside the file were counted once.")
+        if self.bookkeeping:
+            parts.append(f"Ignored bookkeeping columns (not readouts): {', '.join(sorted(self.bookkeeping))}.")
         if self.ignored:
             parts.append(f"Ignored columns (not numbers): {', '.join(sorted(self.ignored))}. Only numbers are readouts.")
         if not self.left_alone:
@@ -55,32 +66,42 @@ class Imported:
         return "\n".join(parts)
 
 
-def parse_time(text: str) -> float | None:
+def parse_time(text: str, decimal_comma: bool = False) -> float | None:
     text = (text or "").strip()
-    try:
-        return float(text.replace(",", ""))
-    except ValueError:
-        pass
+    if (v := store.parse_number(text, decimal_comma)) is not None:
+        return v
     try:
         return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
 
 
-def _number(text: str) -> float | None:
-    try:
-        v = float((text or "").replace(",", ""))
-    except ValueError:
-        return None
-    return v if v == v and v not in (float("inf"), float("-inf")) else None
+def _delimiter(header: str) -> str:
+    """The separator that splits the header line into the most columns: comma, semicolon, tab or bar (a comma wins a tie)."""
+    best, most = ",", 1
+    for d in (",", ";", "\t", "|"):
+        try:
+            n = len(next(csv.reader([header], delimiter=d)))
+        except (csv.Error, StopIteration):
+            continue
+        if n > most:
+            best, most = d, n
+    return best
 
 
-def _rows(path: Path) -> tuple[list[str], list[dict]]:
+def _rows(path: Path) -> tuple[list[str], list[dict], str]:
+    """(column names, rows, separator). A header that repeats a name is refused: the reader would keep only the last of them."""
     try:
         with open(path, newline="", encoding="utf-8-sig") as f:
-            reader = csv.DictReader(f)
+            sep = _delimiter(f.readline())
+            f.seek(0)
+            reader = csv.DictReader(f, delimiter=sep)
             rows = list(reader)
-            return [c.strip() for c in (reader.fieldnames or [])], [{(k or "").strip(): v for k, v in r.items()} for r in rows]
+            cols = [c.strip() for c in (reader.fieldnames or [])]
+            dup = sorted({c for c in cols if cols.count(c) > 1})
+            if dup:
+                raise store.UserError(f"{path.name} has the column {', '.join(repr(d) for d in dup)} more than once, so one would silently replace the other. Rename or delete one.")
+            return cols, [{(k or "").strip(): v for k, v in r.items()} for r in rows], sep
     except FileNotFoundError:
         raise store.UserError(f"The file {path} does not exist. Check the name and the folder you are in.") from None
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
@@ -99,12 +120,24 @@ def _action(text: str) -> str | None:
     return NONE if text.casefold() in store.LEFT_ALONE else text
 
 
-def _readouts(row: dict, skip: set[str], ignored: set | None = None) -> dict[str, float]:
+def _check_columns(cols: list[str], meta: set[str], path: Path) -> None:
+    """Two columns that become the same readout name (`train/loss`, `train_loss`) would lose one of them: refuse, naming both."""
+    seen: dict[str, str] = {}
+    for c in cols:
+        if c in meta or not c:
+            continue
+        name = slug(c)
+        if name in seen:
+            raise store.UserError(f"{path.name}: the columns {seen[name]!r} and {c!r} both become the readout {name!r}, so one would replace the other. Rename one of them.")
+        seen[name] = c
+
+
+def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_comma: bool = False) -> dict[str, float]:
     out = {}
     for c, raw in row.items():
         if c in skip or not c:
             continue
-        if (v := _number(raw)) is not None:
+        if (v := store.parse_number(raw, decimal_comma)) is not None:
             out[slug(c)] = v
         elif ignored is not None and (raw or "").strip():
             ignored.add(c)
@@ -115,52 +148,65 @@ def _check_id(run: str, t: float, outcome: str, readouts: dict) -> str:
     return "i" + hashlib.sha1(json.dumps([run, t, outcome, sorted(readouts.items())]).encode()).hexdigest()[:12]
 
 
+def _time_col(cols: list[str]) -> str | None:
+    return _col(cols, TIME_COLS) or _col(cols, WANDB_TIME_COLS)
+
+
 def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Imported:
     """Import `path` (and `checks`) into the store and say what was used and what was skipped."""
     path = Path(path)
-    cols, rows = _rows(path)
-    out = Imported()
-    tcol, acol, rcol = _col(cols, TIME_COLS), _col(cols, ACTION_COLS), _col(cols, RUN_COLS)
+    cols, rows, sep = _rows(path)
+    out = Imported(delimiter=sep)
+    dc = sep != ","  # semicolon and tab files often write 0,5 for 0.5
+    tcol, acol, rcol = _time_col(cols), _col(cols, ACTION_COLS), _col(cols, RUN_COLS)
     if tcol is None:
-        raise store.UserError(f"{path.name} needs a time column named one of {', '.join(TIME_COLS)}.")
+        raise store.UserError(f"{path.name} needs a time column named one of {', '.join(TIME_COLS)} (or _step / _timestamp from Weights & Biases).")
     default_run = run or path.stem
-    records: list[dict] = []
+    book = {c for c in cols if c.lower() in BOOKKEEPING and c != tcol}
+    out.bookkeeping |= {c for c in book}
+    records: list[tuple] = []
     if checks is None:
         if acol is None:
             raise store.UserError(
                 f"{path.name} has no action column, so I cannot tell which rows are moments you looked at the run, and treating thousands of unwatched rows as "
                 f"'did nothing' would teach false rules. List the times you checked and what you did in a file with columns run, time, action, then run: playbook ingest {path.name} --checks checks.csv")
-        meta = {tcol, acol, rcol}
+        meta = {tcol, acol, rcol, *book}
+        _check_columns(cols, meta, path)
         for row in rows:
             out.read += 1
-            t, outcome = parse_time(row[tcol]), _action(row.get(acol))
+            t, outcome = parse_time(row[tcol], dc), _action(row.get(acol))
             if outcome is None:
                 out.skip("blank action (nobody looked)")
             elif t is None:
                 out.skip("time is not a number or an ISO date")
-            elif not (readouts := _readouts(row, meta, out.ignored)):
+            elif not (readouts := _readouts(row, meta, out.ignored, dc)):
                 out.skip("no numeric readouts")
             else:
                 r = (row.get(rcol) or "").strip() if rcol else ""
-                records.append(((r or default_run).replace("/", "-"), t, outcome, readouts))
+                records.append((r or default_run, t, outcome, readouts))
     else:
         mcols, mrows = cols, rows
-        ccols, crows = _rows(Path(checks))
-        ct, ca, cr = _col(ccols, TIME_COLS), _col(ccols, ACTION_COLS), _col(ccols, RUN_COLS)
+        ccols, crows, csep = _rows(Path(checks))
+        ct, ca, cr = _time_col(ccols), _col(ccols, ACTION_COLS), _col(ccols, RUN_COLS)
         if ct is None or ca is None:
             raise store.UserError(f"{Path(checks).name} needs a time column and an action column (action or did).")
+        cdc = csep != ","
         metrics: dict[str, list[tuple[float, dict]]] = {}
-        meta = {tcol, acol, rcol}
+        meta = {tcol, acol, rcol, *book}
+        _check_columns(mcols, meta, path)
+        cbook = {c for c in ccols if c.lower() in BOOKKEEPING and c != ct}
+        out.bookkeeping |= cbook
+        cmeta = {ct, ca, cr, *cbook}
+        _check_columns(ccols, cmeta, Path(checks))
         for row in mrows:
-            t = parse_time(row[tcol])
-            if t is not None and (readouts := _readouts(row, meta, out.ignored)):
+            t = parse_time(row[tcol], dc)
+            if t is not None and (readouts := _readouts(row, meta, out.ignored, dc)):
                 metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
         for series in metrics.values():
             series.sort(key=lambda p: p[0])
-        cmeta = {ct, ca, cr}
         for row in crows:
             out.read += 1
-            t, outcome = parse_time(row[ct]), _action(row.get(ca))
+            t, outcome = parse_time(row[ct], cdc), _action(row.get(ca))
             r = ((row.get(cr) or "").strip() if cr else "") or default_run
             if outcome is None:
                 out.skip("blank action (nobody looked)")
@@ -168,13 +214,23 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                 out.skip("time is not a number or an ISO date")
             else:
                 before = [m for m in metrics.get(r, []) if m[0] <= t]
-                readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored)}
+                readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc)}
                 if not readouts:
                     out.skip(f"no metrics for run {r} at or before that time")
                 else:
-                    records.append((r.replace("/", "-"), t, outcome, readouts))
-    made = [store.make_check(r, readouts, outcome, source="import", at=t, id=_check_id(r, t, outcome, readouts)) for r, t, outcome, readouts in records]
-    out.used, out.left_alone = len(made), sum(c["outcome"] == NONE for c in made)
-    out.added = store.add_checks(made)
+                    records.append((r, t, outcome, readouts))
+    # A run name may not hold a slash (it is the separator in a check's session name), so `a/b` is stored as `a-b`. If the file also has a run `a-b`,
+    # the two would merge into one run: refuse rather than mix two runs' checks.
+    stored_as: dict[str, str] = {}
+    for r, *_ in records:
+        short = r.replace("/", "-")
+        if stored_as.setdefault(short, r) != r:
+            raise store.UserError(f"The runs {stored_as[short]!r} and {r!r} would both be stored as {short!r} (a slash is not allowed in a run name), which would merge two runs. "
+                                  "Rename one of them in the file.")
+    made = [store.make_check(r.replace("/", "-"), readouts, outcome, source="import", at=t, id=_check_id(r, t, outcome, readouts)) for r, t, outcome, readouts in records]
+    unique = list({c["id"]: c for c in made}.values())
+    out.duplicates = len(made) - len(unique)
+    out.used, out.left_alone = len(unique), sum(c["outcome"] == NONE for c in unique)
+    out.added = store.add_checks(unique)
     out.already_there = out.used - out.added
     return out

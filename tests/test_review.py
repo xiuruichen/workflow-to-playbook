@@ -128,17 +128,17 @@ def test_an_agent_reported_check_teaches_only_after_the_engineer_confirms_it(hom
     assert len([c for c in store.read_checks() if learn.usable(c)]) == 31 and review.confirm_agent_checks(lambda p: "y", lambda *a: None) is None
 
 
-def test_agents_md_holds_only_approved_rules_between_markers_and_leaves_the_rest_alone(learned, tmp_path):
+def test_agents_md_holds_the_instruction_but_no_rules_between_markers_and_leaves_the_rest_alone(learned, tmp_path):
     target = tmp_path / "CLAUDE.md"
     target.write_bytes(b"# My project\r\n\r\nKeep this line.\r\n")
     review.write_agents_md(target)
     first = target.read_bytes().decode()
-    assert first.startswith("# My project\r\n\r\nKeep this line.\r\n") and "No rule has been approved" in first and "\r\n" in first and "\n" not in first.replace("\r\n", "")
+    assert first.startswith("# My project\r\n\r\nKeep this line.\r\n") and "judge" in first and "\r\n" in first and "\n" not in first.replace("\r\n", "")
     review.approve_all(say=lambda *a: None)
     review.write_agents_md(target)
     text = target.read_text(encoding="utf-8")
-    assert text.count(review.BEGIN) == 1 and text.count(review.END) == 1 and "Keep this line." in text and "No rule has been approved" not in text
-    assert "judge" in text and "ask a human" in text and "If `" in text
+    assert text.count(review.BEGIN) == 1 and text.count(review.END) == 1 and "Keep this line." in text and first.replace("\r\n", "\n") == text.replace("\r\n", "\n")  # approving changes nothing: the block names no rule
+    assert "judge" in text and "ask a human" in text and "`judge` tool" in text
     assert "skill.json" not in text and "--rules" not in text and "recording" not in text and "MCP" in text
     assert not list(tmp_path.glob("*.lock")) and not list(tmp_path.glob("*.tmp"))
     target.write_text("intro\n" + review.BEGIN + "\nold\n", encoding="utf-8")

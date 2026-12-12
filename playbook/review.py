@@ -14,13 +14,13 @@ and they count; until then `learn` ignores them.
 
 from __future__ import annotations
 
+import copy
 import re
 from datetime import datetime
 from pathlib import Path
 
 from . import elicit, learn, store
 from .decisions import NONE, Decision, add_ratio_pairs
-from .judgment import _judgment_md
 from .security import redact
 
 STATUSES = ("approved", "rejected", "unreviewed")
@@ -88,8 +88,9 @@ def set_review(data: dict, decisions: list[Decision], rule_index: int, status: s
     reviews = store.read_reviews()
     entry = {"status": status, "reviewed_at": datetime.now().isoformat(timespec="seconds"), "outcome": rule["then"]}
     if when is not None:
-        entry["when"] = learn.check_conditions(when)
+        entry["when"] = learn.check_conditions(when, learn.known_names(data["judgment"]))
     reviews[rule["key"]] = entry
+    learn.apply_reviews(copy.deepcopy(data["judgment"]), reviews, decisions)  # works out the result first: nothing is written if it cannot be applied
     store.write_reviews(reviews)
     _sync(data, reviews, decisions)
 
@@ -172,17 +173,30 @@ def confirm_agent_checks(ask=input, say=print) -> None:
         return
     say(f"{len(pending)} check(s) your agent logged for you. They do not teach the rules until you confirm that you made the decision.")
     said: dict[str, bool] = {}
+    relabel: dict[str, str] = {}
+    labels = store.known_labels()
     for c in pending:
         seen = ", ".join(f"{k}={v:g}" for k, v in c["readouts"].items())
         say(f"  {c['run']} ({c['logged_at']}): saw {seen}; the agent says you did {c['outcome']}" + (f" because {c['why']}" if c.get("why") else ""))
         pick = ask("  that was my decision (y), it was not (n), decide later (Enter): ").strip().lower()[:1]
         if pick in ("y", "n"):
             said[c["id"]] = pick == "y"
+        if pick == "y" and c["outcome"] != NONE and labels and c["outcome"].casefold() not in {k.casefold() for k in labels}:
+            same = ask(f"  {c['outcome']!r} is a new label. Labels you already use: {', '.join(repr(k) for k in labels)}. "
+                       f"If it means the same as one of them, type that label; Enter keeps {c['outcome']!r}: ").strip()
+            match = next((k for k in labels if k.casefold() == same.casefold()), None) if same else None
+            if match:
+                relabel[c["id"]] = match
+                say(f"  Stored as {match!r} instead of {c['outcome']!r}.")
+            elif same:
+                say(f"  {same!r} is not one of your labels, so {c['outcome']!r} is kept.")
 
     def apply(records: list[dict]) -> None:  # under the lock, on what is stored now: a check logged while you were deciding is kept
         for rec in records:
             if rec["id"] in said:
                 rec["confirmed"], rec["rejected"] = said[rec["id"]], not said[rec["id"]]
+                if rec["id"] in relabel:
+                    rec["outcome"] = relabel[rec["id"]]
 
     if said:
         store.update_checks(apply)
@@ -216,29 +230,32 @@ def default_target(cwd: Path | None = None) -> Path:
 
 
 def agents_block() -> str:
-    """The text between the markers: approved rules only, and the instruction to ask the tool instead of comparing numbers."""
+    """The text between the markers: the instruction to ask the `judge` tool instead of comparing numbers. It names no rule, so it cannot go stale."""
     data = store.read_judgment()
     if data is None:
         raise store.UserError("There are no rules yet. Run `playbook learn`, then `playbook review`.")
-    j = dict(data["judgment"])
-    j["rules"] = [r for r in j["rules"] if r["status"] == "approved"]
-    head = ["## Training-run triage judgment", "",
-            "Rules about when this engineer stops, restarts or leaves a run alone, inferred from their own past decisions. They are advice about one person's habits, not policy.",
-            "Do not compare thresholds yourself: call the `judge` tool of the `playbook` MCP server with the readouts you can see (add `run`, and `facts` for anything the engineer told you). "
-            "If it answers \"ask a human\", stop and ask the engineer; do not guess the missing value. Never act on a run because of an answer: the engineer decides.", ""]
-    if not j["rules"]:
-        return redact("\n".join(head + ["No rule has been approved yet, so `judge` will always answer \"ask a human\"."]))
-    rules_text = _judgment_md(j, how="Each rule below is a hypothesis about one person's habits; the tool applies them exactly, in order, and says when a value is missing.", unit="run(s)")
-    return redact("\n".join(head + rules_text[2:]).rstrip("\n"))
+    # No rule is written here. A copy of the rules in this file would go out of date at the next `learn`, `review` or `data --delete`, and models given rules as text
+    # hesitate where the tool, which applies them exactly, does not. The file only says to ask the tool, and where its answers stop.
+    return redact("\n".join([
+        "## Training-run triage judgment", "",
+        "This engineer has a set of rules, learned from their own past decisions about when to stop, restart or leave a training run alone. They are advice about one person's habits, not policy.",
+        "Do not compare thresholds yourself: call the `judge` tool of the `playbook` MCP server with the readouts you can see (add `run`, and `facts` for anything the engineer told you).",
+        "If it answers \"ask a human\", stop and ask the engineer; do not guess the missing value. If it answers `none`, that means leave the run alone. Never act on a run because of an answer: the engineer decides.",
+        "If the tool is not available or says no rules exist yet, ask the engineer instead of deciding."]))
 
 
 def write_agents_md(path: Path | None = None) -> Path:
     """Put the block between markers in `path`, leaving every other line alone; a file without markers gets the block appended."""
     path = Path(path) if path else default_target()
     block = f"{BEGIN}\n{agents_block()}\n{END}"
-    raw = path.read_bytes().decode("utf-8") if path.exists() else ""
+    try:
+        raw = path.read_bytes().decode("utf-8") if path.exists() else ""
+    except UnicodeDecodeError:
+        raise store.UserError(f"{path} is not UTF-8 text, so I did not touch it (changing it could damage the file). Save it as UTF-8 or choose another file; nothing was changed.") from None
     crlf = "\r\n" in raw  # keep the file's own line endings: only the block between the markers may change
     text = raw.replace("\r\n", "\n")
+    if text.count(BEGIN) > 1 or text.count(END) > 1:
+        raise store.UserError(f"{path} has more than one playbook block ({BEGIN} ... {END}). Delete the extra ones by hand, then run this again; nothing was changed.")
     a, b = text.find(BEGIN), text.find(END)
     if (a == -1) != (b == -1) or (a != -1 and b < a):
         raise store.UserError(f"{path} has a playbook marker without its pair. Fix or delete it ({BEGIN} ... {END}), then run this again; nothing was changed.")

@@ -31,7 +31,12 @@ JUDGE_DOC = ("Ask for the engineer's own judgment about a training run, from rul
              "`words` are words on screen, for example {\"vendor\": \"known\"}.")
 LOG_DOC = ("Record a decision the engineer told you they made about a run. Use it only for a decision the engineer made and said out loud: never log your own actions, "
            "suggestions or guesses, and never log what you think they would do. It is stored as agent-reported and the rules do not learn from it until the engineer "
-           "confirms it. Give the run's name, the readouts they were looking at, and what they did (\"nothing\" if they left the run alone).")
+           "confirms it. Give the run's name, the readouts they were looking at, and what they did (\"nothing\" if they left the run alone). "
+           "Use an existing label when it means the same (the wording the engineer already uses, not your own): a new label is a different action to the rules, "
+           "and the answer names the labels already in use when yours is new.")
+
+
+MEANING = "leave the run alone"
 
 
 def previous_for(run: str) -> dict | None:
@@ -58,14 +63,17 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
     if data["judgment"]["basis"].get("includes_sample"):
         note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
     out.update(previous_check=used, note=note, rule_version=data.get("rule_version"))
+    if out["outcome"] == store.NONE:
+        out["meaning"] = MEANING  # `none` is a label; say what it means so a reader does not take it for "no answer"
     return out
 
 
 def record(run, readouts, did, why="", facts=None, words=None) -> dict:
     """The `log_decision` tool, without the protocol around it."""
+    label = store.new_label_note(did)  # before storing: afterwards the label is no longer new
     rec = store.log_check(run, readouts, did, why or "", facts, words, source="agent-reported", confirmed=False)
-    return {"logged": rec["id"], "run": rec["run"], "stored_as": "agent-reported",
-            "note": "Stored, but the rules do not learn from it until the engineer confirms it with `playbook review`."}
+    note = "Stored, but the rules do not learn from it until the engineer confirms it with `playbook review`."
+    return {"logged": rec["id"], "run": rec["run"], "stored_as": "agent-reported", "note": note + (" " + label if label else "")}
 
 
 def build_server():
@@ -119,5 +127,7 @@ def install_command(python: str | None = None) -> str:
     env = os.environ.get("PLAYBOOK_HOME")
     if env and any(ch in env for ch in '"$`'):
         raise UserError("PLAYBOOK_HOME contains a quote, $ or backtick, which cannot be quoted safely for every shell. Choose a plainer folder name.")
-    flag = f' --env PLAYBOOK_HOME="{env}"' if env else ""
-    return f'claude mcp add --transport stdio{flag} playbook "--" "{python}" -m playbook mcp'
+    # `--env` takes several values, so another option must stand between it and the name (else the name is read as one more variable: "Invalid environment
+    # variable format: playbook"). `--scope user` registers the server for every project; the default scope, local, is one folder only.
+    flag = f'--env PLAYBOOK_HOME="{env}" ' if env else ""
+    return f'claude mcp add {flag}--transport stdio --scope user playbook "--" "{python}" -m playbook mcp'

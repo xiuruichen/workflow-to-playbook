@@ -81,4 +81,6 @@ See [open-questions.md](open-questions.md): the consent and ethics route for any
 
 Built: a core install (no OpenCV, model or key), `log`, `ingest`, `learn`, `review`, `agents-md`, an MCP server with `judge` and `log_decision`, a packaged simulated sample (`playbook sample`; its runs are named `sample-NN` so `playbook data --delete-sample` can remove exactly them), and a CI job that installs the built wheel without extras and runs the README loop (`scripts/quickstart_check.py`).
 
-Not done: a run with real Claude Code, a clean-machine timing by someone who has not seen the project, macOS and Python 3.14 runs outside CI, ethics review before any data comes back.
+A first live test with Claude Code 2.1.346 and an independent check found problems that are fixed before release: the `mcp --install` line (an option now stands between `--env` and the name, and `--scope user` registers the server for every project), action labels written two ways, `none` read as "no answer" (the answer now carries `meaning`), review edits with a malformed number, names that collide after normalising, W&B columns, semicolon and tab files with decimal commas, a `CLAUDE.md` block that listed rules and went stale (it now lists none), and tracebacks on bad input (one sentence now; `PLAYBOOK_DEBUG=1` shows the traceback).
+
+Not done: use by anyone outside the project (the README says so and must be changed when that changes), a clean-machine timing by someone who has not seen the project, ethics review before any data comes back.

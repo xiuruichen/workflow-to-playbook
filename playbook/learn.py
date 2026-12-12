@@ -19,6 +19,7 @@ The pipeline, in order:
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import replace
 from datetime import datetime
@@ -147,6 +148,8 @@ def check_conditions(conds: list[str], known: list[str] | None = None) -> list[s
         m = _COND.match(c)
         if c != "always" and not m:
             raise LearnError(f"{c!r} is not a condition I can read. Write feature <= number or feature > number, for example spikes > 1.5.")
+        if m and not math.isfinite(float(m["v"])):
+            raise LearnError(f"{c!r}: the number is too large to use. Write a number such as 1.5.")
         if m and known:
             bad = sorted(n for n in _names_in(m["f"]) if n not in known)
             if bad:
@@ -172,6 +175,15 @@ def apply_reviews(judgment: dict, reviews: dict, decisions: list[Decision]) -> N
     for rule in judgment["rules"]:
         rule["when"] = list(rule["fitted_when"])
         rev = reviews.get(rule["key"])
+        if rev is not None:
+            try:
+                if not isinstance(rev, dict) or rev.get("status") not in ("approved", "rejected", "unreviewed"):
+                    raise LearnError("it has no valid status")
+                if rev.get("when"):
+                    rev = {**rev, "when": check_conditions(rev["when"])}
+            except (LearnError, TypeError, AttributeError) as exc:
+                raise LearnError(f"The saved review of the rule {rule['key']!r} in reviews.json is not valid ({exc}). Fix or delete that entry in "
+                                 f"{store.reviews_path()}; nothing was changed.") from None
         rule["status"] = rev["status"] if rev else "unreviewed"
         if rev and rev.get("when") and rev["when"] != rule["fitted_when"]:
             rule["when"], rule["edited"] = list(rev["when"]), True
@@ -185,6 +197,34 @@ def apply_reviews(judgment: dict, reviews: dict, decisions: list[Decision]) -> N
         if rule.get("edited"):
             ok = sum(d.outcome == rule["then"] for d in fired)
             rule["support"], rule["thin_evidence"] = f"{ok}/{len(fired)}", len(fired) < THIN_SUPPORT
+    _record_ranges(judgment, decisions)
+
+
+def _record_ranges(judgment: dict, decisions: list[Decision]) -> None:
+    """An edited rule may use a readout or ratio no fitted rule used, which has no recorded range, so `judge` would never ask about a value far outside what
+    was seen. Record the range of every feature an edited rule uses, from the stored checks."""
+    basis = judgment.get("basis")
+    if basis is None:
+        return
+    seen, ratios = basis.setdefault("observed_ranges", {}), basis.setdefault("feature_ranges", {})
+    for rule in judgment["rules"]:
+        if not rule.get("edited"):
+            continue
+        for c in rule["when"]:
+            m = _COND.match(c)
+            if not m:
+                continue
+            f = m["f"]
+            if "/" in f and not f.startswith(("changed_", "delta_")):
+                a, b = f.split("/", 1)
+                vals = [d.readouts[a] / d.readouts[b] for d in decisions if a in d.readouts and d.readouts.get(b, 0) > 0]
+                if vals and f not in ratios:
+                    ratios[f] = [min(vals), max(vals)]
+            else:
+                for n in _names_in(f):
+                    vals = [d.readouts[n] for d in decisions if n in d.readouts]
+                    if vals and n not in seen:
+                        seen[n] = [min(vals), max(vals)]
 
 
 def build(checks: list[dict], answers: list[elicit.Answer]) -> tuple[dict, list[Decision], dict]:

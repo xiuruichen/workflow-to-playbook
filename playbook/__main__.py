@@ -95,11 +95,28 @@ def _list_line(path: Path) -> str:
     return f"🔒 {path.stem:<28} {status}"
 
 
+WHEEL_URL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"
+BETA_ORDER = ("sample", "log", "ingest", "learn", "review", "judge", "mcp", "agents-md", "data")
+
+
+def _order_help(p: argparse.ArgumentParser, sub) -> None:
+    """The engineer-beta commands first, in the order a first run uses them; the recording tools of the research prototype listed after them in the epilog.
+    (`_choices_actions` is the list argparse prints the commands from; every command still works.)"""
+    by_name = {a.dest: a for a in sub._choices_actions}
+    research = [(name, by_name[name].help or "") for name in sub.choices if name not in BETA_ORDER and name in by_name]
+    sub._choices_actions = [by_name[n] for n in BETA_ORDER if n in by_name]
+    p.epilog = ("research tools (need the record extra, see the README; each has --help):\n"
+                + "\n".join(f"  {name:<12} {text.replace(chr(37) * 2, chr(37))}" for name, text in research))
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    p = argparse.ArgumentParser(prog="playbook", description="Turn screen recordings into Markdown playbooks.")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p = argparse.ArgumentParser(
+        prog="playbook", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Learn when you stop, restart or leave a training run alone from your own past decisions, review the rules, and let a coding agent\n"
+                    "ask for that judgment over MCP. Nothing leaves your machine. Start with: playbook sample")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="command", title="commands")
     sl = sub.add_parser("setup-local", help="pick and download a local vision model that fits this computer")
     sl.add_argument("--model", help="model instead of the automatic choice: an Ollama tag (e.g. qwen3-vl:2b-instruct) or, with --runtime llama, qwen3-vl-2b")
     sl.add_argument("--yes", action="store_true", help="don't ask before downloading")
@@ -154,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("replay", help="test whether the judgment calls reproduce your later decisions (fit on the earliest 70%%)")
     rp.add_argument("sessions", nargs="*", help="session ids or paths (default: every session with decisions)")
     rp.add_argument("--model", action="store_true", help="also ask the local model to decide with and without the judgment section (slow on a laptop)")
-    jd = sub.add_parser("judge", help="apply an exported skill's decision rules to one situation (what an agent should call instead of applying thresholds itself)")
+    jd = sub.add_parser("judge", help="ask the learned rules about one situation: playbook judge spikes=3 batch_size=512 (the same answer the agent's tool gives)")
     jd.add_argument("--rules", type=Path, default=None, help="a skill.json written by `export --judgment` (or a judgment JSON); default: the rules `playbook learn` wrote")
     jd.add_argument("values", nargs="*", help="what you see, as name=value: spikes=3 batch_size=512 (a word is fine too: vendor=known). Works in every shell, unlike JSON")
     jd.add_argument("--run", help="the run's name: its last logged check is the previous one")
@@ -181,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     from . import beta_cli
 
     beta_cli.add_parsers(sub)
+    _order_help(p, sub)
     args = p.parse_args(argv)
     if args.cmd == "judge" and args.rules is None and args.readouts is None:
         args.cmd = "judge-plain"  # the plain-arguments form, same function as the MCP tool
@@ -233,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
         from .recorder import import_video, is_archived, list_sessions, record_session, resolve_session
     except ImportError as exc:  # the light install has no OpenCV, screen capture or OCR
         print(f"This command needs the recording tools ({exc.name or exc}), which the light install leaves out. "
-              "Install them with: pip install \"workflow-to-playbook[record]\"", file=sys.stderr)
+              f"Install them with: pip install \"workflow-to-playbook[record] @ {WHEEL_URL}\" (the package is not on PyPI)", file=sys.stderr)
         return 1
 
     settings = get_settings()

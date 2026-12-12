@@ -19,6 +19,7 @@ import contextlib
 import json
 import math
 import os
+import re
 import time
 import uuid
 from datetime import datetime
@@ -47,9 +48,14 @@ def home() -> Path:
 
 
 def _private_dir(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    if os.name != "nt":
-        os.chmod(path, 0o700)
+    """Create the folder owner-only. A folder that already exists is the user's own choice (it may be shared on purpose): its mode is left alone."""
+    if not path.exists():
+        try:
+            path.mkdir(parents=True)
+        except FileExistsError:  # another process created it a moment ago (and is setting its mode)
+            return path
+        if os.name != "nt":
+            os.chmod(path, 0o700)
     return path
 
 
@@ -111,6 +117,8 @@ def write_atomic(path: Path, text: str, shared: bool = False) -> None:
 
 
 def _write_unlocked(path: Path, text: str, shared: bool = False) -> None:
+    if path.is_symlink():
+        path = path.resolve()  # write through to the target: replacing the link would leave the real file unchanged
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if shared else 0o600)
@@ -147,10 +155,49 @@ def _append_lines(path: Path, lines: list[str]) -> None:
 
 # --------------------------------------------------------------------------- checks
 
+_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
+_NUMBERISH = re.compile(r"^[+-]?[\d.,]+(e[+-]?\d+)?$", re.I)
+
+
+def parse_number(text, decimal_comma: bool = False) -> float | None:
+    """A number written as text, or None if it is not one. A comma is read only where it is certain: `1,234.5` is a thousands separator, and in a file
+    that uses decimal commas (semicolon or tab separated) `0,5` is 0.5. Anything else with a comma (`0,5` in a comma file, `1,234` in a decimal-comma file)
+    raises a message rather than being guessed: dropping the comma would turn 0,5 into 5."""
+    t = (text or "").strip() if isinstance(text, str) else ""
+    if not t or "_" in t:
+        return None
+    if "," in t and _NUMBERISH.match(t):
+        if decimal_comma and t.count(",") == 1 and "." not in t and len(t.split(",")[1]) != 3 and t.split(",")[1].isdigit():
+            t = t.replace(",", ".")
+        elif not decimal_comma and _THOUSANDS.match(t):
+            t = t.replace(",", "")
+        else:
+            raise StoreError(f"{text.strip()!r} has a comma that could be a decimal comma or a thousands separator, and guessing would change the number. "
+                             "Write it with a point and no thousands separator (0.5, 1234).")
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
 def _number(what: str, v) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         raise StoreError(f"{what} must be a number, not {v!r}.")
     return float(v)
+
+
+def normalise_names(items, what: str, convert=lambda k, v: v) -> dict:
+    """{stored name: converted value} for `{name: value}` (`Batch size` -> `batch_size`). Two names that become the same are refused: one would silently replace the other."""
+    out, origin = {}, {}
+    for k, v in (items or {}).items():
+        name = slug(str(k))
+        if not name:
+            raise StoreError(f"The {what} name {k!r} has no letters or digits in it. Use a name like loss or batch_size.")
+        if name in out:
+            raise StoreError(f"Two {what} names, {origin[name]!r} and {str(k)!r}, both become {name!r}, so one would replace the other. Rename one of them.")
+        origin[name], out[name] = str(k), convert(k, v)
+    return out
 
 
 def make_check(run: str, readouts: dict, outcome: str, *, words: dict | None = None, facts: dict | None = None, why: str = "",
@@ -161,7 +208,7 @@ def make_check(run: str, readouts: dict, outcome: str, *, words: dict | None = N
         raise StoreError("Give the run a short name without a slash, for example r12.")
     if source not in SOURCES:
         raise StoreError(f"source must be one of {', '.join(SOURCES)}.")
-    clean = {slug(str(k)): _number(f"The readout {k!r}", v) for k, v in (readouts or {}).items()}
+    clean = normalise_names(readouts, "readout", lambda k, v: _number(f"The readout {k!r}", v))
     if not clean:
         raise StoreError("A check needs at least one readout, for example spikes=3.")
     outcome = redact(str(outcome or "").strip())
@@ -173,9 +220,14 @@ def make_check(run: str, readouts: dict, outcome: str, *, words: dict | None = N
     for k, v in (facts or {}).items():
         if not isinstance(v, bool):
             raise StoreError(f"The fact {k!r} must be true or false, not {v!r}.")
+    clean_words = normalise_names(words, "word", lambda k, v: v.strip().lower())
+    clean_facts = normalise_names(facts, "fact")
+    for name in clean_facts:
+        if name in clean:
+            raise StoreError(f"The fact {name!r} has the same name as a readout, so one would overwrite the other. Give the fact another name.")
     rec = {"id": id or uuid.uuid4().hex[:12], "run": run, "time": _number("The time", time.time() if at is None else at),
-           "readouts": clean, "words": {slug(str(k)): v.strip().lower() for k, v in (words or {}).items()},
-           "facts": {slug(str(k)): v for k, v in (facts or {}).items()}, "outcome": NONE if outcome.casefold() in LEFT_ALONE else outcome,
+           "readouts": clean, "words": clean_words,
+           "facts": clean_facts, "outcome": NONE if outcome.casefold() in LEFT_ALONE else outcome,
            "why": redact(why or "").strip(), "source": source, "logged_at": datetime.now().isoformat(timespec="seconds")}
     if confirmed is not None:
         rec["confirmed"] = confirmed
@@ -188,18 +240,41 @@ def read_checks() -> list[dict]:
     if not path.exists():
         return []
     out = []
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            if not line.strip():
-                continue
-            try:
-                rec = json.loads(line)
-                if not isinstance(rec, dict) or not {"id", "run", "time", "readouts", "outcome"} <= set(rec):
-                    raise ValueError("missing id, run, time, readouts or outcome")
-            except ValueError as exc:
-                raise StoreError(f"{path} line {n} is not a valid check ({exc}). Fix or delete that line; nothing was changed or skipped.") from None
-            out.append(rec)
+    n = 0
+    try:
+        with open(path, encoding="utf-8") as f:
+            for n, line in enumerate(f, 1):
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                    _valid_check(rec)
+                except ValueError as exc:
+                    raise StoreError(f"{path} line {n} is not a valid check ({exc}). Fix or delete that line; nothing was changed or skipped.") from None
+                out.append(rec)
+    except UnicodeDecodeError:
+        raise StoreError(f"{path} is not UTF-8 text (around line {n + 1}). Fix or delete that line; nothing was changed or skipped.") from None
     return out
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _valid_check(rec) -> None:
+    """Raise ValueError saying what is wrong with a stored check (the types the rest of the code relies on)."""
+    if not isinstance(rec, dict) or not {"id", "run", "time", "readouts", "outcome"} <= set(rec):
+        raise ValueError("missing id, run, time, readouts or outcome")
+    if not isinstance(rec["id"], str) or not isinstance(rec["run"], str) or not isinstance(rec["outcome"], str):
+        raise ValueError("id, run and outcome must be text")
+    if not _is_number(rec["time"]):
+        raise ValueError("time must be a number")
+    if not isinstance(rec["readouts"], dict) or not all(isinstance(k, str) and _is_number(v) for k, v in rec["readouts"].items()):
+        raise ValueError("readouts must be names with numbers")
+    if not isinstance(rec.get("words", {}), dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in rec.get("words", {}).items()):
+        raise ValueError("words must be names with text")
+    if not isinstance(rec.get("facts", {}), dict) or not all(isinstance(k, str) and isinstance(v, bool) for k, v in rec.get("facts", {}).items()):
+        raise ValueError("facts must be names with true or false")
 
 
 def add_checks(records: list[dict]) -> int:
@@ -294,13 +369,14 @@ def parse_assignments(tokens: list[str]) -> tuple[dict[str, float], dict[str, st
         name, eq, value = tok.partition("=")
         if not eq or not name.strip() or not value.strip():
             raise StoreError(f"{tok!r} is not name=value. Write what you saw like this: spikes=3 batch_size=512")
-        try:
-            number = float(value.replace(",", ""))
-        except ValueError:
+        if name.strip() in readouts or name.strip() in words:
+            raise StoreError(f"{name.strip()!r} is given twice. Give each name once.")
+        number = parse_number(value)
+        if number is None:
+            if re.fullmatch(r"[+-]?(inf|infinity|nan)", value.strip(), re.I):
+                raise StoreError(f"{tok!r} is not a finite number.")
             words[name.strip()] = value.strip()
             continue
-        if not math.isfinite(number):
-            raise StoreError(f"{tok!r} is not a finite number.")
         readouts[name.strip()] = number
     return readouts, words
 
@@ -317,6 +393,27 @@ def parse_facts(items: list[str]) -> dict[str, bool]:
             raise StoreError(f"{item!r}: write the fact alone (it is true), or as name=no.")
         out[slug(name)] = not eq or truth in ("yes", "true", "1")
     return out
+
+
+def known_labels() -> list[str]:
+    """The action labels in use (as stored), most used first; an agent's unconfirmed report does not count."""
+    counts: dict[str, int] = {}
+    for c in read_checks():
+        if c["outcome"] != NONE and (c.get("source") != "agent-reported" or c.get("confirmed")):
+            counts[c["outcome"]] = counts.get(c["outcome"], 0) + 1
+    return sorted(counts, key=lambda k: (-counts[k], k))
+
+
+def new_label_note(label: str) -> str | None:
+    """A sentence when `label` is a new action label while others are in use (the usual cause is one action written two ways: "Stop run" and "killed run")."""
+    label = (label or "").strip()
+    if not label or label.casefold() in LEFT_ALONE:
+        return None
+    labels = known_labels()
+    if not labels or any(label.casefold() == k.casefold() for k in labels):
+        return None
+    return (f"New action label {label!r}. Labels already used: {', '.join(repr(k) for k in labels)}. If it means the same as an existing label, use that one, "
+            "or the rules will treat them as different actions. The label was stored as given.")
 
 
 def known_outcome(label: str) -> str:

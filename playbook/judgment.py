@@ -16,7 +16,7 @@ from .elicit import Answer, apply_answers
 from .security import redact
 
 ASK = "ask a human"
-_COND = re.compile(r"^(?P<f>\S+) (?P<op><=|>) (?P<v>-?[\d.e+-]+)$")
+_COND = re.compile(r"^(?P<f>\S+) (?P<op><=|>) (?P<v>-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)$", re.I)
 
 
 THIN_SUPPORT = 5  # a rule backed by fewer decisions than this is a hint, not a habit

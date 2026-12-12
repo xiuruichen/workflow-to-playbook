@@ -96,8 +96,8 @@ def test_log_decision_stores_an_agent_reported_check_that_does_not_teach_until_c
 def test_the_install_line_quotes_paths_with_spaces_for_any_shell(monkeypatch, home):
     monkeypatch.delenv("PLAYBOOK_HOME", raising=False)
     line = mcp_server.install_command(r"C:\Program Files\Python 312\python.exe")
-    assert line == 'claude mcp add --transport stdio playbook "--" "C:\\Program Files\\Python 312\\python.exe" -m playbook mcp'
-    assert mcp_server.install_command("/usr/bin/python3").startswith('claude mcp add --transport stdio playbook "--" "/usr/bin/python3" -m playbook mcp')
+    assert line == 'claude mcp add --transport stdio --scope user playbook "--" "C:\\Program Files\\Python 312\\python.exe" -m playbook mcp'
+    assert mcp_server.install_command("/usr/bin/python3").startswith('claude mcp add --transport stdio --scope user playbook "--" "/usr/bin/python3" -m playbook mcp')
     with pytest.raises(store.UserError):
         mcp_server.install_command('C:\\odd"name\\python.exe')
     monkeypatch.setenv("PLAYBOOK_HOME", r"C:\my data\playbook")
@@ -107,7 +107,7 @@ def test_the_install_line_quotes_paths_with_spaces_for_any_shell(monkeypatch, ho
 def test_mcp_install_only_prints_the_command(home, capsys):
     assert cli.main(["mcp", "--install"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("claude mcp add --transport stdio ") and ' playbook "--" "' in out and sys.executable in out and not (home / "checks.jsonl").exists()
+    assert out.startswith("claude mcp add --env PLAYBOOK_HOME=") and ' --transport stdio --scope user playbook "--" "' in out and sys.executable in out and not (home / "checks.jsonl").exists()
 
 
 def test_one_real_stdio_round_trip_keeps_stdout_for_the_protocol(ready):

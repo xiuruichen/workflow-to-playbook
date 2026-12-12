@@ -81,6 +81,8 @@ _NAME = r"(?:[A-Za-z0-9]+[_-])*(?:secret[_-]?access[_-]?key|(?:api|access|secret
 _SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
     re.compile(r"\b(?:sk|pk)-[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}\b"),  # Stripe keys
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),  # Google API keys
     re.compile(r"\bhf_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),

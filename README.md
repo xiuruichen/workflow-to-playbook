@@ -2,11 +2,11 @@
 
 This tool learns, from your own past decisions, when you stop, restart or leave a training run alone. You review the rules it finds and approve the ones that are right. Your coding agent (Claude Code) can then ask for your judgment through a tool, and it is told to stop and ask you whenever the rules do not cover the situation.
 
-**Status: a beta nobody has used yet.** No real engineer has tried it; every result so far comes from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
+**Status: beta.** Every result so far comes from simulated or scripted people, and this tool has not been evaluated with real engineers. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
 
 ## Install (about 2 minutes)
 
-You need Python 3.10 or newer. The install is one file from a GitHub release. It needs no GPU, no API key and no screen recording.
+You need Python 3.10 or newer. The install is one file from a GitHub release (the package is not on PyPI, so `pip install workflow-to-playbook` will not find it, and you should not install a package of that name from there). It needs no GPU, no API key and no screen recording.
 
 Windows PowerShell (this avoids `Activate.ps1`, which PowerShell often blocks):
 
@@ -43,16 +43,24 @@ playbook judge --run sample-05 spikes=3 batch_size=512
 
 `learn` should find three rules: with fewer than 2 spikes leave the run alone; with 2 or more spikes stop it unless the batch size just changed; if it just changed, leave it. `judge` answers `Stop run` for the first command. The second finds the previous check of that run and says which one it used.
 
-Remove the sample before you use your own data, so the two are never mixed: `playbook data --delete-sample`. It deletes only the simulated checks and the rules learned while they were stored; `playbook data` shows what is stored.
-
-## Connect Claude Code
+## Connect Claude Code, then ask it one question
 
 ```
-playbook mcp --install      # prints one line (the path to this Python is quoted); run that line, then restart Claude Code
-playbook agents-md          # in your project folder: writes the approved rules into CLAUDE.md, between markers, leaving the rest of the file alone
+playbook mcp --install      # prints one line (the path to this Python is quoted); run that line once, then restart Claude Code
+playbook agents-md          # in your project folder: adds to CLAUDE.md the instruction to call the judge tool; the rest of the file is left alone
 ```
 
-Claude Code then has two tools. `judge` applies your approved rules to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, or the numbers are outside what you have seen. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. To remove the connection later: `claude mcp remove playbook`.
+The printed line registers the server for every project (`--scope user`). To remove it later: `claude mcp remove playbook -s user`. The block in `CLAUDE.md` lists no rules, so it cannot go out of date; the rules live in the tool and are read on every call.
+
+Claude Code then has two tools. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
+
+With the sample still stored, try this in Claude Code (any folder):
+
+> I am watching run r12. I see 3 grad-norm spikes and batch size 256, and I have not changed the batch size. Use the playbook judge tool and tell me what it says.
+
+You should see it call `judge` and answer that the engineer's rule is to stop the run. Asking again with `batch_size` left out should make it stop and ask you.
+
+When you are done trying the sample, remove it so it is never mixed with your own checks: `playbook data --delete-sample`. It deletes only the simulated checks and the rules learned while they were stored (including any review you made of them); `playbook data` shows what is stored.
 
 ## Use your own data
 
@@ -69,6 +77,8 @@ Or import past checks from a CSV with columns `run`, `time` and `action`, then y
 playbook ingest my_checks.csv
 playbook ingest metrics.csv --checks my_checks.csv   # metrics.csv has run, time and readouts; each check takes the latest metrics of its run
 ```
+
+Files separated by semicolons, tabs or bars are read as such, and a decimal comma (`0,5`) is read as 0.5 there. In a comma-separated file `0,5` is refused rather than guessed, and `1,234.5` is a thousands separator. A Weights & Biases export is fine: `_step` (or `_timestamp`) is the time when there is no plain time column, and `_runtime` and the like are ignored and named. Two columns that become the same readout name (`train/loss` and `train_loss`), a repeated column, or two runs that would be stored under one name (`a/b` and `a-b`) are refused with a message naming them. Identical rows inside one file are counted once.
 
 A blank `action` means nobody looked and the row is skipped; only `none` or `nothing` is a decision to leave the run alone. A metrics export with thousands of rows nobody looked at cannot be used on its own, because it would teach false rules.
 
@@ -98,5 +108,5 @@ Everything stays on your computer. Checks, answers and rules are plain text file
 ## More
 
 - [Research write-up](docs/research.md): the method, the experiments and what failed. [Results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
-- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: install the same wheel as `"workflow-to-playbook[record] @ <the wheel URL above>"`.
+- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"`.
 - MIT license ([LICENSE](LICENSE)).

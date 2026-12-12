@@ -1,0 +1,304 @@
+"""The last fix batch before release: found by running the real `claude` and by an independent check."""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from playbook import __main__ as cli
+from playbook import elicit, ingest as ing, learn, mcp_server, review, security, store
+from playbook.decisions import Decision
+from tests.test_beta_fixes import _ready
+from tests.test_beta_loop import home, sim_checks  # noqa: F401
+
+WHEEL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"
+
+
+def say_into(lines):
+    return lambda *a: lines.append(" ".join(str(x) for x in a))
+
+
+# ---------------------------------------------------------------- A: found with the real claude
+
+def test_install_line_puts_an_option_between_env_and_the_name_and_registers_for_every_project(monkeypatch):
+    monkeypatch.setenv("PLAYBOOK_HOME", "/data/pb")
+    line = mcp_server.install_command("/usr/bin/python3")
+    assert line == 'claude mcp add --env PLAYBOOK_HOME="/data/pb" --transport stdio --scope user playbook "--" "/usr/bin/python3" -m playbook mcp'
+    monkeypatch.delenv("PLAYBOOK_HOME")
+    assert mcp_server.install_command("/usr/bin/python3") == 'claude mcp add --transport stdio --scope user playbook "--" "/usr/bin/python3" -m playbook mcp'
+
+
+def test_install_hint_removes_with_the_same_scope(home, capsys):
+    assert cli.main(["mcp", "--install"]) == 0
+    assert "claude mcp remove playbook -s user" in capsys.readouterr().out
+
+
+def test_a_new_action_label_is_named_back_to_the_agent_and_the_engineer(home, capsys):
+    store.log_check("r1", {"spikes": 3}, "Stop run")
+    first = mcp_server.record("r1", {"spikes": 3}, "Stop run")
+    assert "label" not in first["note"].lower() or "new" not in first["note"].lower()
+    got = mcp_server.record("r1", {"spikes": 4}, "killed run")
+    assert "new action label" in got["note"].lower() and "Stop run" in got["note"] and "existing label" in got["note"]
+    assert "existing label" in mcp_server.LOG_DOC
+    assert cli.main(["log", "--run", "r2", "spikes=5", "--did", "restarted"]) == 0
+    out = capsys.readouterr().out
+    assert "new action label" in out.lower() and "Stop run" in out
+    assert cli.main(["log", "--run", "r2", "spikes=5", "--did", "stop run"]) == 0 and "new action label" not in capsys.readouterr().out.lower()
+    assert "killed run" in {c["outcome"] for c in store.read_checks()}  # never renamed silently
+
+
+def test_review_lets_the_engineer_map_an_agent_reported_label_to_an_existing_one(home):
+    for i in range(6):
+        store.log_check(f"r{i}", {"spikes": i}, "Stop run" if i > 2 else "none")
+    store.log_check("r9", {"spikes": 9}, "killed run", source="agent-reported", confirmed=False)
+    said, answers = [], iter(["y", "Stop run"])
+    review.confirm_agent_checks(lambda p: next(answers), say_into(said))
+    mapped = [c for c in store.read_checks() if c["run"] == "r9"][0]
+    assert mapped["outcome"] == "Stop run" and mapped["confirmed"] is True
+    assert any("killed run" in s and "Stop run" in s for s in said)
+    store.log_check("r10", {"spikes": 9}, "killed run", source="agent-reported", confirmed=False)
+    answers = iter(["y", ""])  # Enter keeps the agent's label
+    review.confirm_agent_checks(lambda p: next(answers), lambda *a: None)
+    assert [c for c in store.read_checks() if c["run"] == "r10"][0]["outcome"] == "killed run"
+    store.log_check("r11", {"spikes": 9}, "dropped run", source="agent-reported", confirmed=False)
+    answers = iter(["y", "not a label i know"])  # only an existing label is accepted
+    review.confirm_agent_checks(lambda p: next(answers), lambda *a: None)
+    assert [c for c in store.read_checks() if c["run"] == "r11"][0]["outcome"] == "dropped run"
+
+
+def test_none_means_leave_the_run_alone_in_every_reader(home, capsys):
+    _ready(home)
+    got = mcp_server.advise({"spikes": 0, "batch_size": 256, "loss": 1}, first_check=True)
+    assert got["outcome"] == "none" and got["meaning"] == "leave the run alone"
+    stop = mcp_server.advise({"spikes": 4, "batch_size": 256, "loss": 1}, first_check=True)
+    assert "meaning" not in stop or stop["meaning"] is None
+    assert cli.main(["judge", "spikes=0", "batch_size=256", "loss=1", "--first-check"]) == 0
+    out = capsys.readouterr().out
+    assert "leave the run alone" in out and "Answer: none" not in out
+    assert cli.main(["judge", "spikes=0", "batch_size=256", "loss=1", "--first-check", "--json"]) == 0
+    j = json.loads(capsys.readouterr().out)
+    assert j["outcome"] == "none" and j["meaning"] == "leave the run alone"
+
+
+# ---------------------------------------------------------------- B: from the checker
+
+@pytest.mark.parametrize("bad", ["spikes > 1e-", "spikes > 1.2.3", "spikes > -", "spikes > 1e999", "spikes > ."])
+def test_a_condition_with_a_bad_number_is_refused(bad):
+    with pytest.raises(learn.LearnError):
+        learn.check_conditions([bad])
+
+
+def test_a_refused_edit_writes_nothing_and_a_bad_stored_entry_is_named(home):
+    _ready(home)
+    data, decisions = review.load()
+    before = (home / "reviews.json").read_text(encoding="utf-8")
+    with pytest.raises(store.UserError):
+        review.set_review(data, decisions, 0, "approved", ["spikes > 1e-"])
+    assert (home / "reviews.json").read_text(encoding="utf-8") == before
+    reviews = json.loads(before)
+    key = data["judgment"]["rules"][0]["key"]
+    reviews[key] = {"status": "approved", "when": ["spikes > 1e-"]}
+    (home / "reviews.json").write_text(json.dumps(reviews), encoding="utf-8")
+    for command in (["review", "--list"], ["learn"]):
+        assert cli.main(command) == 1
+    err = subprocess.run([sys.executable, "-m", "playbook", "review", "--list"], capture_output=True, text=True, env={**__import__("os").environ, "PLAYBOOK_HOME": str(home)}).stderr
+    assert "Traceback" not in err and key in err and "reviews.json" in err
+
+
+def test_names_that_collide_after_normalising_are_refused_not_merged(home):
+    with pytest.raises(store.UserError, match="train/loss.*train loss|train loss.*train/loss"):
+        store.log_check("r1", {"train/loss": 1, "train loss": 2}, "none")
+    with pytest.raises(store.UserError, match="warmup"):
+        store.log_check("r1", {"warmup": 1}, "none", facts={"warmup": True})
+    with pytest.raises(store.UserError):
+        store.log_check("r1", {"%%%": 1}, "none")
+
+
+def test_csv_columns_that_collide_or_repeat_are_refused(home, tmp_path):
+    p = tmp_path / "a.csv"
+    p.write_text("run,time,action,train/loss,train_loss\nr1,1,none,1,2\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="train/loss.*train_loss"):
+        ing.ingest(p)
+    p.write_text("run,time,action,loss,loss\nr1,1,none,1,2\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="loss.*more than once"):
+        ing.ingest(p)
+    assert store.read_checks() == []
+
+
+def test_a_wandb_export_imports_with_its_bookkeeping_columns_ignored(home, tmp_path):
+    p = tmp_path / "w.csv"
+    p.write_text("_step,_runtime,_timestamp,spikes,loss,action\n1,5,1700000000,2,1.5,Stop run\n2,9,1700000100,0,1.2,none\n", encoding="utf-8")
+    out = ing.ingest(p)
+    assert out.used == 2 and set(store.read_checks()[0]["readouts"]) == {"spikes", "loss"}
+    assert "_runtime" in out.summary() and "bookkeeping" in out.summary()
+    assert store.read_checks()[0]["time"] == 1.0  # _step is the time when there is no plain time column
+
+
+def test_runs_that_differ_only_by_a_slash_are_not_merged(home, tmp_path):
+    p = tmp_path / "r.csv"
+    p.write_text("run,time,action,spikes\na/b,1,none,1\na-b,2,none,2\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="a/b.*a-b"):
+        ing.ingest(p)
+    assert store.read_checks() == []
+
+
+def test_the_block_in_claude_md_names_no_rules_so_it_cannot_go_stale(home, tmp_path):
+    with pytest.raises(store.UserError, match="no rules"):
+        review.agents_block()
+    _ready(home)
+    block = review.agents_block()
+    assert "judge" in block and "ask a human" in block and "spikes" not in block and "->" not in block and "approved rules" not in block.lower()
+    first = review.agents_block()
+    assert cli.main(["data", "--delete-sample"]) == 0 and review.agents_block() == first
+
+
+def test_a_claude_md_that_is_not_utf8_is_refused_unchanged(home, tmp_path):
+    _ready(home)
+    target = tmp_path / "CLAUDE.md"
+    target.write_bytes("caf\xe9\n".encode("latin-1"))
+    with pytest.raises(store.UserError, match="UTF-8"):
+        review.write_agents_md(target)
+    assert target.read_bytes() == "caf\xe9\n".encode("latin-1")
+    assert cli.main(["agents-md", str(target)]) == 1
+
+
+def test_more_than_one_marker_pair_is_refused(home, tmp_path):
+    _ready(home)
+    target = tmp_path / "CLAUDE.md"
+    pair = f"{review.BEGIN}\nold\n{review.END}\n"
+    target.write_text(pair + "mine\n" + pair, encoding="utf-8")
+    with pytest.raises(store.UserError, match="more than one"):
+        review.write_agents_md(target)
+    assert target.read_text(encoding="utf-8") == pair + "mine\n" + pair
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_symlinked_claude_md_is_written_through(home, tmp_path):
+    _ready(home)
+    real = tmp_path / "real.md"
+    real.write_text("mine\n", encoding="utf-8")
+    link = tmp_path / "CLAUDE.md"
+    link.symlink_to(real)
+    review.write_agents_md(link)
+    assert link.is_symlink() and "playbook:begin" in real.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("line", [
+    '{"id": "x", "run": "r", "time": "soon", "readouts": {"a": 1}, "outcome": "none"}',
+    '{"id": "x", "run": "r", "time": 1, "readouts": [1], "outcome": "none"}',
+    '{"id": "x", "run": "r", "time": 1, "readouts": {"a": "1"}, "outcome": "none"}',
+    '{"id": "x", "run": "r", "time": 1, "readouts": {"a": 1}, "outcome": 5}',
+    '{"id": "x", "run": "r", "time": 1, "readouts": {"a": 1}, "outcome": "none", "words": {"v": 3}}',
+    '{"id": "x", "run": "r", "time": 1, "readouts": {"a": 1}, "outcome": "none", "facts": {"w": "yes"}}',
+])
+def test_a_check_line_with_wrong_types_is_named_on_read(home, line):
+    home.mkdir(parents=True)
+    (home / "checks.jsonl").write_text(line + "\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="line 1"):
+        store.read_checks()
+
+
+def test_any_unexpected_error_becomes_one_sentence_and_debug_shows_the_traceback(home, monkeypatch, capsys):
+    monkeypatch.setattr(store, "describe", lambda: 1 / 0)
+    assert cli.main(["data"]) == 1
+    err = capsys.readouterr().err
+    assert "ZeroDivisionError" in err and "github.com/xiuruichen/workflow-to-playbook/issues" in err and "Traceback" not in err and err.strip().count("\n") == 0
+    monkeypatch.setenv("PLAYBOOK_DEBUG", "1")
+    with pytest.raises(ZeroDivisionError):
+        cli.main(["data"])
+
+
+def test_a_semicolon_file_with_decimal_commas_is_read_correctly(home, tmp_path):
+    p = tmp_path / "s.csv"
+    p.write_text("run;time;action;spikes;loss\nr1;1;Stop run;3;0,5\nr1;2;none;0;1,25\n", encoding="utf-8")
+    out = ing.ingest(p)
+    got = {c["time"]: c["readouts"] for c in store.read_checks()}
+    assert got[1.0] == {"spikes": 3.0, "loss": 0.5} and got[2.0]["loss"] == 1.25 and ";" in out.summary()
+
+
+def test_a_tab_separated_file_is_read(home, tmp_path):
+    p = tmp_path / "t.tsv"
+    p.write_text("run\ttime\taction\tspikes\nr1\t1\tStop run\t3\nr1\t2\tnone\t0\n", encoding="utf-8")
+    assert ing.ingest(p).used == 2
+
+
+def test_an_ambiguous_comma_is_refused_not_guessed(home, tmp_path):
+    p = tmp_path / "a.csv"
+    p.write_text('run,time,action,loss\nr1,1,none,"0,5"\n', encoding="utf-8")
+    with pytest.raises(store.UserError, match="0,5"):
+        ing.ingest(p)
+    p.write_text("run;time;action;loss\nr1;1;none;1,234\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="1,234"):
+        ing.ingest(p)
+    p.write_text('run,time,action,loss\nr1,1,none,"1,234"\n', encoding="utf-8")
+    assert ing.ingest(p).used == 1 and store.read_checks()[0]["readouts"]["loss"] == 1234.0
+    with pytest.raises(store.UserError, match="0,5"):
+        store.parse_assignments(["spikes=0,5"])
+
+
+def test_duplicate_rows_inside_one_file_are_stored_once_and_counted(home, tmp_path):
+    p = tmp_path / "d.csv"
+    p.write_text("run,time,action,spikes\nr1,1,none,1\nr1,1,none,1\nr1,2,Stop run,3\n", encoding="utf-8")
+    out = ing.ingest(p)
+    assert out.added == 2 and len(store.read_checks()) == 2 and "1 duplicate" in out.summary()
+
+
+def test_an_edited_rule_on_a_readout_no_rule_used_gets_a_range(home):
+    _ready(home)
+    data, decisions = review.load()
+    assert "loss" not in data["judgment"]["basis"]["observed_ranges"]
+    review.set_review(data, decisions, 0, "approved", ["loss <= 0.5"])
+    j = store.read_judgment()["judgment"]
+    assert "loss" in j["basis"]["observed_ranges"]
+    out = mcp_server.advise({"spikes": 0, "batch_size": 256, "loss": 9999}, first_check=True)
+    assert out["outcome"] == "ask a human" and "loss" in out["reason"]
+
+
+def test_a_new_home_folder_is_private_but_an_existing_one_is_left_alone(tmp_path, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("modes are POSIX")
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+    monkeypatch.setenv("PLAYBOOK_HOME", str(shared))
+    store.log_check("r1", {"a": 1}, "none")
+    assert (shared.stat().st_mode & 0o777) == 0o755
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "fresh"))
+    store.log_check("r1", {"a": 1}, "none")
+    assert ((tmp_path / "fresh").stat().st_mode & 0o777) == 0o700
+
+
+@pytest.mark.parametrize("secret", ["sk_live_" + "a1B2c3D4e5F6g7H8i9J0", "rk_test_" + "a1B2c3D4e5F6g7H8i9J0", "AIza" + "SyA-1234567890abcdefghijklmnopqrstu"])
+def test_more_key_shapes_are_redacted(secret):
+    assert "[REDACTED]" in security.redact(f"key was {secret} ok") and secret not in security.redact(f"key was {secret} ok")
+
+
+# ---------------------------------------------------------------- C: text
+
+def test_the_record_hint_names_the_release_wheel_not_a_package_index():
+    text = Path(cli.__file__).read_text(encoding="utf-8")
+    assert WHEEL in text and 'pip install \\"workflow-to-playbook[record]\\"' not in text
+    readme = (Path(cli.__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "not on PyPI" in readme and "approved rules" not in readme.lower()
+
+
+def test_the_top_level_help_leads_with_the_beta_commands_in_working_order(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    out = capsys.readouterr().out
+    assert "screen recordings into Markdown" not in out
+    order = [re.search(rf"^    {re.escape(c)}(\s|$)", out, re.M).start() for c in ("sample", "log", "ingest", "learn", "review", "judge", "mcp", "agents-md", "data")]
+    assert order == sorted(order)
+    assert "research tools" in out.lower() and "record extra" in out.lower() and out.lower().index("research tools") > order[-1]
+
+
+def test_the_dist_checker_uses_a_generic_personal_path_pattern():
+    sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+    import check_dist
+
+    assert check_dist.personal_path("see C:\\Users\\bob\\x") and check_dist.personal_path("/Users/bob/x") and check_dist.personal_path("/home/bob/x")
+    assert not check_dist.personal_path("/home/runner/work") and not check_dist.personal_path("C:\\Users\\<name>\\x")
+    assert "chenf" not in Path(check_dist.__file__).read_text(encoding="utf-8")

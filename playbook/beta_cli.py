@@ -3,6 +3,7 @@ learn.py, review.py and mcp_server.py, so the command line and the MCP server do
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,7 +30,7 @@ def add_parsers(sub) -> None:
     rv.add_argument("--list", action="store_true", help="only list the rules and their status")
     rv.add_argument("--approve-all", action="store_true", help="approve every rule without reading it (prints each one); needs --yes")
     rv.add_argument("--yes", action="store_true", help="with --approve-all: do not ask")
-    am = sub.add_parser("agents-md", help="write the approved rules into CLAUDE.md (or AGENTS.md) between playbook markers, leaving the rest of the file alone")
+    am = sub.add_parser("agents-md", help="add to CLAUDE.md (or AGENTS.md), between playbook markers, the instruction to call the judge tool; it lists no rules, so it never goes stale")
     am.add_argument("path", nargs="?", type=Path, help="default: CLAUDE.md, or AGENTS.md if that is the one that exists")
     sa = sub.add_parser("sample", help="write about 100 SIMULATED checks to a CSV, to try the loop before using your own data")
     sa.add_argument("path", nargs="?", type=Path, default=Path("sample_checks.csv"), help="where to write it (default: sample_checks.csv; an existing file is never overwritten)")
@@ -40,6 +41,9 @@ def add_parsers(sub) -> None:
     mc = sub.add_parser("mcp", help="run the MCP server (stdio) so a coding agent can call judge and log_decision; --install prints the line that registers it with Claude Code")
     mc.add_argument("--install", action="store_true", help="only print the `claude mcp add` command; nothing is registered or changed")
     sub.add_parser("learn", help="fit rules from your logged checks and write judgment.json (nothing drives an answer until you approve it)")
+
+
+ISSUES = "https://github.com/xiuruichen/workflow-to-playbook/issues"
 
 
 def run(args, ask=input, say=print) -> int:
@@ -57,14 +61,23 @@ def run(args, ask=input, say=print) -> int:
     except KeyboardInterrupt:
         print("Stopped. Anything already saved is kept.", file=sys.stderr)
         return 1
+    except Exception as exc:  # last resort: one sentence, not a traceback (PLAYBOOK_DEBUG=1 shows it)
+        if os.environ.get("PLAYBOOK_DEBUG"):
+            raise
+        print(f"Something unexpected went wrong ({type(exc).__name__}: {str(exc)[:120]}). Nothing else was changed. Please report it at {ISSUES} "
+              "(describe the command, not your data); PLAYBOOK_DEBUG=1 shows the details.", file=sys.stderr)
+        return 1
 
 
 def _dispatch(args, ask, say) -> int:
     from . import store
 
     if args.cmd == "log":
-        rec = _log(args, ask, say)
+        notes: list[str] = []
+        rec = _log(args, ask, say, notes)
         say(f"Logged check {rec['id']} for run {rec['run']}: {rec['outcome']} (stored in {store.checks_path()}).")
+        for note in notes:
+            say(note)
         return 0
     if args.cmd == "ingest":
         from . import ingest
@@ -107,18 +120,18 @@ def _dispatch(args, ask, say) -> int:
             raise UserError(f"The MCP package is missing ({exc.name}). Install it with: pip install mcp") from None
         if args.install:
             say(mcp_server.install_command())
-            say("Run that line once in a terminal, then restart Claude Code. To remove it later: claude mcp remove playbook")
+            say("Run that line once in a terminal, then restart Claude Code. To remove it later: claude mcp remove playbook -s user")
             return 0
         return mcp_server.serve()
     if args.cmd == "agents-md":
         from . import review
 
-        say(f"Wrote the approved rules to {review.write_agents_md(args.path)}.")
+        say(f"Wrote the instruction to call the judge tool to {review.write_agents_md(args.path)}. It lists no rules, so it never goes out of date.")
         return 0
     return 1
 
 
-def _log(args, ask, say) -> dict:
+def _log(args, ask, say, notes: list | None = None) -> dict:
     from . import store
 
     readouts, words = store.parse_assignments(args.values)
@@ -144,6 +157,8 @@ def _log(args, ask, say) -> dict:
     except (EOFError, OSError):  # no keyboard: stdin closed or captured
         raise UserError("Not enough to log a check, and there is no keyboard to ask. Give it all as arguments, for example: "
                         "playbook log --run r12 spikes=3 batch_size=512 --did \"Stop run\"") from None
+    if notes is not None and (note := store.new_label_note(did)):  # said before the label is stored, so it is still new
+        notes.append(note)
     return store.log_check(run_name, readouts, did, why, store.parse_facts(args.fact), words)
 
 
@@ -161,9 +176,9 @@ def _judge(args, say) -> int:
     if args.json:
         say(json.dumps(out))
         return 0
-    say(f"Answer: {out['outcome']}")
+    say(f"Answer: {out['meaning'] if out['outcome'] == store.NONE else out['outcome']}")
     if out["suggested"]:
-        say(f"The rule says: {out['suggested']} (a suggestion, not an answer)")
+        say(f"The rule says: {mcp_server.MEANING if out['suggested'] == store.NONE else out['suggested']} (a suggestion, not an answer)")
     say(f"Why: {out['reason']}")
     if out.get("previous_check"):
         say(f"Previous check used: run {out['previous_check'].get('run', args.run)} at {out['previous_check']['at']}")
