@@ -28,7 +28,7 @@ JUDGE_DOC = ("Ask for the engineer's own judgment about a training run, from rul
              "the run, or ask the engineer) and call again; do not invent a value to get an answer. Pass `run` (the run's name) so the previous check of that run is "
              "looked up for rules about change, or pass `previous` (the readouts at the previous check) yourself, or `first_check` true when nothing came before. "
              "Pass `facts` only for things the engineer told you that the screen does not show, for example {\"warmup\": true}; a fact you leave out is treated as unknown. "
-             "`words` are words on screen, for example {\"vendor\": \"known\"}.")
+             "`screen_words` are named words shown on the dashboard, for example {\"vendor\": \"known\"}; leave it out when there are none.")
 LOG_DOC = ("Record a decision the engineer told you they made about a run. Use it only for a decision the engineer made and said out loud: never log your own actions, "
            "suggestions or guesses, and never log what you think they would do. It is stored as agent-reported and the rules do not learn from it until the engineer "
            "confirms it. Give the run's name, the readouts they were looking at, and what they did (\"nothing\" if they left the run alone). "
@@ -98,12 +98,12 @@ def build_server():
     # Types are `Any` on purpose: a typed signature would let the protocol layer coerce "3" to 3.0 or True to 1.0, and the checks in judgment.judge
     # (a string or a boolean is not a readout) would never see it.
     @server.tool(name="judge", description=JUDGE_DOC, annotations=ToolAnnotations(title="Ask the engineer's judgment", read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
-    def judge(readouts: Any, run: str | None = None, words: Any = None, facts: Any = None, previous: Any = None, first_check: bool = False) -> dict:
-        return guarded(advise)(readouts, run, words, facts, previous, first_check)
+    def judge(readouts: Any, run: str | None = None, screen_words: Any = None, facts: Any = None, previous: Any = None, first_check: bool = False) -> dict:
+        return guarded(advise)(readouts, run, screen_words, facts, previous, first_check)
 
     @server.tool(name="log_decision", description=LOG_DOC, annotations=ToolAnnotations(title="Record a decision the engineer made", read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
-    def log_decision(run: str, readouts: Any, did: str, why: str = "", facts: Any = None, words: Any = None) -> dict:
-        return guarded(record)(run, readouts, did, why, facts, words)
+    def log_decision(run: str, readouts: Any, did: str, why: str = "", facts: Any = None, screen_words: Any = None) -> dict:
+        return guarded(record)(run, readouts, did, why, facts, screen_words)
 
     return server
 

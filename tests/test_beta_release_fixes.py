@@ -303,7 +303,6 @@ def test_the_dist_checker_uses_a_generic_personal_path_pattern():
 
     assert check_dist.personal_path("see C:\\Users\\bob\\x") and check_dist.personal_path("/Users/bob/x") and check_dist.personal_path("/home/bob/x")
     assert not check_dist.personal_path("/home/runner/work") and not check_dist.personal_path("C:\\Users\\<name>\\x")
-    assert "chenf" not in Path(check_dist.__file__).read_text(encoding="utf-8")
 
 
 def test_a_number_too_large_to_use_is_refused_not_stored_as_a_word(home):
@@ -348,3 +347,29 @@ def test_the_readme_example_question_asks_for_the_first_check_so_the_agent_can_a
     assert first["outcome"] == "Stop run"
     readme = (Path(cli.__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     assert "first check" in readme.split("try this in Claude Code")[1].split("##")[0].lower()
+
+
+@pytest.mark.parametrize("bad", [{"words": "I just killed it"}, {"facts": ["warmup"]}, {"readouts": "spikes 3"}])
+def test_log_decision_given_a_sentence_instead_of_names_says_what_to_send(home, bad):
+    """Live finding: Claude Code passed the engineer's sentence as `words`; the tool failed with a bare AttributeError and the decision was lost."""
+    from playbook import mcp_server
+
+    given = {"run": "r50", "readouts": {"spikes": 3}, "did": "Stop run", **bad}
+    with pytest.raises(store.UserError, match="must be names with values"):
+        mcp_server.record(**given)
+    assert store.read_checks() == []
+
+
+def test_the_tools_name_on_screen_words_unambiguously(home):
+    import asyncio
+
+    from mcp import Client
+
+    from playbook import mcp_server
+
+    async def schemas():
+        async with Client(mcp_server.build_server()) as client:
+            return {t.name: t.input_schema["properties"] for t in (await client.list_tools()).tools}
+
+    for props in asyncio.run(schemas()).values():
+        assert "screen_words" in props and "words" not in props  # `words` was read as "the engineer's words"

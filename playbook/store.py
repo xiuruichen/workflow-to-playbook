@@ -207,6 +207,9 @@ def normalise_names(items, what: str, convert=lambda k, v: v) -> dict:
 def make_check(run: str, readouts: dict, outcome: str, *, words: dict | None = None, facts: dict | None = None, why: str = "",
                source: str = "engineer", at: float | None = None, id: str | None = None, confirmed: bool | None = None) -> dict:
     """One check as it is stored. Names are normalised (`Batch size` -> `batch_size`) and text is redacted; a wrong-typed value is an error."""
+    for what, given, example in (("readouts", readouts, '{"spikes": 3}'), ("labels ", words, '{"vendor": "known"}'), ("facts", facts, '{"warmup": true}')):
+        if given is not None and not isinstance(given, dict):  # an agent once passed the engineer's whole sentence as words
+            raise StoreError(f"The {what} must be names with values, for example {example}, not {type(given).__name__}. Put the engineer's own explanation in why.")
     run = redact(str(run or "").strip())
     if not run or "/" in run:
         raise StoreError("Give the run a short name without a slash, for example r12.")
