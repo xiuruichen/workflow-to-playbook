@@ -95,15 +95,17 @@ def build_judgment(decisions: list[Decision], answers: list[Answer] | None = Non
     }
 
 
-def _judgment_md(j: dict) -> list[str]:
+def _judgment_md(j: dict, how: str | None = None, unit: str = "recording(s)") -> list[str]:
+    """The judgment section as Markdown lines. With the defaults the text is exactly what the research runs gave to models; `how` replaces the
+    sentence that says how to apply the rules, and `unit` what the sessions were (the engineer beta says runs, not recordings)."""
     b = j["basis"]
     out = ["## Judgment calls", "",
-           (f"When to act, learned from {b['decisions']} of this person's decisions across {b['sessions']} recording(s), "
+           (f"When to act, learned from {b['decisions']} of this person's decisions across {b['sessions']} {unit}, "
             f"including the times they chose to do nothing. The rules below fit {b['fits_observed_decisions']:.0%} of those "
             "decisions. They are a hypothesis about one person's habits, not a policy."),
-           "To apply them exactly, do not compare thresholds yourself: run `python -m playbook judge --rules skill.json "
-           "--readouts '{\"name\": value, ...}'` (add `--cats` for words on screen and `--previous` for the readouts at the previous "
-           "check). It returns the outcome, the rule that fired, and whether to ask a human instead.", ""]
+           how or ("To apply them exactly, do not compare thresholds yourself: run `python -m playbook judge --rules skill.json "
+                   "--readouts '{\"name\": value, ...}'` (add `--cats` for words on screen and `--previous` for the readouts at the previous "
+                   "check). It returns the outcome, the rule that fired, and whether to ask a human instead."), ""]
     changed = sorted({c.split()[0] for r in j["rules"] for c in r["when"] if c.startswith("changed_")})
     if changed:
         out += ["In the rules, `changed_x` means: the value of x differs from what it was at the previous check "
@@ -239,7 +241,8 @@ def _feature(f: str, readouts, previous, cats, facts, fact_names, first_check) -
     if f.startswith(("changed_", "delta_")):
         kind, x = f.split("_", 1)
         if first_check:
-            return 0.0, []  # nothing came before, which is how training saw the first check of a run
+            # Nothing came before, which is how learn saw the first check of a run (it zeroes the readouts the check has); a readout that is not given has no such feature.
+            return (0.0, []) if x in readouts else (None, [f"readout {x}"])
         need = [f"readout {x}"] * (x not in readouts) + [f"previous value of {x}"] * (x not in previous)
         if need:
             return None, need

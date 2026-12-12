@@ -107,17 +107,28 @@ def write_atomic(path: Path, text: str, shared: bool = False) -> None:
     """Replace the file in one step, so a crash leaves the old text or the new, never half of it. `shared` is for a file that belongs to the
     user's project (CLAUDE.md): no lock file beside it, and the usual permissions instead of owner-only."""
     with (contextlib.nullcontext() if shared else _locked(path)):
-        tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
-        try:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if shared else 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(text.encode("utf-8"))
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, path)
-        finally:
-            with contextlib.suppress(OSError):
-                tmp.unlink()
+        _write_unlocked(path, text, shared)
+
+
+def _write_unlocked(path: Path, text: str, shared: bool = False) -> None:
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if shared else 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+        for attempt in range(20):  # on Windows the target can be open in another process (the MCP server reading it) for a moment
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise StoreError(f"{path.name} is open in another program and could not be replaced. Close it and try again; nothing was lost.") from None
+                time.sleep(0.05)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
 
 
 def _append_lines(path: Path, lines: list[str]) -> None:
@@ -194,7 +205,7 @@ def read_checks() -> list[dict]:
 def add_checks(records: list[dict]) -> int:
     """Append checks whose id is not stored yet (importing the same file twice adds nothing). Returns how many were added."""
     path = checks_path()
-    with _locked(path):
+    with _locked(path):  # the read and the append happen under one lock
         have = {c["id"] for c in read_checks()}
         new = [r for r in records if r["id"] not in have]
         if new:
@@ -202,13 +213,20 @@ def add_checks(records: list[dict]) -> int:
     return len(new)
 
 
-def rewrite_checks(records: list[dict]) -> None:
-    write_atomic(checks_path(), "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+def update_checks(change) -> None:
+    """Read the checks, let `change(records)` edit them in place, and write them back, all under the lock: a check another process appended
+    while you were deciding is read here, not overwritten by an older copy."""
+    path = checks_path()
+    with _locked(path):
+        records = read_checks()
+        change(records)
+        _write_unlocked(path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
 
 
 def last_check(run: str | None = None) -> dict | None:
-    """The most recent stored check (of `run`, if given), by check time, then by position in the file."""
-    found = [(c["time"], i, c) for i, c in enumerate(read_checks()) if run is None or c["run"] == run]
+    """The most recent stored check (of `run`, if given) that may be relied on, by check time, then by position in the file.
+    A check an agent reported and the engineer has not confirmed is not one."""
+    found = [(c["time"], i, c) for i, c in enumerate(read_checks()) if (run is None or c["run"] == run) and (c.get("source") != "agent-reported" or c.get("confirmed"))]
     return max(found, key=lambda t: t[:2])[2] if found else None
 
 
@@ -321,9 +339,3 @@ def read_answers() -> list:
                 except (ValueError, TypeError) as exc:
                     raise StoreError(f"{path} line {n} is not a valid answer ({exc}). Fix or delete that line; nothing was changed.") from None
     return out
-
-
-def write_answers(answers: list) -> None:
-    from dataclasses import asdict
-
-    write_atomic(answers_path(), "".join(json.dumps(redact_data(asdict(a)), ensure_ascii=False) + "\n" for a in answers))

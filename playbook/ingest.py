@@ -115,10 +115,8 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
     if checks is None:
         if acol is None:
             raise store.UserError(
-                f"{path.name} has no action column, so there is no way to tell which rows are moments you looked at the run. A metrics export has "
-                "thousands of rows nobody looked at, and treating them as 'did nothing' would teach rules that are false. Give the times you "
-                "checked and what you did in a second file with columns run, time, action, and import with: playbook ingest "
-                f"{path.name} --checks checks.csv")
+                f"{path.name} has no action column, so I cannot tell which rows are moments you looked at the run, and treating thousands of unwatched rows as "
+                f"'did nothing' would teach false rules. List the times you checked and what you did in a file with columns run, time, action, then run: playbook ingest {path.name} --checks checks.csv")
         meta = {tcol, acol, rcol}
         for row in rows:
             out.read += 1

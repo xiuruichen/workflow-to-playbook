@@ -81,17 +81,21 @@ def set_review(data: dict, decisions: list[Decision], rule_index: int, status: s
     _sync(data, reviews, decisions)
 
 
-def load() -> tuple[dict, list[Decision]]:
+def load(write: bool = True) -> tuple[dict, list[Decision]]:
+    """The rules file with every saved review applied. With `write=False` (listing) nothing on disk is touched."""
     data = store.read_judgment()
     if data is None:
         raise store.UserError("There are no rules yet. Log or import some checks, then run `playbook learn`.")
     decisions = evaluation_decisions(data["judgment"])
-    _sync(data, store.read_reviews(), decisions)  # a review saved just before an interruption is applied now
-    return store.read_judgment(), decisions
+    if write:
+        _sync(data, store.read_reviews(), decisions)  # a review saved just before an interruption is applied now
+        return store.read_judgment(), decisions
+    learn.apply_reviews(data["judgment"], store.read_reviews(), decisions)
+    return data, decisions
 
 
 def listing(say=print) -> None:
-    data, _ = load()
+    data, _ = load(write=False)
     say(f"Rules (version {data['rule_version']}):")
     for i, r in enumerate(data["judgment"]["rules"], 1):
         say(f"  {i}. [{r['status']}] {describe(r)}")
@@ -152,15 +156,21 @@ def confirm_agent_checks(ask=input, say=print) -> None:
     if not pending:
         return
     say(f"{len(pending)} check(s) your agent logged for you. They do not teach the rules until you confirm that you made the decision.")
-    checks = store.read_checks()
+    said: dict[str, bool] = {}
     for c in pending:
         seen = ", ".join(f"{k}={v:g}" for k, v in c["readouts"].items())
         say(f"  {c['run']} ({c['logged_at']}): saw {seen}; the agent says you did {c['outcome']}" + (f" because {c['why']}" if c.get("why") else ""))
         pick = ask("  that was my decision (y), it was not (n), decide later (Enter): ").strip().lower()[:1]
-        for rec in checks:
-            if rec["id"] == c["id"] and pick in ("y", "n"):
-                rec["confirmed"], rec["rejected"] = pick == "y", pick == "n"
-    store.rewrite_checks(checks)
+        if pick in ("y", "n"):
+            said[c["id"]] = pick == "y"
+
+    def apply(records: list[dict]) -> None:  # under the lock, on what is stored now: a check logged while you were deciding is kept
+        for rec in records:
+            if rec["id"] in said:
+                rec["confirmed"], rec["rejected"] = said[rec["id"]], not said[rec["id"]]
+
+    if said:
+        store.update_checks(apply)
 
 
 def ask_about_unexplained(ask=input, say=print) -> None:
@@ -173,8 +183,9 @@ def ask_about_unexplained(ask=input, say=print) -> None:
         return
     path = store.answers_path()
     before = len(store.read_answers())
-    pilot.ask_loop(ds, path, ask=ask, say=say)
-    store.write_answers(store.read_answers())  # the same answers, redacted, rewritten atomically
+    by_session = {d.session: d for d in ds}
+    misfits = [(by_session[u["session"]], u["rule_expected"]) for u in data["judgment"]["unexplained"] if u["session"] in by_session]  # the ones `learn` reported
+    pilot.ask_loop(ds, path, ask=ask, say=say, misfits=misfits)
     if len(store.read_answers()) > before:
         say("Run `playbook learn` again so the rules use what you said.")
 
@@ -202,7 +213,8 @@ def agents_block() -> str:
             "If it answers \"ask a human\", stop and ask the engineer; do not guess the missing value. Never act on a run because of an answer: the engineer decides.", ""]
     if not j["rules"]:
         return redact("\n".join(head + ["No rule has been approved yet, so `judge` will always answer \"ask a human\"."]))
-    return redact("\n".join(head + _judgment_md(j)[2:]).rstrip("\n"))
+    rules_text = _judgment_md(j, how="Each rule below is a hypothesis about one person's habits; the tool applies them exactly, in order, and says when a value is missing.", unit="run(s)")
+    return redact("\n".join(head + rules_text[2:]).rstrip("\n"))
 
 
 def write_agents_md(path: Path | None = None) -> Path:

@@ -42,6 +42,9 @@ def run(args, ask=input, say=print) -> int:
     except (UserError, InputError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    except OSError as exc:  # a folder given as a file, no permission, a full disk
+        print(f"Cannot read or write a file ({exc.strerror or exc}: {getattr(exc, 'filename', None) or 'unknown file'}). Check the path and try again.", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         print("Stopped. Anything already saved is kept.", file=sys.stderr)
         return 1

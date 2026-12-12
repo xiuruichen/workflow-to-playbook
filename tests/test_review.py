@@ -139,9 +139,25 @@ def test_agents_md_holds_only_approved_rules_between_markers_and_leaves_the_rest
     text = target.read_text(encoding="utf-8")
     assert text.count(review.BEGIN) == 1 and text.count(review.END) == 1 and "Keep this line." in text and "No rule has been approved" not in text
     assert "judge" in text and "ask a human" in text and "If `" in text
+    assert "skill.json" not in text and "--rules" not in text and "recording" not in text and "MCP" in text
     assert not list(tmp_path.glob("*.lock")) and not list(tmp_path.glob("*.tmp"))
     target.write_text("intro\n" + review.BEGIN + "\nold\n", encoding="utf-8")
     with pytest.raises(store.UserError, match="marker"):
         review.write_agents_md(target)
     assert target.read_text(encoding="utf-8").endswith("old\n")
     assert cli.main(["agents-md", str(tmp_path / "AGENTS.md")]) == 0 and (tmp_path / "AGENTS.md").exists()
+
+
+def test_review_asks_about_the_checks_learn_reported_even_when_a_rule_list_was_fitted(home):
+    from playbook import elicit, induce
+    from playbook.learn import build
+
+    store.add_checks(sim_checks(70, "T3", 2, facts=True))
+    j, ds, notes = build([c for c in store.read_checks()], [])
+    notes["auto"]  # whichever model was chosen, the unexplained list comes from it
+    by = {d.session: d for d in ds}
+    qs = elicit.build_questions(ds, misfits=[(by[u["session"]], u["rule_expected"]) for u in j["unexplained"]])
+    assert [q.decision.session for q in qs] == [u["session"] for u in j["unexplained"]]
+    forced = induce.fit_auto(learn.prepare(ds)[0], menu=(("plain", "rulelist"),))
+    odd = induce.disagreements_auto(learn.prepare(ds)[0], forced)
+    assert [q.decision.session for q in elicit.build_questions(ds, misfits=odd)] == [d.session for d, _ in odd]

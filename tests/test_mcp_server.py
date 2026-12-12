@@ -70,7 +70,7 @@ def test_a_run_with_no_logged_check_is_not_assumed_to_be_a_first_check(ready):
 def test_an_unconfirmed_agent_check_is_not_used_as_the_previous_check(ready):
     call("log_decision", {"run": "r05", "readouts": {"spikes": 9, "batch_size": 4096, "loss": 1}, "did": "Stop run"})
     out = call("judge", {"readouts": {"spikes": 3, "batch_size": 256, "loss": 1.0}, "run": "r05"})
-    assert out["previous_check"]["id"] != store.last_check()["id"]
+    assert out["previous_check"]["id"] != store.read_checks()[-1]["id"] and store.read_checks()[-1]["source"] == "agent-reported"
 
 
 def test_judge_before_any_learning_says_what_to_run(home):
@@ -96,8 +96,8 @@ def test_log_decision_stores_an_agent_reported_check_that_does_not_teach_until_c
 def test_the_install_line_quotes_paths_with_spaces_for_any_shell(monkeypatch, home):
     monkeypatch.delenv("PLAYBOOK_HOME", raising=False)
     line = mcp_server.install_command(r"C:\Program Files\Python 312\python.exe")
-    assert line == 'claude mcp add --transport stdio playbook -- "C:\\Program Files\\Python 312\\python.exe" -m playbook mcp'
-    assert mcp_server.install_command("/usr/bin/python3").startswith('claude mcp add --transport stdio playbook -- "/usr/bin/python3" -m playbook mcp')
+    assert line == 'claude mcp add --transport stdio playbook "--" "C:\\Program Files\\Python 312\\python.exe" -m playbook mcp'
+    assert mcp_server.install_command("/usr/bin/python3").startswith('claude mcp add --transport stdio playbook "--" "/usr/bin/python3" -m playbook mcp')
     with pytest.raises(store.UserError):
         mcp_server.install_command('C:\\odd"name\\python.exe')
     monkeypatch.setenv("PLAYBOOK_HOME", r"C:\my data\playbook")
@@ -107,7 +107,7 @@ def test_the_install_line_quotes_paths_with_spaces_for_any_shell(monkeypatch, ho
 def test_mcp_install_only_prints_the_command(home, capsys):
     assert cli.main(["mcp", "--install"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("claude mcp add --transport stdio ") and ' playbook -- "' in out and sys.executable in out and not (home / "checks.jsonl").exists()
+    assert out.startswith("claude mcp add --transport stdio ") and ' playbook "--" "' in out and sys.executable in out and not (home / "checks.jsonl").exists()
 
 
 def test_one_real_stdio_round_trip_keeps_stdout_for_the_protocol(ready):

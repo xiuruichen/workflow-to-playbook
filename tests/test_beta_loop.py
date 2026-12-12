@@ -273,3 +273,63 @@ def test_the_beta_modules_import_without_the_heavy_packages():
             "loaded = [m for m in ('cv2', 'numpy', 'openai', 'streamlit', 'mcp', 'PIL') if m in sys.modules]\nassert not loaded, loaded\n")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-600:]
+
+
+def test_a_check_logged_while_the_engineer_decides_is_not_overwritten(home):
+    from playbook import review
+
+    store.log_check("r1", {"spikes": 3}, "Stop run", source="agent-reported", confirmed=False)
+
+    def ask(prompt):
+        store.log_check("r2", {"spikes": 1}, "none")  # another process appends while the prompt is open
+        return "y"
+
+    review.confirm_agent_checks(ask, lambda *a: None)
+    got = store.read_checks()
+    assert len(got) == 2 and got[0]["confirmed"] is True and got[1]["run"] == "r2"
+
+
+def test_a_target_held_open_by_another_program_gives_a_plain_message(home, monkeypatch):
+    import os
+
+    def locked(a, b):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(os, "replace", locked)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    with pytest.raises(store.StoreError, match="open in another program"):
+        store.write_json(store.judgment_path(), {"a": 1})
+    assert not list(home.glob("*.tmp"))
+
+
+def test_the_commands_turn_file_errors_into_a_sentence(home, tmp_path, capsys):
+    assert cli.main(["ingest", str(tmp_path)]) == 1
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_a_first_check_without_a_readout_the_rule_needs_is_unknown_not_zero():
+    j = {"basis": {"observed_ranges": {}}, "rules": [{"when": ["delta_x > -3"], "then": "Stop run", "support": "30/30", "thin_evidence": False, "status": "approved"},
+                                                     {"when": ["always"], "then": "none", "support": "30/30", "thin_evidence": False, "status": "approved"}]}
+    assert judge(j, {"x": 1}, first_check=True)["outcome"] == "Stop run"
+    out = judge(j, {"y": 1}, first_check=True)
+    assert out["outcome"] == ASK and out["missing"] == ["readout x"]
+
+
+def test_listing_the_rules_changes_nothing_on_disk(home, capsys):
+    from playbook import review
+
+    store.add_checks(sim_checks(70))
+    learn.learn(say=lambda *a: None)
+    store.write_reviews({})
+    before = {p.name: p.read_bytes() for p in home.glob("*.json")}
+    review.listing(lambda *a: None)
+    assert cli.main(["review"]) == 0
+    assert {p.name: p.read_bytes() for p in home.glob("*.json")} == before
+
+
+def test_answers_are_redacted_before_they_are_written(home):
+    from playbook import elicit
+
+    path = store.answers_path()
+    elicit.save_answers([elicit.Answer("r1/x", 0.0, "I was told password: hunter2hunter2, so I waited", "warmup")], path)
+    assert "hunter2hunter2" not in path.read_text(encoding="utf-8") and store.read_answers()[0].fact == "warmup"

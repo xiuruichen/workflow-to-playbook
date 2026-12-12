@@ -37,8 +37,7 @@ LOG_DOC = ("Record a decision the engineer told you they made about a run. Use i
 
 def previous_for(run: str) -> dict | None:
     """The last stored check of `run` that may be relied on: not an agent's unconfirmed report."""
-    found = [(c["time"], i, c) for i, c in enumerate(store.read_checks()) if c["run"] == run and learn.usable(c)]
-    return max(found, key=lambda t: t[:2])[2] if found else None
+    return store.last_check(run)
 
 
 def advise(readouts, run=None, words=None, facts=None, previous=None, first_check=False) -> dict:
@@ -103,7 +102,9 @@ def serve() -> int:
 
 def install_command(python: str | None = None) -> str:
     """The line that registers this server with Claude Code. The interpreter path is quoted (it may contain spaces) and absolute, so it does not
-    depend on PATH; double quotes work in bash, cmd and PowerShell."""
+    depend on PATH; double quotes work in bash, cmd and PowerShell. The separator is written `"--"` because PowerShell removes a bare `--` when `claude` is a
+    .ps1 script (the usual npm install on Windows), which would leave `-m` to be read as an option of `claude mcp add`; the quoted form reaches it intact in all four
+    cases (bash, cmd, PowerShell with claude.cmd or claude.ps1), checked with stand-in scripts."""
     python = python or sys.executable
     if any(ch in python for ch in '"$`'):
         raise UserError(f"The path of this Python ({python}) contains a quote, $ or backtick, which cannot be quoted safely for every shell. "
@@ -114,4 +115,4 @@ def install_command(python: str | None = None) -> str:
     if env and any(ch in env for ch in '"$`'):
         raise UserError("PLAYBOOK_HOME contains a quote, $ or backtick, which cannot be quoted safely for every shell. Choose a plainer folder name.")
     flag = f' --env PLAYBOOK_HOME="{env}"' if env else ""
-    return f'claude mcp add --transport stdio{flag} playbook -- "{python}" -m playbook mcp'
+    return f'claude mcp add --transport stdio{flag} playbook "--" "{python}" -m playbook mcp'
