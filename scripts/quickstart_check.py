@@ -26,9 +26,10 @@ async def main():
     params = StdioServerParameters(command=sys.executable, args=["-m", "playbook", "mcp"], env=dict(os.environ))  # the default env passes on very little, not PLAYBOOK_HOME
     async with Client(params) as c:
         names = sorted(t.name for t in (await c.list_tools()).tools)
-        ok = await c.call_tool("judge", {"readouts": {"spikes": 3, "batch_size": 256}, "first_check": True})
+        ok = await c.call_tool("judge", {"readouts": {"spikes": 3, "batch_size": 256}, "run": "r12", "first_check": True})  # the README's example question
+        alone = await c.call_tool("judge", {"readouts": {"spikes": 3, "batch_size": 256}, "run": "r12"})
         bad = await c.call_tool("judge", {"readouts": {"spikes": "3"}})
-        print(json.dumps({"tools": names, "answer": json.loads(ok.content[0].text), "bad_input_is_error": bool(bad.is_error)}))
+        print(json.dumps({"tools": names, "answer": json.loads(ok.content[0].text), "alone": json.loads(alone.content[0].text)["outcome"], "bad_input_is_error": bool(bad.is_error)}))
 
 asyncio.run(main())
 '''
@@ -87,14 +88,18 @@ def main() -> int:
                 raise Failed(f"a missing readout must be asked about, got {asked}")
             if "Answer:" not in pb("judge", "--run", "sample-05", "spikes=1", "batch_size=256"):
                 raise Failed("judge printed no readable answer")
+            if "leave the run alone" not in pb("judge", "--first-check", "spikes=0", "batch_size=256"):
+                raise Failed("judge did not say what `none` means")
             pb("agents-md", str(work / "CLAUDE.md"))
-            if "playbook:begin" not in (work / "CLAUDE.md").read_text(encoding="utf-8"):
-                raise Failed("agents-md wrote no block")
+            block = (work / "CLAUDE.md").read_text(encoding="utf-8")
+            if "playbook:begin" not in block or "spikes" in block:
+                raise Failed("agents-md wrote no block, or the block names a rule")
             line = pb("mcp", "--install")
-            if '"--"' not in line or not line.startswith("claude mcp add --transport stdio") or "-m playbook mcp" not in line:
+            if (not line.startswith("claude mcp add ") or ' --transport stdio --scope user playbook "--" ' not in line or "-m playbook mcp" not in line
+                    or line.index("--env") > line.index("--transport")):
                 raise Failed(f"unexpected install line:\n{line}")
             got = json.loads(run("-c", MCP_CLIENT, timeout=180).strip().splitlines()[-1])
-            if got["tools"] != ["judge", "log_decision"] or got["answer"]["outcome"] != "Stop run" or not got["bad_input_is_error"]:
+            if got["tools"] != ["judge", "log_decision"] or got["answer"]["outcome"] != "Stop run" or got["alone"] != "ask a human" or not got["bad_input_is_error"]:
                 raise Failed(f"unexpected MCP result: {got}")
             pb("data")
             pb("data", "--delete-sample")

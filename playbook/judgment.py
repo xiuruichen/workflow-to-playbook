@@ -303,6 +303,8 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
     raw = [r for r in (readouts, previous, cats, facts) if isinstance(r, dict)]
     readouts, previous = _numbers("readouts", readouts), _numbers("previous readouts", previous)
     facts, cats = _numbers("facts", facts, flags=True), _words(cats)
+    if clash := sorted(set(facts) & set(readouts)):
+        raise InputError(f"{', '.join(clash)} is given both as a readout and as a fact; a fact would replace the number on screen. Pass the readout, or give the fact another name")
     rules = judgment.get("rules", [])
     parsed = [[(c, _COND.match(c)) for c in r["when"] if c != "always"] for r in rules]
     used = list(dict.fromkeys(m["f"] for conds in parsed for _, m in conds if m))

@@ -2,7 +2,7 @@
 
 This tool learns, from your own past decisions, when you stop, restart or leave a training run alone. You review the rules it finds and approve the ones that are right. Your coding agent (Claude Code) can then ask for your judgment through a tool, and it is told to stop and ask you whenever the rules do not cover the situation.
 
-**Status: beta.** Every result so far comes from simulated or scripted people, and this tool has not been evaluated with real engineers. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
+**Status: beta.** When v0.2.0b1 was released, no one outside the project had used it, and every result so far came from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
 
 ## Install (about 2 minutes)
 
@@ -56,9 +56,9 @@ Claude Code then has two tools. `judge` applies the rules you approved to the re
 
 With the sample still stored, try this in Claude Code (any folder):
 
-> I am watching run r12. I see 3 grad-norm spikes and batch size 256, and I have not changed the batch size. Use the playbook judge tool and tell me what it says.
+> Run r12 is new and this is its first check. I see 3 grad-norm spikes and batch size 256. Use the playbook judge tool and tell me what it says.
 
-You should see it call `judge` and answer that the engineer's rule is to stop the run. Asking again with `batch_size` left out should make it stop and ask you.
+You should see it call `judge` with `first_check` set and answer that the rule is to stop the run. (`judge` never assumes a first check on its own: without `first_check`, and with no earlier check of that run stored, it asks for the previous batch size. That is the intended behaviour.) Leave `batch_size` out and it should stop and ask you for it.
 
 When you are done trying the sample, remove it so it is never mixed with your own checks: `playbook data --delete-sample`. It deletes only the simulated checks and the rules learned while they were stored (including any review you made of them); `playbook data` shows what is stored.
 

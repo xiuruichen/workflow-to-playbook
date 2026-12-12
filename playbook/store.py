@@ -178,7 +178,11 @@ def parse_number(text, decimal_comma: bool = False) -> float | None:
         v = float(t)
     except ValueError:
         return None
-    return v if math.isfinite(v) else None
+    if not math.isfinite(v):
+        if t.lstrip("+-").isalpha():  # the words nan / inf: a missing value, not a number
+            return None
+        raise StoreError(f"{text.strip()!r} is too large to be a number I can use. Write a smaller one.")
+    return v
 
 
 def _number(what: str, v) -> float:

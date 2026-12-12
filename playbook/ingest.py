@@ -132,12 +132,23 @@ def _check_columns(cols: list[str], meta: set[str], path: Path) -> None:
         seen[name] = c
 
 
+def _time(row: dict, col: str, decimal_comma: bool) -> float | None:
+    try:
+        return parse_time(row[col], decimal_comma)
+    except store.StoreError as exc:
+        raise store.UserError(f"column {col!r}: {exc}") from None
+
+
 def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_comma: bool = False) -> dict[str, float]:
     out = {}
     for c, raw in row.items():
         if c in skip or not c:
             continue
-        if (v := store.parse_number(raw, decimal_comma)) is not None:
+        try:
+            v = store.parse_number(raw, decimal_comma)
+        except store.StoreError as exc:
+            raise store.UserError(f"column {c!r}: {exc}") from None
+        if v is not None:
             out[slug(c)] = v
         elif ignored is not None and (raw or "").strip():
             ignored.add(c)
@@ -172,18 +183,21 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                 f"'did nothing' would teach false rules. List the times you checked and what you did in a file with columns run, time, action, then run: playbook ingest {path.name} --checks checks.csv")
         meta = {tcol, acol, rcol, *book}
         _check_columns(cols, meta, path)
-        for row in rows:
+        for n, row in enumerate(rows, 2):  # file line numbers: the header is line 1
             out.read += 1
-            t, outcome = parse_time(row[tcol], dc), _action(row.get(acol))
-            if outcome is None:
-                out.skip("blank action (nobody looked)")
-            elif t is None:
-                out.skip("time is not a number or an ISO date")
-            elif not (readouts := _readouts(row, meta, out.ignored, dc)):
-                out.skip("no numeric readouts")
-            else:
-                r = (row.get(rcol) or "").strip() if rcol else ""
-                records.append((r or default_run, t, outcome, readouts))
+            try:
+                t, outcome = _time(row, tcol, dc), _action(row.get(acol))
+                if outcome is None:
+                    out.skip("blank action (nobody looked)")
+                elif t is None:
+                    out.skip("time is not a number or an ISO date")
+                elif not (readouts := _readouts(row, meta, out.ignored, dc)):
+                    out.skip("no numeric readouts")
+                else:
+                    r = (row.get(rcol) or "").strip() if rcol else ""
+                    records.append((r or default_run, t, outcome, readouts))
+            except store.UserError as exc:
+                raise store.UserError(f"{path.name} line {n}, {exc} Nothing was imported.") from None
     else:
         mcols, mrows = cols, rows
         ccols, crows, csep = _rows(Path(checks))
@@ -198,27 +212,33 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         out.bookkeeping |= cbook
         cmeta = {ct, ca, cr, *cbook}
         _check_columns(ccols, cmeta, Path(checks))
-        for row in mrows:
-            t = parse_time(row[tcol], dc)
-            if t is not None and (readouts := _readouts(row, meta, out.ignored, dc)):
-                metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
+        for n, row in enumerate(mrows, 2):
+            try:
+                t = _time(row, tcol, dc)
+                if t is not None and (readouts := _readouts(row, meta, out.ignored, dc)):
+                    metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
+            except store.UserError as exc:
+                raise store.UserError(f"{path.name} line {n}, {exc} Nothing was imported.") from None
         for series in metrics.values():
             series.sort(key=lambda p: p[0])
-        for row in crows:
+        for n, row in enumerate(crows, 2):
             out.read += 1
-            t, outcome = parse_time(row[ct], cdc), _action(row.get(ca))
-            r = ((row.get(cr) or "").strip() if cr else "") or default_run
-            if outcome is None:
-                out.skip("blank action (nobody looked)")
-            elif t is None:
-                out.skip("time is not a number or an ISO date")
-            else:
-                before = [m for m in metrics.get(r, []) if m[0] <= t]
-                readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc)}
-                if not readouts:
-                    out.skip(f"no metrics for run {r} at or before that time")
+            try:
+                t, outcome = _time(row, ct, cdc), _action(row.get(ca))
+                r = ((row.get(cr) or "").strip() if cr else "") or default_run
+                if outcome is None:
+                    out.skip("blank action (nobody looked)")
+                elif t is None:
+                    out.skip("time is not a number or an ISO date")
                 else:
-                    records.append((r, t, outcome, readouts))
+                    before = [m for m in metrics.get(r, []) if m[0] <= t]
+                    readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc)}
+                    if not readouts:
+                        out.skip(f"no metrics for run {r} at or before that time")
+                    else:
+                        records.append((r, t, outcome, readouts))
+            except store.UserError as exc:
+                raise store.UserError(f"{Path(checks).name} line {n}, {exc} Nothing was imported.") from None
     # A run name may not hold a slash (it is the separator in a check's session name), so `a/b` is stored as `a-b`. If the file also has a run `a-b`,
     # the two would merge into one run: refuse rather than mix two runs' checks.
     stored_as: dict[str, str] = {}

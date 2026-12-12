@@ -175,13 +175,15 @@ def test_more_than_one_marker_pair_is_refused(home, tmp_path):
     assert target.read_text(encoding="utf-8") == pair + "mine\n" + pair
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
 def test_a_symlinked_claude_md_is_written_through(home, tmp_path):
     _ready(home)
     real = tmp_path / "real.md"
     real.write_text("mine\n", encoding="utf-8")
     link = tmp_path / "CLAUDE.md"
-    link.symlink_to(real)
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("this system does not let this user make symbolic links")
     review.write_agents_md(link)
     assert link.is_symlink() and "playbook:begin" in real.read_text(encoding="utf-8")
 
@@ -302,3 +304,47 @@ def test_the_dist_checker_uses_a_generic_personal_path_pattern():
     assert check_dist.personal_path("see C:\\Users\\bob\\x") and check_dist.personal_path("/Users/bob/x") and check_dist.personal_path("/home/bob/x")
     assert not check_dist.personal_path("/home/runner/work") and not check_dist.personal_path("C:\\Users\\<name>\\x")
     assert "chenf" not in Path(check_dist.__file__).read_text(encoding="utf-8")
+
+
+def test_a_number_too_large_to_use_is_refused_not_stored_as_a_word(home):
+    with pytest.raises(store.UserError, match="too large"):
+        store.parse_assignments(["spikes=1e999"])
+    with pytest.raises(store.UserError):
+        store.parse_assignments(["spikes=nan"])
+    assert store.parse_assignments(["spikes=1", "vendor=known"]) == ({"spikes": 1.0}, {"vendor": "known"})
+
+
+def test_a_comma_error_in_an_import_names_the_file_line_and_column(home, tmp_path):
+    p = tmp_path / "g.csv"
+    p.write_text('run,time,action,spikes,gpus\nr1,1,none,1,"0,1"\n', encoding="utf-8")
+    with pytest.raises(store.UserError, match=r"g\.csv line 2, column 'gpus'.*0,1"):
+        ing.ingest(p)
+    assert store.read_checks() == []
+
+
+def test_a_nan_cell_in_a_metrics_file_is_a_missing_value_not_an_error(home, tmp_path):
+    p = tmp_path / "n.csv"
+    p.write_text("run,time,action,spikes,loss\nr1,1,none,1,nan\nr1,2,Stop run,3,inf\n", encoding="utf-8")
+    assert ing.ingest(p).used == 2 and set(store.read_checks()[0]["readouts"]) == {"spikes"}
+
+
+def test_a_fact_with_the_name_of_a_readout_is_refused_by_judge(home, capsys):
+    _ready(home)
+    from playbook.judgment import InputError
+    with pytest.raises(InputError, match="both as a readout and as a fact"):
+        mcp_server.advise({"spikes": 3, "batch_size": 256}, facts={"spikes": True}, first_check=True)
+    assert cli.main(["judge", "spikes=3", "batch_size=256", "--first-check", "--fact", "spikes"]) == 1
+    assert "fact" in capsys.readouterr().err
+
+
+def test_the_readme_example_question_asks_for_the_first_check_so_the_agent_can_answer(home):
+    """The README tells Claude Code about a new run r12: with `run` alone and nothing stored, judge must ask (it never assumes a first check)."""
+    store.add_checks(sim_checks(70))
+    learn.learn(say=lambda *a: None)
+    review.approve_all(say=lambda *a: None)
+    alone = mcp_server.advise({"spikes": 3, "batch_size": 256, "loss": 1}, run="r-new")
+    assert alone["outcome"] == "ask a human"
+    first = mcp_server.advise({"spikes": 3, "batch_size": 256, "loss": 1}, run="r-new", first_check=True)
+    assert first["outcome"] == "Stop run"
+    readme = (Path(cli.__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "first check" in readme.split("try this in Claude Code")[1].split("##")[0].lower()
