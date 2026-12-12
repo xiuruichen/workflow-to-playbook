@@ -9,7 +9,7 @@ from pathlib import Path
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp")
 
 
 def add_parsers(sub) -> None:
@@ -31,6 +31,8 @@ def add_parsers(sub) -> None:
     rv.add_argument("--yes", action="store_true", help="with --approve-all: do not ask")
     am = sub.add_parser("agents-md", help="write the approved rules into CLAUDE.md (or AGENTS.md) between playbook markers, leaving the rest of the file alone")
     am.add_argument("path", nargs="?", type=Path, help="default: CLAUDE.md, or AGENTS.md if that is the one that exists")
+    mc = sub.add_parser("mcp", help="run the MCP server (stdio) so a coding agent can call judge and log_decision; --install prints the line that registers it with Claude Code")
+    mc.add_argument("--install", action="store_true", help="only print the `claude mcp add` command; nothing is registered or changed")
     sub.add_parser("learn", help="fit rules from your logged checks and write judgment.json (nothing drives an answer until you approve it)")
 
 
@@ -77,6 +79,16 @@ def _dispatch(args, ask, say) -> int:
             review.listing(say)
             say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or use --approve-all --yes.")
         return 0
+    if args.cmd == "mcp":
+        try:
+            from . import mcp_server
+        except ImportError as exc:
+            raise UserError(f"The MCP package is missing ({exc.name}). Install it with: pip install mcp") from None
+        if args.install:
+            say(mcp_server.install_command())
+            say("Run that line once in a terminal, then restart Claude Code. To remove it later: claude mcp remove playbook")
+            return 0
+        return mcp_server.serve()
     if args.cmd == "agents-md":
         from . import review
 

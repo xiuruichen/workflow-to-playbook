@@ -98,6 +98,7 @@ playbook learn                              # fit rules, write judgment.json; ev
 playbook review                             # read each rule in plain words: approve, edit, reject or skip; then answer questions about checks no rule explains
 playbook review --approve-all --yes         # scripted: approve everything and print each rule (for tests and CI)
 playbook agents-md                          # write the approved rules into CLAUDE.md (or AGENTS.md) between markers, leaving the rest of the file alone
+playbook mcp --install                     # prints the line that registers the MCP server with Claude Code (judge and log_decision tools; advice only)
 playbook judge --readouts '{"spikes": 3, "batch_size": 512}' --previous '{"batch_size": 512}'
 ```
 
