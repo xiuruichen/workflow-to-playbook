@@ -311,3 +311,66 @@ def test_scan_proposes_checks_for_training_runs(env):
     tr.agree([])
     r = scan()
     assert [c["outcome"] for c in r.checks] == ["Stop run"] and r.checks[0]["run"] == "r7"
+
+
+def realistic(path):
+    """Rewrite a made-up file the way real ones look: compact JSON, `type` after a long `message`, text and thinking before the tool call, one row per block."""
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        m = r.pop("message")
+        if r["type"] == "assistant" and any(b.get("type") == "tool_use" for b in m["content"]):
+            pre = [{"type": "thinking", "thinking": "hmm " * 2000}, {"type": "text", "text": "Let me do this. " * 400}]
+            for b in m["content"]:
+                out.append({"message": {**m, "id": "msg_1", "content": pre + [b]}, "uuid": r["uuid"], **{k: v for k, v in r.items() if k not in ("uuid", "type")}, "type": "assistant"})
+            continue
+        out.append({"message": m, **{k: v for k, v in r.items() if k != "type"}, "type": r["type"]})
+    path.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in out), encoding="utf-8")
+
+
+def test_real_shapes_keep_tool_names(env):
+    s = Session(env)
+    s.call("ExitPlanMode", {"plan": "big plan " * 3000}, "approved")
+    s.call("ExitPlanMode", {"plan": "big plan " * 3000}, "rejected", feedback="too big")
+    s.call("Read", {"file_path": "/work/shop/a.py"}, "approved")
+    s.call("AskUserQuestion", {"questions": [{"question": "Which db?", "options": [{"label": "sqlite (Recommended)"}, {"label": "pg"}]}]}, "rejected", feedback="neither")
+    p = s.write()
+    realistic(p)
+    tr.agree([])
+    r = scan()
+    assert [e.kind for e in r.events] == ["plan_approved", "plan_rejected", "approved", "rejected"]
+    assert r.events[1].reason == "too big"
+    q = r.events[3]
+    assert (q.question, q.options, q.recommended, q.reason) == ("Which db?", ["sqlite", "pg"], "sqlite", "neither")
+
+
+def test_tool_name_survives_a_scan_boundary_for_actless_tools(env):
+    s = Session(env)
+    s.call("ExitPlanMode", {"plan": "p"}, "approved")
+    result = s.rows.pop()
+    p = s.write()
+    realistic(p)
+    tr.agree([])
+    assert scan().events == []
+    assert tr.consent()["files"]["projects/-work-shop/s1.jsonl"]["session_state"]["pending"]["toolu_s1_0"]["tool"] == "ExitPlanMode"
+    s.rows = [result]
+    s.write(append=True)
+    assert [e.kind for e in scan().events] == ["plan_approved"]
+
+
+def test_plan_result_marks_a_plan_without_the_call(env):
+    s = Session(env)
+    s.call("Whatever", {}, "approved", result={"plan": "x", "shownPlanDigest": "abc"})
+    s.rows.pop(0)
+    s.write()
+    tr.agree([])
+    assert [e.kind for e in scan().events] == ["plan_approved"]
+
+
+def test_shell_prompts_lose_the_user_name_but_packages_stay(env):
+    s = Session(env)
+    s.say("jo@LAPTOP-AB12 MINGW64 ~/x (main)\n$ git status then install @scope/pkg from git@github.com:org/r.git; see jo@host:~$ ls; mail a@b.com; @property")
+    s.write()
+    tr.agree([])
+    t = scan().events[0].text
+    assert "jo@" not in t and "@scope/pkg" in t and "git@github.com:org/r.git" in t and "@property" in t and t.startswith("~ MINGW64 ~/x")
