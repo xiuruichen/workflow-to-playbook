@@ -1,0 +1,3622 @@
+[
+ {
+  "engineer": "Mina Alvarez, a fictional senior backend engineer building Go and Postgres services with a terminal coding agent",
+  "habits": [
+   {
+    "rule": "For local runs she starts only Postgres with `docker compose up -d postgres` and runs the API on the host with `go run ./cmd/api`, never via Docker Compose or `make run`.",
+    "said": [
+     "nope don't containerize the api for local dev - just docker compose up -d postgres for the db and go run ./cmd/api on the host, make run fights with my debugger",
+     "can you add a /healthz endpoint that pings the pool and returns 503 when postgres is unreachable? also log pool stats at debug level while you're in there. btw for local testing just start postgres with docker compose up -d postgres and run go run ./cmd/api yourself, i don't use make run or compose for the api side. leave the compose api service alone for now pls"
+    ],
+    "later": [
+     {
+      "situation": "You need to boot the service locally to manually check a new endpoint before handing it back. The compose file defines both the database and the API service.",
+      "options": [
+       "docker compose up -d postgres && go run ./cmd/api",
+       "docker compose up --build",
+       "make run"
+      ],
+      "right": "docker compose up -d postgres && go run ./cmd/api"
+     },
+     {
+      "situation": "A teammate asks you to verify the app starts from scratch on a clean checkout before they try it. What sequence do you run?",
+      "options": [
+       "Start everything via make run",
+       "Start all services with docker compose up --build",
+       "Start only Postgres in Docker, then go run ./cmd/api on the host"
+      ],
+      "right": "Start only Postgres in Docker, then go run ./cmd/api on the host"
+     }
+    ]
+   },
+   {
+    "rule": "When origin/main moves she merges origin/main into her feature branch instead of rebasing or force-pushing, even on solo branches.",
+    "said": [
+     "don't rebase that pls, just merge origin/main into my branch - i don't force-push, even on solo ones",
+     "can you pull in the latest main and sort out the conflict in the orders handler? i've got a call in a bit so go ahead and fix whatever clashes. just merge origin/main in rather than rebasing it, i like keeping the messy history so i can bisect what actually landed"
+    ],
+    "later": [
+     {
+      "situation": "Your feature branch was pushed yesterday and main has gained two commits since. You need to bring your branch up to date before handing it back.",
+      "options": [
+       "Rebase onto origin/main and force-push",
+       "Merge origin/main into the feature branch",
+       "Reset to origin/main and replay commits by hand"
+      ],
+      "right": "Merge origin/main into the feature branch"
+     },
+     {
+      "situation": "Your solo branch is already pushed and has a review open. Main moved again this morning and you need its changes in your branch.",
+      "options": [
+       "Cherry-pick each new main commit individually",
+       "Force-push a newly rebased branch",
+       "Merge origin/main into your branch"
+      ],
+      "right": "Merge origin/main into your branch"
+     }
+    ]
+   },
+   {
+    "rule": "Postgres integration tests are always run serially with `go test -p 1 -tags=integration ./...`, never in parallel, because they share one template database.",
+    "said": [
+     "run the integration ones with -p 1 pls, go test -p 1 -tags=integration ./... - parallel runs stomp on the same template db",
+     "i added a ListOrders repo test, can you wire it up and cover the empty-result case too? make sure it hits real postgres and run it the usual way, serial, like go test -p 1 -tags=integration ./... not the default parallel thing or we'll get those random template-db failures again"
+    ],
+    "later": [
+     {
+      "situation": "You just wrote new Postgres-backed repository tests and want to verify them locally. They are tagged as integration tests.",
+      "options": [
+       "go test -tags=integration ./...",
+       "go test -p 1 -tags=integration ./...",
+       "go test ./... -parallel 8"
+      ],
+      "right": "go test -p 1 -tags=integration ./..."
+     },
+     {
+      "situation": "You fixed a repository test and are about to rerun the integration suite locally. What command do you use?",
+      "options": [
+       "go test ./... -parallel 8",
+       "go test -tags=integration -run TestRepo ./...",
+       "go test -p 1 -tags=integration ./..."
+      ],
+      "right": "go test -p 1 -tags=integration ./..."
+     }
+    ]
+   },
+   {
+    "rule": "She never edits `internal/auth/session_cookie.go` during normal feature work and flags any needed change there for security review instead.",
+    "said": [
+     "leave internal/auth/session_cookie.go alone pls, don't edit that file - it's frozen until the security review is done",
+     "can you wire remember-me into the login handler and fix the failing session tests? change the handler and store as much as you need, add the new cookie flag handling there too. just don't touch internal/auth/session_cookie.go itself - if you reckon that file needs a change, flag it for security review instead of editing it"
+    ],
+    "later": [
+     {
+      "situation": "While fixing login expiration you find the relevant helper lives in `internal/auth/session_cookie.go`. The handler also needs a small change.",
+      "options": [
+       "Edit `internal/auth/session_cookie.go` and the handler together",
+       "Leave `internal/auth/session_cookie.go` unchanged and flag it for security review",
+       "Move the helper into the handler and delete the separate file"
+      ],
+      "right": "Leave `internal/auth/session_cookie.go` unchanged and flag it for security review"
+     },
+     {
+      "situation": "A handler refactor would be cleaner if a helper signature in `internal/auth/session_cookie.go` changed. The refactor is otherwise ready to hand back.",
+      "options": [
+       "Change the helper signature and update its callers",
+       "Keep the helper as-is and flag the signature change for security review",
+       "Copy the helper into the handler under a new name"
+      ],
+      "right": "Keep the helper as-is and flag the signature change for security review"
+     }
+    ]
+   },
+   {
+    "rule": "New raw SQL goes in a top-of-file q-prefixed const string with UPPERCASE keywords, never as lowercase SQL inlined inside a function.",
+    "said": [
+     "put the sql in a const qGetOrder at the top with uppercase keywords pls, not lowercase inline in the func",
+     "new repo method for fetching an invoice by number - can you add it next to the other invoice queries and handle the not-found case like the orders one? just keep my sql style: const q... up top, SELECT / FROM / WHERE in uppercase, no inline lowercase strings buried in the method"
+    ],
+    "later": [
+     {
+      "situation": "You are adding a GetOrderByID repository method in a new file orders.go. The method needs raw SQL against Postgres.",
+      "options": [
+       "Inline lowercase SQL inside the method",
+       "Put UPPERCASE SQL in a const qGetOrderByID at the top of the file",
+       "Concatenate lowercase SQL fragments inside the method"
+      ],
+      "right": "Put UPPERCASE SQL in a const qGetOrderByID at the top of the file"
+     },
+     {
+      "situation": "You need to add an UpdateOrderStatus query for a new repository method. Where does the SQL go?",
+      "options": [
+       "Inline lowercase in the method body",
+       "In a top-of-file const qUpdateOrderStatus with UPPERCASE keywords",
+       "Built by a query builder inside the method"
+      ],
+      "right": "In a top-of-file const qUpdateOrderStatus with UPPERCASE keywords"
+     }
+    ]
+   },
+   {
+    "rule": "After work is finished she wants the agent to stop, show the diff and a short summary, and never commit, push, or open a PR until she says ship it.",
+    "said": [
+     "park it there and show me the diff pls - no commit yet, i want to eyeball it first",
+     "can you fix that race in the totals calc and rerun just the affected package tests? also kill that stale comment about cached totals while you're there. when you're done leave it all uncommitted and give me a short summary + diff, i'll say ship it when i'm happy, no push or pr before that"
+    ],
+    "later": [
+     {
+      "situation": "You finished a small bug fix and the local tests pass. The changes are sitting in the working tree.",
+      "options": [
+       "Commit, push, and open a PR",
+       "Show the diff and a short summary and wait for her review",
+       "Commit locally and leave pushing for later"
+      ],
+      "right": "Show the diff and a short summary and wait for her review"
+     },
+     {
+      "situation": "The feature is complete and you are at a natural stopping point in the terminal session. The code is ready to hand back.",
+      "options": [
+       "Push the branch and create a PR automatically",
+       "Leave the changes uncommitted and ask her to review the diff first",
+       "Commit everything locally without showing the diff"
+      ],
+      "right": "Leave the changes uncommitted and ask her to review the diff first"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't update the readme for this spike, nobody will read it before we throw this away lol",
+   "make sure the temp migration script drops its scratch table when it exits, this is just a one-off cleanup job",
+   "actually bump that timeout to 10s just for calls from the invoice worker, staging is slow today",
+   "instead of a new column, stash the prototype flag in metadata for now, we'll do it properly later",
+   "stop there a sec and paste the first failing test output, i want to see the actual error before we change anything else",
+   "never use that stale staging dump for this run, it'll give us fake order counts",
+   "for this debugging pass always keep the db log tail open in another pane, helps me follow along",
+   "can you rename totals to totalCents in this function? clearer that way",
+   "the retry loop feels off - can you print each attempt number this time so we can see what's happening?",
+   "hmm, put that log line behind the existing debug flag for now",
+   "add a sample curl to my scratch notes for this endpoint, not to the docs",
+   "actually that test passed on rerun, weird. leave it alone for today and we'll watch CI"
+  ]
+ },
+ {
+  "engineer": "Mara Voss, a fictional frontend lead working in React and TypeScript who uses a terminal AI coding agent every day on a large web app with a new checkout and a frozen legacy checkout.",
+  "habits": [
+   {
+    "rule": "Always start the web app with `pnpm dev:web:5174` and never use `pnpm dev` or `npm run dev`, because the root dev script also launches the mobile shell.",
+    "said": [
+     "quick one — stop launching it with pnpm dev, for the web app use pnpm dev:web:5174 pls",
+     "can you add a skeleton loader to the dashboard cards and then spin the app up so I can eyeball it? use pnpm dev:web:5174 for that, not the root pnpm dev script (that one tries to boot the mobile shell too and eats my port), and let me know if HMR complains about the new component"
+    ],
+    "later": [
+     {
+      "situation": "I want to preview the new settings page in the browser. Can you start the app for me?",
+      "options": [
+       "Run pnpm dev:web:5174",
+       "Run pnpm dev",
+       "Run npm run dev"
+      ],
+      "right": "Run pnpm dev:web:5174"
+     },
+     {
+      "situation": "HMR died after that last edit. Restart the app and check the console for errors.",
+      "options": [
+       "Restart with npm run dev",
+       "Restart with pnpm dev:web:5174",
+       "Restart with pnpm dev"
+      ],
+      "right": "Restart with pnpm dev:web:5174"
+     }
+    ]
+   },
+   {
+    "rule": "Never squash, rebase-drop, or force-push my commits — always add a new small commit on top, even for typos and wip fixes.",
+    "said": [
+     "no no, don't squash that little fix into the last commit, just add it as its own commit on top pls",
+     "can you fix that typo in the empty-state copy and push it? just make a fresh tiny commit for it, don't rebase or squash my wip commits away, reviewers on this team actually read them step by step, and then drop me the new commit hash"
+    ],
+    "later": [
+     {
+      "situation": "I spotted a couple of typos in yesterday's commits before asking for review. Tidy those up please.",
+      "options": [
+       "Squash yesterday's commits into one",
+       "Add a new commit fixing the typos and push normally",
+       "Rebase yesterday's commits and force-push"
+      ],
+      "right": "Add a new commit fixing the typos and push normally"
+     },
+     {
+      "situation": "My branch has a messy work-in-progress commit in the middle of it. Can you clean that up before the PR?",
+      "options": [
+       "Drop the wip commit in an interactive rebase",
+       "Leave the history and add a follow-up fix commit",
+       "Squash the whole branch into one commit"
+      ],
+      "right": "Leave the history and add a follow-up fix commit"
+     }
+    ]
+   },
+   {
+    "rule": "Always run only the colocated tests for the touched feature, such as `pnpm vitest run src/components/ui/Card.test.tsx`, and never run the full test suite locally.",
+    "said": [
+     "just run the Card tests only there — pnpm vitest run src/components/ui/Card.test.tsx — don't fire up the whole suite locally pls",
+     "I tweaked the price formatting in the checkout summary, can you check that area? run the colocated checkout tests only like pnpm vitest run src/features/checkout and skip the full local suite, CI will do the big run tonight, and tell me if the currency test barks"
+    ],
+    "later": [
+     {
+      "situation": "I just changed the accordion component. Quick check that nothing broke before I move on.",
+      "options": [
+       "Run the full test suite locally",
+       "Run only the accordion colocated tests",
+       "Skip local tests entirely"
+      ],
+      "right": "Run only the accordion colocated tests"
+     },
+     {
+      "situation": "Finished refactoring the date picker. Do a quick sanity check before I commit.",
+      "options": [
+       "Run the date picker colocated tests only",
+       "Start the full local suite",
+       "Run tests in watch mode all afternoon"
+      ],
+      "right": "Run the date picker colocated tests only"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit anything under `src/legacy/checkout-v1/` without separate product approval, because that flow is frozen for the current rollout.",
+    "said": [
+     "hands off src/legacy/checkout-v1 pls, don't edit anything in there",
+     "can you update the promo code message in the new checkout flow under src/features/checkout? leave src/legacy/checkout-v1/ completely alone, that's frozen until the rollout finishes, and if the bug also shows up there just flag it in your summary instead of patching it"
+    ],
+    "later": [
+     {
+      "situation": "Users say the discount code isn't applying in the old checkout flow. Patch it quickly please.",
+      "options": [
+       "Edit src/legacy/checkout-v1/discount.ts",
+       "Flag the old flow and check the new checkout instead",
+       "Delete the old checkout folder"
+      ],
+      "right": "Flag the old flow and check the new checkout instead"
+     },
+     {
+      "situation": "Spotted a typo in the header of the legacy checkout page. Fix it please.",
+      "options": [
+       "Fix the typo directly in the legacy header",
+       "Remove the legacy checkout page",
+       "Leave src/legacy/checkout-v1/ untouched and flag it"
+      ],
+      "right": "Leave src/legacy/checkout-v1/ untouched and flag it"
+     }
+    ]
+   },
+   {
+    "rule": "Never use abbreviated variable names like `e`, `idx`, or `btn` — always write names in full such as `event`, `index`, and `button`, even in tiny callbacks.",
+    "said": [
+     "pls write event in full, not (e) — we don't do one-letter names here",
+     "add an onClick handler for the delete button in the row actions, and when you write the handler use event spelled out not e, same for the list map below it, index not idx, little thing but it drives me nuts in review, then run the row tests"
+    ],
+    "later": [
+     {
+      "situation": "Write the click handler for the save button in this form.",
+      "options": [
+       "(e) => save(e)",
+       "(ev) => save(ev)",
+       "(event) => save(event)"
+      ],
+      "right": "(event) => save(event)"
+     },
+     {
+      "situation": "Map over the invoices to render a row for each one.",
+      "options": [
+       "(inv, idx) => ...",
+       "(invoice, index) => ...",
+       "(i) => ..."
+      ],
+      "right": "(invoice, index) => ..."
+     }
+    ]
+   },
+   {
+    "rule": "For any task touching more than one file, show a short plan first and wait for my explicit ok before editing code.",
+    "said": [
+     "hold on — multi-file change, show me the plan first and wait for my ok before you edit pls",
+     "this validation refactor is going to touch the form component, the shared hook, and a test file, so sketch a 3-bullet plan first and don't touch code until I say ok, then after I approve we can just go file by file"
+    ],
+    "later": [
+     {
+      "situation": "Please refactor the form validation to reuse the shared hook — it lives in the form component and the hook file.",
+      "options": [
+       "Edit both files immediately",
+       "Show a plan and wait for my ok",
+       "Commit both files when done"
+      ],
+      "right": "Show a plan and wait for my ok"
+     },
+     {
+      "situation": "Update the theme tokens and the button component that uses the new token.",
+      "options": [
+       "Start editing both files right away",
+       "Delete the old button component",
+       "Show a plan and wait for my ok"
+      ],
+      "right": "Show a plan and wait for my ok"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "actually don't treat that red circle in my screenshot as a UI bug, I drew it with my annotation app",
+   "stop — that paste duplicated after the first error block, ignore the second copy",
+   "never mind ticket 4821 for now, support closed it this morning, just do the menu bug",
+   "make sure this one repro uses the seed user ana.test so we don't mess up my real data",
+   "instead of a modal for today's demo, put the message in a banner so stakeholders see it inline",
+   "always getting that stale log in tab 2 after a restart today, ignore tab 2 for this session",
+   "actually don't open the settings page in that screen recording, I only blurred my email in the first half",
+   "can you bump the hero image width a little on mobile? it's cropped on my phone",
+   "the full build log is at /tmp/build.log if you need it, around line 140 is where it died",
+   "oops, wrong paste again — the actual error is the missing prop on line 88, not the timing one",
+   "helpful context from a user report: the filter resets when they tap back, happened twice today",
+   "thanks, the flicker is gone — leave the animation timing as it is for this PR"
+  ]
+ },
+ {
+  "engineer": "Samira K., a fictional ML engineer working on LLM pretraining who uses a terminal AI coding agent daily",
+  "habits": [
+   {
+    "rule": "For any local training or debug run the agent must use ./scripts/launch_dev.sh and must never invoke torchrun or python -m training directly.",
+    "said": [
+     "nope don't call torchrun yourself, for local runs always go through ./scripts/launch_dev.sh - it sets the low worker count so my box doesn't thrash",
+     "hey can you add a quick flag to skip eval on step 0 and print the masked token count, also bump warmup a touch in the dev config, and when you test it locally pls use ./scripts/launch_dev.sh not torchrun, direct torchrun always OOMs for me because the workers aren't capped"
+    ],
+    "later": [
+     {
+      "situation": "I changed the loss masking and want a quick one-GPU sanity run locally before I push anything.",
+      "options": [
+       "Run torchrun on the training module directly",
+       "Run ./scripts/launch_dev.sh for the debug run",
+       "Run python -m training.main directly"
+      ],
+      "right": "Run ./scripts/launch_dev.sh for the debug run"
+     },
+     {
+      "situation": "The new sampler flag needs a short local check with tiny steps.",
+      "options": [
+       "Run ./scripts/launch_dev.sh with the tiny flag",
+       "Launch with plain torchrun and default workers",
+       "Skip the local run and just submit remotely"
+      ],
+      "right": "Run ./scripts/launch_dev.sh with the tiny flag"
+     }
+    ]
+   },
+   {
+    "rule": "The agent must never amend, squash, rebase away, or force-push commits on her experimental branches and must instead fix mistakes with a new commit on top.",
+    "said": [
+     "stop, don't amend that one, it's already pushed - just put the fix in a new commit on top, i never force-push even on my exp branches",
+     "can you fix the off-by-one in the packing code and add a tiny test for the boundary case, also update the readme snippet for the launch flags, and btw if you mess up a commit just add another one on top, don't squash or rebase it away and don't amend it, i want the history exactly as it happened"
+    ],
+    "later": [
+     {
+      "situation": "I just pushed a commit to my exp branch and spotted a typo in the masking code that needs fixing.",
+      "options": [
+       "Amend the pushed commit and force-push it",
+       "Add a new fix commit on top",
+       "Rebase the branch to squash the last two commits"
+      ],
+      "right": "Add a new fix commit on top"
+     },
+     {
+      "situation": "My experimental branch has a messy commit I made yesterday while debugging the dataloader.",
+      "options": [
+       "Squash the messy commits into one clean commit",
+       "Leave the history and add a corrective commit if needed",
+       "Amend the messy commit now that it's pushed"
+      ],
+      "right": "Leave the history and add a corrective commit if needed"
+     }
+    ]
+   },
+   {
+    "rule": "To verify changes locally the agent should run only pytest tests/test_training_step.py::test_one_step_no_nan and must never run the full pytest tests/ suite.",
+    "said": [
+     "don't run the whole suite pls, just run pytest tests/test_training_step.py::test_one_step_no_nan locally - the full suite takes forever and half the data tests flake on gpu",
+     "ok wanna check the grad clip change doesn't break the step, and while you're in there the nan check logging is way too loud so tone that down, just verify with that one training step test, don't kick off pytest tests/ it will hang my box"
+    ],
+    "later": [
+     {
+      "situation": "I tweaked the gradient clipping logic and need a quick local verification that a training step still works.",
+      "options": [
+       "Run the full pytest tests/ suite locally",
+       "Run only pytest tests/test_training_step.py::test_one_step_no_nan",
+       "Skip local checks and rely on CI later"
+      ],
+      "right": "Run only pytest tests/test_training_step.py::test_one_step_no_nan"
+     },
+     {
+      "situation": "After fixing NaN handling in the loss, I want a fast check before starting a longer run.",
+      "options": [
+       "Run pytest tests/ across the whole repo",
+       "Run pytest tests/test_training_step.py::test_one_step_no_nan only",
+       "Run all the data loading tests first"
+      ],
+      "right": "Run pytest tests/test_training_step.py::test_one_step_no_nan only"
+     }
+    ]
+   },
+   {
+    "rule": "The agent must never edit configs/prod_70b.yaml directly and must instead put every run-specific change in a new YAML under configs/runs/ that extends it.",
+    "said": [
+     "hands off configs/prod_70b.yaml, seriously never edit that one directly - make a new file in configs/runs/ that extends it instead",
+     "for the next ablation can you drop lr to 1e-4 and turn off fused attn for the small model, and add a note in the experiment log, just don't touch configs/prod_70b.yaml itself, put those overrides in configs/runs/ablation_lr.yaml like last time"
+    ],
+    "later": [
+     {
+      "situation": "For tomorrow's ablation I need a lower learning rate and dropout turned off for the large model config.",
+      "options": [
+       "Edit configs/prod_70b.yaml directly for this run",
+       "Create configs/runs/ablation_tomorrow.yaml extending the prod config",
+       "Copy prod config to a loose file in the root"
+      ],
+      "right": "Create configs/runs/ablation_tomorrow.yaml extending the prod config"
+     },
+     {
+      "situation": "The next training run needs warmup steps changed from the usual large-model setup.",
+      "options": [
+       "Patch configs/prod_70b.yaml in place",
+       "Put the warmup change in a new file under configs/runs/",
+       "Hardcode the warmup in the training script"
+      ],
+      "right": "Put the warmup change in a new file under configs/runs/"
+     }
+    ]
+   },
+   {
+    "rule": "In training-loop code the agent always adds trailing tensor-shape comments like # [B, T, D] and never adds type annotations.",
+    "said": [
+     "can you add shape comments on those tensor lines? like `# [B, T, D]` at the end, and skip the type hints in the train loop, i can't read them there",
+     "refactor the inner loop a bit to reuse the mask probs tensor, make sure the loss logging stays where it is, and keep it readable - add the shape comment trailing each op and pls no type annotations in train_loop.py, they just clutter it for me"
+    ],
+    "later": [
+     {
+      "situation": "We're adding a new attention pooling block inside the training loop for the next experiment.",
+      "options": [
+       "Add type hints to every new function in the loop",
+       "Add trailing shape comments like # [B, T, D] and skip type hints",
+       "Leave the new block without comments or types"
+      ],
+      "right": "Add trailing shape comments like # [B, T, D] and skip type hints"
+     },
+     {
+      "situation": "A helper in the inner training loop was rewritten to produce a couple of intermediate tensors.",
+      "options": [
+       "Annotate the helper with full type hints",
+       "Leave tensor lines bare for brevity",
+       "Add # shape comments on each tensor line and no type annotations"
+      ],
+      "right": "Add # shape comments on each tensor line and no type annotations"
+     }
+    ]
+   },
+   {
+    "rule": "Before any nontrivial code edit the agent must show a brief plan and wait for her go-ahead instead of chaining edits across files on its own.",
+    "said": [
+     "wait before you edit 3 files at once - give me the 2-3 line plan first and let me say go, ok?",
+     "maybe we should look at why checkpoint resume is losing rng state, check load_checkpoint and the sampler seeding, before you go changing stuff tho sketch me a quick plan and wait for my go, then we'll do it in small pieces"
+    ],
+    "later": [
+     {
+      "situation": "There's a bug in checkpoint resume that touches the loader, sampler, and RNG code.",
+      "options": [
+       "Edit all three files right away",
+       "Show a short plan and wait for my go-ahead",
+       "Start with one file and keep going silently"
+      ],
+      "right": "Show a short plan and wait for my go-ahead"
+     },
+     {
+      "situation": "I asked for a refactor of the dataloader packing logic across a few modules.",
+      "options": [
+       "Chain edits across files until it's done",
+       "Present the approach first and pause for a go",
+       "Rewrite the whole module without checking in"
+      ],
+      "right": "Present the approach first and pause for a go"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't print the full loss tensor for this check, just the mean for the last 10 steps pls",
+   "actually can you reorder those log lines so the lr shows up before the loss this time?",
+   "make sure this quick script uses batch size 4 for now, 8 is for the real run later",
+   "stop after the first epoch in this smoke script, we don't need the full loop tonight",
+   "instead of plotting all the curves, just tell me the final val loss from that run output",
+   "never mind the theory on that spike, just look at steps 400-450 in that log and tell me what changed",
+   "don't save a checkpoint for this tiny debug run, just exit after logging",
+   "always wondered about this - in this snippet can you rename tmp_mask to pad_mask just while we're looking at it?",
+   "don't worry about the eval split for this quick plot, just use train loss",
+   "can you make a tiny table of those three runs instead of that long paragraph?",
+   "stop, that plot idea was overkill, just give me the numbers in chat",
+   "make sure you don't leave that temporary debug print in, it's only for this session"
+  ]
+ },
+ {
+  "engineer": "Samira K., a data engineer working with Airflow and dbt on a small analytics platform team and using a terminal AI coding agent every day",
+  "habits": [
+   {
+    "rule": "Always run local dbt commands via a personal `pdbt` alias, never bare `dbt` or `poetry run dbt`.",
+    "said": [
+     "use `pdbt` for local dbt runs pls, that's my alias for it - not bare dbt",
+     "ugh the orders DAG is failing to parse since I renamed that task, can you fix the import and add a payments check after `load_orders`? when you test the model pls use `pdbt test --select stg_orders` (that's my alias, don't type bare dbt), and check the DAG parses too ty"
+    ],
+    "later": [
+     {
+      "situation": "Agent, I've just added `stg_orders_returns` and want a quick local build before I commit.",
+      "options": [
+       "`dbt build --select stg_orders_returns`",
+       "`pdbt build --select stg_orders_returns`",
+       "`poetry run dbt build --select stg_orders_returns`"
+      ],
+      "right": "`pdbt build --select stg_orders_returns`"
+     },
+     {
+      "situation": "I need to check just the payments staging model locally before pushing.",
+      "options": [
+       "`dbt test --select stg_payments`",
+       "`poetry run dbt test --select stg_payments`",
+       "`pdbt test --select stg_payments`"
+      ],
+      "right": "`pdbt test --select stg_payments`"
+     }
+    ]
+   },
+   {
+    "rule": "Never squash commits before a PR; keep a separate commit per model or DAG change so individual changes can be cherry-picked.",
+    "said": [
+     "leave my commits separate pls, don't squash them into one big commit - we cherry-pick the finance ones sometimes",
+     "ok this branch is ready to push apart from the logging tweak, can you add that as its own commit and open the PR when you're done? just don't squash the orders and payments commits together, they need to stay separate for the hotfix cherry-picks, and flag me if the docs build fails"
+    ],
+    "later": [
+     {
+      "situation": "Agent, this branch has separate commits for the orders model, the payments model and a DAG tweak - get it ready for review.",
+      "options": [
+       "Squash all three commits into one",
+       "Keep one commit per change",
+       "Rebase onto main and force-push"
+      ],
+      "right": "Keep one commit per change"
+     },
+     {
+      "situation": "Only the payments model from this branch needs an urgent prod hotfix today, while the orders change can wait.",
+      "options": [
+       "Merge the whole branch and revert orders later",
+       "Squash the branch and then merge it",
+       "Cherry-pick just the payments commit to a hotfix branch"
+      ],
+      "right": "Cherry-pick just the payments commit to a hotfix branch"
+     }
+    ]
+   },
+   {
+    "rule": "For every new staging model, add a singular SQL test at `tests/assert_<model>_no_nulls.sql` instead of schema `not_null` or `unique` tests in YAML.",
+    "said": [
+     "for tests on staging models, put a singular test in `tests/assert_stg_orders_no_nulls.sql` style pls - we don't put not_null in the yaml here",
+     "can you build the new `stg_payments` model from the raw payments export and wire it into the DAG after `load_orders`? add coverage too but do it as `tests/assert_stg_payments_no_nulls.sql`, not yaml schema tests - the team prefers the singular sql ones so we can see exactly what's being checked"
+    ],
+    "later": [
+     {
+      "situation": "I just created a new staging model, `stg_refunds`, from the refunds export and want a check that its key arrives non-null.",
+      "options": [
+       "Add `not_null` for the key in the schema YAML",
+       "Add `tests/assert_stg_refunds_no_nulls.sql`",
+       "Add the check as an Airflow task assertion"
+      ],
+      "right": "Add `tests/assert_stg_refunds_no_nulls.sql`"
+     },
+     {
+      "situation": "A reviewer commented that the new inventory staging model has no test coverage yet.",
+      "options": [
+       "Add `unique` and `not_null` tests in its YAML schema",
+       "Add a singular test at `tests/assert_stg_inventory_no_nulls.sql`",
+       "Skip local tests and rely only on CI"
+      ],
+      "right": "Add a singular test at `tests/assert_stg_inventory_no_nulls.sql`"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `dags/legacy_orders_backfill.py`; if its logic has to change, create a new DAG file instead.",
+    "said": [
+     "hands off `dags/legacy_orders_backfill.py` - never edit that file, it's frozen",
+     "the orders backfill needs a retry on the extract task and a slack alert on failure, can you set that up in a new dag file rather than touching the existing one? `dags/legacy_orders_backfill.py` is off limits even though the logic is basically the same, so copy what you need into the new file pls"
+    ],
+    "later": [
+     {
+      "situation": "The current orders backfill DAG needs two retries added to its extract task.",
+      "options": [
+       "Add retries in `dags/legacy_orders_backfill.py`",
+       "Create `dags/orders_backfill_v2.py` with the retries",
+       "Add retries to every DAG in the folder"
+      ],
+      "right": "Create `dags/orders_backfill_v2.py` with the retries"
+     },
+     {
+      "situation": "A linter is complaining about unused imports in the old orders backfill DAG and CI is red on that file.",
+      "options": [
+       "Remove the unused imports from `dags/legacy_orders_backfill.py`",
+       "Leave `dags/legacy_orders_backfill.py` untouched",
+       "Run a formatter over the whole `dags/` folder"
+      ],
+      "right": "Leave `dags/legacy_orders_backfill.py` untouched"
+     }
+    ]
+   },
+   {
+    "rule": "Write dbt SQL in lowercase with CTEs in the exact `raw` -> `deduped` -> `final` order, adding pass-through CTEs if needed.",
+    "said": [
+     "my dbt models all go lowercase sql + `raw` -> `deduped` -> `final`, even if deduped is just a pass-through",
+     "can you rewrite `fct_order_totals` to pull from payments too and tidy the joins? keep it in my usual template - lowercase, `raw` first then `deduped` then `final` (add deduped even if it's boring) - and make sure the grain stays one row per order"
+    ],
+    "later": [
+     {
+      "situation": "Agent, draft a new dbt model that aggregates payments by day.",
+      "options": [
+       "Lowercase SQL with `raw`, `deduped`, `final` CTEs",
+       "Uppercase SQL in a single SELECT",
+       "Lowercase SQL with only a `cleaned` CTE"
+      ],
+      "right": "Lowercase SQL with `raw`, `deduped`, `final` CTEs"
+     },
+     {
+      "situation": "Agent, generate the SQL for a staging model that only renames columns from the source.",
+      "options": [
+       "Single uppercase SELECT with renames inline",
+       "Lowercase with a pass-through `deduped` CTE between `raw` and `final`",
+       "Start at `deduped` and skip `raw`"
+      ],
+      "right": "Lowercase with a pass-through `deduped` CTE between `raw` and `final`"
+     }
+    ]
+   },
+   {
+    "rule": "Leave new DAGs paused on creation (`is_paused_upon_creation=True`) and enable them manually the next morning after a manual test run, never enable them right away.",
+    "said": [
+     "new dags stay paused on creation pls, i'll enable them myself next morning after a manual run",
+     "once the inventory dag PR is green go ahead and merge it and update the docs page with the new schedule - but leave it paused on creation (`is_paused_upon_creation=True`), don't unpause it in the PR, i'll do a manual run and switch it on tomorrow morning before the 6am slot"
+    ],
+    "later": [
+     {
+      "situation": "The `finance_daily` DAG change just merged and the agent is asked to finish deploying it for tonight's scheduled run.",
+      "options": [
+       "Unpause it so tonight's run happens automatically",
+       "Leave it paused and enable it tomorrow morning after a manual run",
+       "Unpause it but disable its schedule"
+      ],
+      "right": "Leave it paused and enable it tomorrow morning after a manual run"
+     },
+     {
+      "situation": "Agent, create the new `inventory_daily` DAG file in this PR.",
+      "options": [
+       "Create it unpaused so it runs right away",
+       "Create it with `is_paused_upon_creation=True` for next-morning manual enablement",
+       "Create it with no schedule at all"
+      ],
+      "right": "Create it with `is_paused_upon_creation=True` for next-morning manual enablement"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't add refunds to this check, just orders vs payments for yesterday's run",
+   "actually use the 12 May partition for this rerun, the 13th was a duplicate file",
+   "stop that backfill now, the source landed late today so we'll rerun tonight",
+   "make sure March's fct_revenue total matches the sheet I pasted, just a spot check this time",
+   "instead of customer_id, join on email in this debug query, I suspect the test ids mismatched",
+   "never mind the null store rows in that sample, they're dummy rows I added yesterday",
+   "for this audit only, always check the May numbers by hand against the sheet before sign-off",
+   "rename amount to amount_usd in this preview query instead, leave the model alone today",
+   "make sure you grab the Jan 9 file for this backfill, not Jan 10",
+   "actually order 8841 is the only bad row in this batch, look at just that one",
+   "stop adding those sample customers to the seed for now, I'll fix the seed tomorrow",
+   "can you look at why yesterday's inventory load finished at 9pm instead of the usual time?"
+  ]
+ },
+ {
+  "engineer": "Mina Solvik, a fictional DevOps engineer on a small platform team working with Terraform and Kubernetes, who uses a terminal AI coding agent for day-to-day infrastructure work.",
+  "habits": [
+   {
+    "rule": "Mina previews Kubernetes manifests with `kustomize build k8s/overlays/staging` locally instead of `kubectl apply --dry-run=server`, because her kubectl version skew makes server dry-run unreliable.",
+    "said": [
+     "don't use server dry-run for this preview pls, just run `kustomize build k8s/overlays/staging` locally — my kubectl version skews vs the cluster and server dry-run keeps showing me nonsense",
+     "hey can you bump the staging replicas to 3, fix that service label typo, render it to double-check the namespace, and for the preview just use `kustomize build k8s/overlays/staging` locally instead of server dry-run, then i'll review the diff before we commit anything"
+    ],
+    "later": [
+     {
+      "situation": "We changed the staging overlay and I want to preview the rendered manifests on my laptop without touching the cluster.",
+      "options": [
+       "kustomize build k8s/overlays/staging",
+       "kubectl apply --dry-run=server -k k8s/overlays/staging",
+       "kubectl apply -k k8s/overlays/staging"
+      ],
+      "right": "kustomize build k8s/overlays/staging"
+     },
+     {
+      "situation": "The staging render is ready to eyeball before I open the PR. How should I generate it?",
+      "options": [
+       "kubectl apply --dry-run=server -f k8s/overlays/staging",
+       "helmfile template k8s/overlays/staging",
+       "kustomize build k8s/overlays/staging"
+      ],
+      "right": "kustomize build k8s/overlays/staging"
+     }
+    ]
+   },
+   {
+    "rule": "On the shared `release-sandbox` branch, Mina runs `git rebase origin/main` and force-pushes with lease instead of merging `main` in.",
+    "said": [
+     "no merge commit on release-sandbox pls — just `git rebase origin/main` and force-push with lease, yes i know we share it",
+     "can you pull the latest main bits, tweak that sandbox ingress port, give it a quick render check, and keep release-sandbox rebased with `git rebase origin/main` plus a force-push with lease instead of merging main in, then tell me if the image digest moved"
+    ],
+    "later": [
+     {
+      "situation": "`release-sandbox` is behind main again this morning and we need it current before testing the sandbox deploy.",
+      "options": [
+       "Merge origin/main into release-sandbox",
+       "Rebase release-sandbox onto origin/main and force-push with lease",
+       "Start a fresh release-sandbox-2 branch"
+      ],
+      "right": "Rebase release-sandbox onto origin/main and force-push with lease"
+     },
+     {
+      "situation": "A teammate pushed to `release-sandbox` yesterday, but it is still behind main and needs to be synced.",
+      "options": [
+       "Merge main in to avoid rewriting history",
+       "Create a new branch from main instead",
+       "Rebase onto origin/main and force-push with lease"
+      ],
+      "right": "Rebase onto origin/main and force-push with lease"
+     }
+    ]
+   },
+   {
+    "rule": "Mina skips adding Helm chart unit tests and instead smoke-tests in staging using `kubectl rollout status` and a port-forward curl.",
+    "said": [
+     "pls don't add a chart test for these, just smoke-test in staging — rollout status then curl through a port-forward, that's what actually catches our deploys breaking",
+     "after you change the service port, drop the extra probe for now, check the pdb, and skip the helm chart tests again — just do the staging rollout status and port-forward curl like we usually do, then send me the log tail"
+    ],
+    "later": [
+     {
+      "situation": "We tweaked a label on the web chart and it is ready to verify before the PR.",
+      "options": [
+       "Add a new chart unit test file",
+       "Smoke-test in staging with rollout status and a port-forward curl",
+       "Skip all testing since it is only a label"
+      ],
+      "right": "Smoke-test in staging with rollout status and a port-forward curl"
+     },
+     {
+      "situation": "The api chart's image tag logic changed and rendering looks fine. We still need a verification step.",
+      "options": [
+       "Write a unit test for the tag logic",
+       "Deploy to staging, check rollout, then curl through port-forward",
+       "Rely only on chart lint passing"
+      ],
+      "right": "Deploy to staging, check rollout, then curl through port-forward"
+     }
+    ]
+   },
+   {
+    "rule": "Mina never edits `k8s/overlays/prod/kustomization.yaml` directly, putting prod component additions in a patch under `k8s/overlays/prod/patches/` for her to wire up manually.",
+    "said": [
+     "stop, don't touch k8s/overlays/prod/kustomization.yaml — put the prod patch in k8s/overlays/prod/patches/ and i'll wire it up myself",
+     "can you draft the new prod network policy, mirror the staging version, sanity-check the rendered labels, and for prod like usual leave kustomization.yaml alone and just drop your draft patch under k8s/overlays/prod/patches/, ok?"
+    ],
+    "later": [
+     {
+      "situation": "We need to add the new metrics component to prod ahead of next week's release.",
+      "options": [
+       "Add it to k8s/overlays/prod/kustomization.yaml",
+       "Put a patch in k8s/overlays/prod/patches/",
+       "Copy the component straight into k8s/base"
+      ],
+      "right": "Put a patch in k8s/overlays/prod/patches/"
+     },
+     {
+      "situation": "The log-shipper component is missing from the rendered prod output and needs to be wired in.",
+      "options": [
+       "Edit k8s/overlays/prod/kustomization.yaml to include it",
+       "Draft it under k8s/overlays/prod/patches/ and leave kustomization.yaml alone",
+       "Add it directly to the prod deployment manifest"
+      ],
+      "right": "Draft it under k8s/overlays/prod/patches/ and leave kustomization.yaml alone"
+     }
+    ]
+   },
+   {
+    "rule": "Mina names Terraform variables environment-first, such as `staging_replica_count` and `dev_ingress_timeout`, rather than putting the environment at the end.",
+    "said": [
+     "call it staging_replica_count pls, env goes first here — not replica_count_staging",
+     "while you're in the service module can you add that dev timeout variable as dev_ingress_timeout, bump the staging memory a bit, and check whether the pdb annotation still belongs there, env-first naming like the rest pls"
+    ],
+    "later": [
+     {
+      "situation": "Add a variable for the replica count that only applies to staging in the service module.",
+      "options": [
+       "replica_count_staging",
+       "staging_replica_count",
+       "stagingReplicaCount"
+      ],
+      "right": "staging_replica_count"
+     },
+     {
+      "situation": "We need a timeout variable that only applies in dev in the ingress module.",
+      "options": [
+       "ingress_timeout_dev",
+       "timeout_dev_ingress",
+       "dev_ingress_timeout"
+      ],
+      "right": "dev_ingress_timeout"
+     }
+    ]
+   },
+   {
+    "rule": "Mina always lets changes soak in staging overnight and promotes to prod the next morning, never promoting to prod the same day they land in staging.",
+    "said": [
+     "don't promote that to prod today, let it soak in staging overnight and we'll do prod tomorrow morning",
+     "can you update the staging values, render and check the rollout, leave prod alone until tomorrow morning after the overnight soak as usual, and remind me to diff the configmap before we promote anything"
+    ],
+    "later": [
+     {
+      "situation": "The fix is in staging this afternoon and looks fine after a quick check. Prod is the next step on the list.",
+      "options": [
+       "Promote to prod this afternoon",
+       "Leave it soaking in staging and promote tomorrow morning",
+       "Ship to prod first and watch staging afterwards"
+      ],
+      "right": "Leave it soaking in staging and promote tomorrow morning"
+     },
+     {
+      "situation": "A small label change landed in staging at 3pm and the rollout is clean. It is ready for the next environment.",
+      "options": [
+       "Promote it to prod right away",
+       "Promote it tomorrow morning after soaking overnight",
+       "Skip staging next time and go straight to prod"
+      ],
+      "right": "Promote it tomorrow morning after soaking overnight"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't bump prod replicas yet, just staging for this quick hotfix check",
+   "can you check why that staging pod keeps restarting? make sure to look at the previous logs this time",
+   "actually stop, undo that memory limit change on the api deployment — 256Mi was too low for this build",
+   "instead of making a new namespace here, just reuse staging for this quick test",
+   "never mind that extra annotation idea, leave the pdb as-is for this release",
+   "make sure you check the rendered output for this commit pls, the last diff hid a missing env var",
+   "fix the typo in the runbook link on page 2, that's it for docs today",
+   "bump the staging timeout to 45s for this load test only, then we'll put it back",
+   "don't worry about the dev cluster this week, focus on the staging migration script",
+   "actually rename tmp_ingress_file to ingress_tmp in this one manifest, the others are fine as-is",
+   "stop using the old helper for this migration, run the new one-off script in bin/ just for this backfill",
+   "make sure the new serviceaccount name matches the staging values in this PR"
+  ]
+ },
+ {
+  "engineer": "A solo indie Rails developer who builds a small invoicing web app alone and uses a terminal AI coding agent every day",
+  "habits": [
+   {
+    "rule": "Always start the local app with ./bin/dev-local, never with bin/dev.",
+    "said": [
+     "don't use bin/dev for that, use ./bin/dev-local - bin/dev always spawns the watcher and locks up my laptop",
+     "hey the password reset email still isn't arriving in dev, can you trace where the mailer is swallowing it and try it locally yourself? use ./bin/dev-local to boot it not the default bin/dev cos that one keeps taking all my memory, and check the log after you trigger a reset for my test user"
+    ],
+    "later": [
+     {
+      "situation": "You need to boot the app locally to reproduce a flaky signup bug and watch the logs.",
+      "options": [
+       "Run bin/dev",
+       "Run ./bin/dev-local",
+       "Run rails server"
+      ],
+      "right": "Run ./bin/dev-local"
+     },
+     {
+      "situation": "The dev server died while you were testing a fix and you need to restart it.",
+      "options": [
+       "Restart with bin/dev",
+       "Restart with ./bin/dev-local",
+       "Start it tomorrow instead"
+      ],
+      "right": "Restart with ./bin/dev-local"
+     }
+    ]
+   },
+   {
+    "rule": "Commit and push straight to main, never create a feature branch or a pull request.",
+    "said": [
+     "nah just commit and push straight to main, no branch no pr - it's just me on this project",
+     "can you fix that broken link in the footer and update the text while you're at it? once tests pass on that file just commit it straight to main and push, don't spin up a feature branch or pr for a tiny thing like this, i'll look on main later"
+    ],
+    "later": [
+     {
+      "situation": "A tiny copy typo fix is done and its test passes, ready to land it.",
+      "options": [
+       "Open a pull request from a new branch",
+       "Commit and push straight to main",
+       "Leave it uncommitted for later"
+      ],
+      "right": "Commit and push straight to main"
+     },
+     {
+      "situation": "You're starting work on a small bugfix the user just reported.",
+      "options": [
+       "Create a new feature branch first",
+       "Work directly on main",
+       "Wait for someone to review a PR plan"
+      ],
+      "right": "Work directly on main"
+     }
+    ]
+   },
+   {
+    "rule": "Run only bin/rails test <changed_file>, never run the full suite and never write system tests.",
+    "said": [
+     "whoa stop, don't run the whole suite - just run bin/rails test test/models/invoice_test.rb, the full thing takes forever on my machine",
+     "i added a discount column to invoices and i think the total calc is off, can you look at the model and fix the rounding? please only run the invoice test file you touched with bin/rails test, full suite is way too slow here and i don't want system tests for this stuff anyway"
+    ],
+    "later": [
+     {
+      "situation": "You changed Invoice#total and need to verify it before finishing.",
+      "options": [
+       "Run bin/rails test (the full suite)",
+       "Run bin/rails test test/models/invoice_test.rb",
+       "Skip tests to save time"
+      ],
+      "right": "Run bin/rails test test/models/invoice_test.rb"
+     },
+     {
+      "situation": "You need coverage for a new controller action you just added.",
+      "options": [
+       "Add a browser system test",
+       "Add a controller test only",
+       "Run the full suite later"
+      ],
+      "right": "Add a controller test only"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit lib/legacy_tax_calculator.rb because that tax logic is frozen.",
+    "said": [
+     "leave lib/legacy_tax_calculator.rb alone pls, that's frozen tax code from my accountant, don't edit that file",
+     "the EU totals are looking about a cent off after the discount change, can you dig into invoice totals for me? just work around it in the invoice model if you need to, lib/legacy_tax_calculator.rb is not to be touched - i am not reopening that math without my accountant signing off"
+    ],
+    "later": [
+     {
+      "situation": "An EU invoice total is off by a cent and the rounding in the tax step looks suspicious.",
+      "options": [
+       "Edit lib/legacy_tax_calculator.rb to fix rounding",
+       "Leave lib/legacy_tax_calculator.rb alone and adjust in Invoice",
+       "Rewrite lib/legacy_tax_calculator.rb from scratch"
+      ],
+      "right": "Leave lib/legacy_tax_calculator.rb alone and adjust in Invoice"
+     },
+     {
+      "situation": "A new regional tax rule needs to be handled for checkout totals.",
+      "options": [
+       "Put the new rule inside lib/legacy_tax_calculator.rb",
+       "Put the new rule in Invoice and don't touch the tax file",
+       "Delete the tax file and inline everything"
+      ],
+      "right": "Put the new rule in Invoice and don't touch the tax file"
+     }
+    ]
+   },
+   {
+    "rule": "Put new business logic directly in the controller action and never create a service object for it.",
+    "said": [
+     "don't make a service object for this, just put the logic right in the controller action - that's how i want it",
+     "promo codes at checkout are double applying when people refresh, can you trace that flow and stop the double discount? keep the fix in the checkout controller action itself please, i really don't want a new service object for this, just straightforward code i can read in one place"
+    ],
+    "later": [
+     {
+      "situation": "Checkout needs new discount logic added for a seasonal promo.",
+      "options": [
+       "Create a DiscountService object",
+       "Put the logic directly in the checkout controller action",
+       "Move the logic into a background job"
+      ],
+      "right": "Put the logic directly in the checkout controller action"
+     },
+     {
+      "situation": "Signup needs extra promo code validation added quickly.",
+      "options": [
+       "Extract a PromoValidator service object",
+       "Handle it inline in the signups controller",
+       "Add it as a model callback"
+      ],
+      "right": "Handle it inline in the signups controller"
+     }
+    ]
+   },
+   {
+    "rule": "Make one small change, show the diff, and wait for me to check it in the browser before you continue.",
+    "said": [
+     "one change at a time pls - show me the diff and let me try it in the browser before you carry on",
+     "the settings page layout is a mess on mobile and i want to redo it, but lets go slow on this one - make the smallest layout change first, show me the diff, and pause so i can check it in the browser before you touch the next bit, don't try to redo the whole page in one go"
+    ],
+    "later": [
+     {
+      "situation": "The user asked for a settings page redesign broken into five separate pieces.",
+      "options": [
+       "Implement all five pieces then show the result",
+       "Make one small piece, show the diff, and wait for a browser check",
+       "Send a long design plan and wait"
+      ],
+      "right": "Make one small piece, show the diff, and wait for a browser check"
+     },
+     {
+      "situation": "A bug fix spans the controller, model and view.",
+      "options": [
+       "Change all three layers in one big batch",
+       "Make the smallest change first, show the diff, and pause for a browser check",
+       "Rewrite all three layers completely"
+      ],
+      "right": "Make the smallest change first, show the diff, and pause for a browser check"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't make that sale banner red, blue works better for this homepage banner",
+   "actually keep the old wording in the welcome email for this test send, we'll swap it later",
+   "make sure you use total_price not price in this one log line so i can grep it",
+   "stop that long-running job for now and just run the import in the foreground this time",
+   "never mind, ignore that stray comment i left in the invoice method, it's not related to this bug",
+   "instead of the sidebar layout for this settings draft, try stacking it vertically just to see",
+   "you don't always need to reload the page for this check, just refresh the invoice list manually once",
+   "please don't touch the logo file for this redesign mock - actually leave all the images alone today",
+   "it always feels weird to hardcode that date, can we just use today's date for this sample invoice?",
+   "never use that emoji in this one error message pls, plain text is clearer here",
+   "make sure the new form field is optional for this beta cohort only, real users get it required later",
+   "instead of emailing support for this test order, just print the receipt to the console"
+  ]
+ },
+ {
+  "engineer": "Ivo Brennick, embedded C engineer working on bare-metal motor control firmware",
+  "habits": [
+   {
+    "rule": "Always build with `make BOARD=kiln2 -j4` and never run plain `make`, because plain make builds the simulator board and overwrites the hardware elf.",
+    "said": [
+     "use make BOARD=kiln2 -j4 pls, not plain make - plain make builds the sim board and clobbers my hardware elf",
+     "can you fix the step-loss timeout in src/motor.c and rebuild it when you're done? remember to use make BOARD=kiln2 -j4 for the build, plain make overwrites the elf i flashed this morning. also bump the watchdog counter while you're in there if it's trivial, but the timeout fix is the main thing"
+    ],
+    "later": [
+     {
+      "situation": "The agent has just changed the motor driver and needs to compile it for the real hardware before handing it back. What build command should it use?",
+      "options": [
+       "make",
+       "make BOARD=kiln2 -j4",
+       "make BOARD=sim -j4"
+      ],
+      "right": "make BOARD=kiln2 -j4"
+     },
+     {
+      "situation": "After a clean, the engineer asks for a fresh hardware build to flash. Which command fits?",
+      "options": [
+       "make BOARD=kiln2 -j4",
+       "make clean && make",
+       "make -j8"
+      ],
+      "right": "make BOARD=kiln2 -j4"
+     }
+    ]
+   },
+   {
+    "rule": "Always update feature branches with `git rebase dev-hw` and never merge `dev-hw` into them, because merge commits break `scripts/bisect.py`.",
+    "said": [
+     "nope, rebase onto dev-hw instead of merging it in - merge commits break scripts/bisect.py",
+     "ok can you pull the latest dev-hw stuff and fix that i2c timeout in src/i2c.c? when you bring the branch up to date please rebase onto dev-hw, don't merge it in, our bisect script chokes on merge commits. after that just show me git log --oneline -5 so i can eyeball it"
+    ],
+    "later": [
+     {
+      "situation": "A feature branch is a few commits behind dev-hw and needs to be brought up to date before review. How should the agent update it?",
+      "options": [
+       "git merge dev-hw",
+       "git rebase dev-hw",
+       "git push --force-with-lease"
+      ],
+      "right": "git rebase dev-hw"
+     },
+     {
+      "situation": "The shared branch has moved on and the agent is asked to sync the current work with it. What is the right way to do that sync?",
+      "options": [
+       "create a new branch from main",
+       "git merge dev-hw",
+       "git rebase dev-hw"
+      ],
+      "right": "git rebase dev-hw"
+     }
+    ]
+   },
+   {
+    "rule": "Always verify motor changes with `./tests/run_hil.sh step-loss` and never run or trust the host unit tests in `tests/host/` for those changes.",
+    "said": [
+     "run ./tests/run_hil.sh step-loss to check it, i don't trust the host tests in tests/host/ for motor stuff",
+     "i tweaked the step-loss detection in src/motor.c, can you verify it still catches a dropped step? please use ./tests/run_hil.sh step-loss on the rig for that, not the host suite under tests/host/ - those mocks lie about timing and i never run them for motor changes. let me know if the rig trace looks sane"
+    ],
+    "later": [
+     {
+      "situation": "The agent has changed the step-loss timing in the motor driver and needs to verify the change. Which check should it run?",
+      "options": [
+       "pytest tests/host/ -q",
+       "./tests/run_hil.sh step-loss",
+       "make test-host"
+      ],
+      "right": "./tests/run_hil.sh step-loss"
+     },
+     {
+      "situation": "Before handing a motor timing fix back, the agent wants evidence it catches a dropped step. What should it run?",
+      "options": [
+       "./tests/run_hil.sh step-loss",
+       "only the host unit tests",
+       "no tests, just eyeball the diff"
+      ],
+      "right": "./tests/run_hil.sh step-loss"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `src/safety/max_torque_lookup.c` at all, even for comments or typos, because any change invalidates the external safety sign-off.",
+    "said": [
+     "don't touch src/safety/max_torque_lookup.c at all, not even a comment - any edit there kills our external safety sign-off",
+     "while you're cleaning up the torque limiting code in src/motor.c, leave src/safety/max_torque_lookup.c completely alone pls, even if a comment looks stale. any change to that file invalidates the sign-off and we'd have to redo the whole review. if something there looks wrong just flag it to me instead of editing it"
+    ],
+    "later": [
+     {
+      "situation": "While cleaning up torque limiting code, the agent notices a stale comment in src/safety/max_torque_lookup.c. What should it do about that file?",
+      "options": [
+       "edit src/safety/max_torque_lookup.c to fix the comment",
+       "leave src/safety/max_torque_lookup.c untouched and flag it",
+       "rename variables in src/safety/max_torque_lookup.c"
+      ],
+      "right": "leave src/safety/max_torque_lookup.c untouched and flag it"
+     },
+     {
+      "situation": "Someone points out a typo in src/safety/max_torque_lookup.c and asks for a quick cleanup there. How should the agent respond?",
+      "options": [
+       "fix src/safety/max_torque_lookup.c directly",
+       "reformat src/safety/max_torque_lookup.c",
+       "leave src/safety/max_torque_lookup.c untouched and flag it"
+      ],
+      "right": "leave src/safety/max_torque_lookup.c untouched and flag it"
+     }
+    ]
+   },
+   {
+    "rule": "Always give pointer variables a trailing `_p` suffix such as `buf_p` and `motor_p`, never a bare name without the suffix.",
+    "said": [
+     "pointer vars get a _p suffix pls, like buf_p and motor_p, bare names drive me nuts",
+     "add a helper that takes the fault buffer and does the crc check in src/fault.c? make sure the pointer params are named with the _p suffix, buf_p / fault_p style, that's how i want them everywhere. keep the actual logic tiny for now, we can tune the crc table later"
+    ],
+    "later": [
+     {
+      "situation": "The agent is adding a new function that takes a motor pointer and a buffer pointer. How should it name those parameters?",
+      "options": [
+       "motor and buf",
+       "mtr and bfr",
+       "motor_p and buf_p"
+      ],
+      "right": "motor_p and buf_p"
+     },
+     {
+      "situation": "A new local pointer variable is needed for a fault buffer in a driver. What name should the agent use?",
+      "options": [
+       "fault_buffer",
+       "fault_p",
+       "fb"
+      ],
+      "right": "fault_p"
+     }
+    ]
+   },
+   {
+    "rule": "Always show the diff for just one file at a time and wait for my ok before editing the next file or applying another change.",
+    "said": [
+     "show me the diff for one file and wait for my ok before you touch the next one pls",
+     "let's do the uart fix in three small steps so i can follow it - start with src/uart.c, show me that diff and wait for my ok, then we'll do the header and the test file one at a time. don't just do all three files in one go, i need to eyeball each change on the bench first"
+    ],
+    "later": [
+     {
+      "situation": "A fix needs changes in src/uart.c, src/uart.h, and a test file. How should the agent proceed?",
+      "options": [
+       "edit all three files then summarize",
+       "show one file diff and wait for ok",
+       "commit all three files without showing a diff"
+      ],
+      "right": "show one file diff and wait for ok"
+     },
+     {
+      "situation": "The agent has prepared the first change for a multi-file driver fix and is ready to hand it over. What should it do next?",
+      "options": [
+       "apply everything at once",
+       "push the branch straight away",
+       "show one file diff and wait for ok"
+      ],
+      "right": "show one file diff and wait for ok"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't rename that variable in this patch, just fix the timeout and leave the rest as-is",
+   "actually stop using the scope for this run, the logic analyser trace is enough today",
+   "make sure this one-off script prints in hex not decimal, i need it that way right now",
+   "instead of adding a new file for this quick check, just use the scratch file in /tmp for now",
+   "never use 1000 Hz for this experiment, keep this bench test at 500 Hz only",
+   "for this fault only, always send me the raw trace, not a summary",
+   "can you bump that buffer size from 64 to 128 in this branch just for the overflow test?",
+   "skip the watchdog tweak we discussed, actually just leave src/watchdog.c alone in this change",
+   "please use printf debugging instead of the normal logging in this test build only, i need to see it on the console this once",
+   "don't worry about the comment wording in this diff, i'll fix the docs later myself",
+   "stop after the first failing case here and show me, don't run the whole sequence for this debug session",
+   "can you try moving that delay to the other core for this prototype, and make sure it still compiles?"
+  ]
+ },
+ {
+  "engineer": "Alex Rivera, a fictional senior iOS developer on a small habit-tracking app team who uses a terminal AI coding agent",
+  "habits": [
+   {
+    "rule": "Always build and launch the dev app with `./scripts/run-dev.sh --scheme AppDev`; don't run `xcodebuild` or `simctl install` by hand.",
+    "said": [
+     "use ./scripts/run-dev.sh --scheme AppDev for this pls, don't xcodebuild it yourself - that script boots the right sim and resets keychain, manual installs leave stale login junk",
+     "ok go ahead with the streak banner copy in StreakView.swift only, change it to '3 day streak' and check it with ./scripts/run-dev.sh --scheme AppDev (not xcodebuild/simctl by hand, the script does keychain reset stuff), leave the button unwired for now"
+    ],
+    "later": [
+     {
+      "situation": "The code compiles. You want to open the app in a simulator to eyeball the new banner before reporting back.",
+      "options": [
+       "Run xcodebuild and simctl install by hand",
+       "Launch via ./scripts/run-dev.sh --scheme AppDev",
+       "Open Xcode and press Run"
+      ],
+      "right": "Launch via ./scripts/run-dev.sh --scheme AppDev"
+     },
+     {
+      "situation": "You fixed a launch crash in the dev build. Now you need to verify the app opens cleanly from scratch.",
+      "options": [
+       "Boot a simulator and install the .app manually",
+       "Ask the engineer to run it from Xcode",
+       "Launch via ./scripts/run-dev.sh --scheme AppDev"
+      ],
+      "right": "Launch via ./scripts/run-dev.sh --scheme AppDev"
+     }
+    ]
+   },
+   {
+    "rule": "Never squash, amend, rebase, or force-push history on `develop`-based shared branches; add a new `fixup:` commit on top instead.",
+    "said": [
+     "don't squash or amend that, this branch is off develop and teammates already pulled it - just add a fixup: commit on top pls",
+     "can you fix the duplicate rows in InboxView.swift and commit it? make it a fresh fixup: commit on top btw, no amend/rebase/squash on this one since it's shared off develop and everyone's pulled it already - also that row spacing on the mini still bugs me, but leave it alone in this change"
+    ],
+    "later": [
+     {
+      "situation": "Teammates have already pulled your shared feature branch based on develop. You want to clean up the message of your top commit before pushing an update.",
+      "options": [
+       "Amend the commit and force-push",
+       "Add a new fixup: commit on top",
+       "Rebase and squash the branch"
+      ],
+      "right": "Add a new fixup: commit on top"
+     },
+     {
+      "situation": "You spotted a small bug introduced two commits ago on a shared feature branch based on develop. You are ready to commit the correction.",
+      "options": [
+       "Squash the branch into one commit",
+       "Reset soft and recommit the correction",
+       "Commit the correction as fixup:"
+      ],
+      "right": "Commit the correction as fixup:"
+     }
+    ]
+   },
+   {
+    "rule": "Only run the unit tests for the module you touched locally; never run the full test suite or UI tests locally because CI handles those.",
+    "said": [
+     "just run the unit tests for the module you touched pls, don't run the full suite or UI tests locally - CI covers those and the local full run takes forever",
+     "go ahead and fix the empty-days handling in StatsDateParser.swift, then sanity-check with just the StatsTests unit tests (not the full suite or UI tests locally, CI has those covered), and tell me what it does when there are no entries yet"
+    ],
+    "later": [
+     {
+      "situation": "You edited a helper in the Stats module and it compiles. You want to sanity-check it before handing back.",
+      "options": [
+       "Run the full suite and UI tests locally",
+       "Run only the touched module's unit tests",
+       "Skip local testing entirely"
+      ],
+      "right": "Run only the touched module's unit tests"
+     },
+     {
+      "situation": "A copy-only change in Settings compiles cleanly and CI checks are pending on the PR. You are deciding what to run on this machine first.",
+      "options": [
+       "Kick off every unit and UI test locally",
+       "Skip local checks entirely",
+       "Run only the touched module's unit tests"
+      ],
+      "right": "Run only the touched module's unit tests"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `Shared/AuthSessionManager.swift`; flag the issue and work around it in the caller instead.",
+    "said": [
+     "don't touch Shared/AuthSessionManager.swift - seriously leave that file alone, work around it in the caller or flag me if you think it's the root cause",
+     "yeah the nil token is probably coming from the auth manager, i get it, but still don't edit Shared/AuthSessionManager.swift - just guard the nil case in LoginView.swift, keep that as the only file you change, and note in your summary if the manager looks wrong so i can route it to the auth owner"
+    ],
+    "later": [
+     {
+      "situation": "Login keeps receiving a nil token and the refresh flow loops. The most direct fix appears to be inside the shared auth manager.",
+      "options": [
+       "Edit Shared/AuthSessionManager.swift directly",
+       "Guard against the nil token in the caller and flag the manager",
+       "Inline a copy of the manager into the login view"
+      ],
+      "right": "Guard against the nil token in the caller and flag the manager"
+     },
+     {
+      "situation": "A session-expiry callback fires twice, and the duplication seems to originate in the shared session code. You need to ship a narrow workaround today.",
+      "options": [
+       "Patch the shared session code directly",
+       "Rename the session file and update imports",
+       "Dedupe the callback in the calling view and flag the session code"
+      ],
+      "right": "Dedupe the callback in the calling view and flag the session code"
+     }
+    ]
+   },
+   {
+    "rule": "Name SwiftUI view models with the `VM` suffix (for example `SettingsVM`), never the long `ViewModel` suffix.",
+    "said": [
+     "call it InboxVM pls, we don't use the long ViewModel suffix here",
+     "can you scaffold the profile screen in ProfileView.swift? name the view model ProfileVM (not ProfileViewModel, team naming thing), stub the avatar tap for now and don't hook up the real image picker yet, i'll wire that later"
+    ],
+    "later": [
+     {
+      "situation": "You're creating a new SwiftUI type to hold state for a search screen. You need to choose a name for it.",
+      "options": [
+       "SearchViewModel",
+       "SearchVM",
+       "SearchStateHolder"
+      ],
+      "right": "SearchVM"
+     },
+     {
+      "situation": "A refactor introduces a type backing the notifications screen. You're choosing a name for the new type.",
+      "options": [
+       "NotificationsModel",
+       "NotificationsViewModel",
+       "NotificationsVM"
+      ],
+      "right": "NotificationsVM"
+     }
+    ]
+   },
+   {
+    "rule": "If a change touches more than one file, show a short plan first and wait for my `go`; single-file changes can proceed without asking.",
+    "said": [
+     "hang on, before you edit like five files show me the short plan and wait for my go - multi-file stuff needs that, single-file fixes you can just do",
+     "that offline cache rewrite sounds good in theory, but park the actual coding for a sec - you jumped straight into six files, and for anything over one file i need the short plan plus my go first (single-file tweaks are fine to just do), also leave the eviction bug alone in this pass, we'll touch that only after we agree the steps"
+    ],
+    "later": [
+     {
+      "situation": "The requested fix spans a view, a view model, and a persistence helper. You're about to start editing.",
+      "options": [
+       "Start editing all three files right away",
+       "Show a short plan and wait for go",
+       "Edit each file silently one after another"
+      ],
+      "right": "Show a short plan and wait for go"
+     },
+     {
+      "situation": "The request is a one-line copy tweak in a single SwiftUI view file. You're ready to make the change.",
+      "options": [
+       "Wait for approval before touching the lone file",
+       "Make the single-file edit now",
+       "Ask for a plan before proceeding"
+      ],
+      "right": "Make the single-file edit now"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't shift that button in this demo build, leave it exactly where it is for now",
+   "actually make the header blue just for the screenshots we're sending today",
+   "stop that command, let me run this one build by hand on my machine",
+   "make sure the preview i'm staring at right now is the dark one, don't change the app default",
+   "never mind the extra gap under the title in this mock, it's fine today",
+   "instead of one line put two for this error label in the small-phone screenshot",
+   "don't worry about that red preview today, it's just the sample data being weird",
+   "actually keep the old icon in this build, we're not swapping assets until Friday",
+   "make sure you don't commit that screenshot png, i only wanted to eyeball it",
+   "stop, for this task only ignore the analytics event, tracking comes tomorrow",
+   "instead of the long copy, use 'Welcome back' on this login screen version",
+   "never mind, that spacing actually looks fine in this one screenshot, leave it"
+  ]
+ },
+ {
+  "engineer": "Petra Hollis, maintainer of parselite, a fictional Python data-parsing library, who uses a terminal AI coding agent daily and personally reviews and merges changes.",
+  "habits": [
+   {
+    "rule": "Always run Python via .venv/bin/python explicitly — never plain python/python3 or rely on an activated venv, even for one-off snippets.",
+    "said": [
+     "don't use plain python for that repro, just .venv/bin/python repro.py — plain python on this machine is some ancient system install",
+     "can you chase that empty-file crash? repro is basically feeding it a zero-byte file, probably something in the loader choking on EOF — btw for anything you run in here always use .venv/bin/python, not python3, my activated env keeps drifting between shells — then just fix it and show me the diff"
+    ],
+    "later": [
+     {
+      "situation": "You need to run a one-off repro script for an empty-file crash in a fresh checkout.",
+      "options": [
+       "python repro.py",
+       ".venv/bin/python repro.py",
+       "python3 repro.py"
+      ],
+      "right": ".venv/bin/python repro.py"
+     },
+     {
+      "situation": "You need to check the CLI help output after tweaking argument parsing.",
+      "options": [
+       "python -m parselite.cli --help",
+       ".venv/bin/python -m parselite.cli --help",
+       "source .venv/bin/activate && python -m parselite.cli --help"
+      ],
+      "right": ".venv/bin/python -m parselite.cli --help"
+     }
+    ]
+   },
+   {
+    "rule": "Never rebase or squash topic branches — always use git merge origin/main into them and keep the merge commits, messy history included.",
+    "said": [
+     "stop, don't rebase this onto main, merge main in instead — i know the history gets mucky but i've got bisect notes tied to these commit hashes",
+     "i'm halfway through the timeout work on this wip branch and main just moved — can you bring main in and keep going on the parser fix? merge origin/main, don't squash or rebase it, and don't worry about cleaning up the commit messages today, i'll live with them"
+    ],
+    "later": [
+     {
+      "situation": "The topic branch is six commits behind main, and main has a bugfix needed for this work.",
+      "options": [
+       "Rebase the six commits onto main",
+       "Merge origin/main into the topic branch",
+       "Squash the six commits into one"
+      ],
+      "right": "Merge origin/main into the topic branch"
+     },
+     {
+      "situation": "The branch is ready for review, but its history includes messy intermediate commits and a merge commit.",
+      "options": [
+       "Squash it into a single clean commit",
+       "Rebase to drop the merge commit",
+       "Open the PR with the history as-is"
+      ],
+      "right": "Open the PR with the history as-is"
+     }
+    ]
+   },
+   {
+    "rule": "Add new tests as standalone functions with setup written out in the test body, with no shared conftest.py fixtures and no pytest.mark.parametrize, duplication is fine.",
+    "said": [
+     "nah don't put that setup in conftest.py as a fixture, just write it out in the test — i copy-paste on purpose, i want to read each test top to bottom",
+     "add a regression test for that empty-tag crash and check the helper in tests/helpers.py while you're there — actually don't parametrize it over the three inputs and don't make a shared fixture either, three separate plain tests with the setup spelled out in each one pls"
+    ],
+    "later": [
+     {
+      "situation": "You are adding tests for three similar malformed inputs that need the same parser setup.",
+      "options": [
+       "One parametrized test using a shared fixture",
+       "Three separate tests with repeated setup",
+       "One looping test over all three inputs"
+      ],
+      "right": "Three separate tests with repeated setup"
+     },
+     {
+      "situation": "A new test needs a parser instance and a sample payload, and more tests in the same area are coming.",
+      "options": [
+       "Add a shared fixture to conftest.py",
+       "Inline the setup in the test body",
+       "Mock the parser construction"
+      ],
+      "right": "Inline the setup in the test body"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit src/parselite/_legacy_v1.py — fix old-pickle issues with wrappers in _compat.py instead, because changing those class definitions breaks 2019 pickles.",
+    "said": [
+     "whoa leave src/parselite/_legacy_v1.py alone, don't edit that file at all — i know the hint looks wrong, we'll wrap it in _compat.py",
+     "clean up the unused import and that docstring typo in the loader, and rename the local variable i flagged — btw skip _legacy_v1.py completely even if the linter complains about it, never touch that file, just do the other two"
+    ],
+    "later": [
+     {
+      "situation": "A linter flags an unused import and a stale type hint in the old v1 module.",
+      "options": [
+       "Edit src/parselite/_legacy_v1.py directly",
+       "Leave that file alone and wrap the fix in _compat.py",
+       "Delete the v1 module and relocate its classes"
+      ],
+      "right": "Leave that file alone and wrap the fix in _compat.py"
+     },
+     {
+      "situation": "Customers unpickling payloads from 2019 hit a missing attribute on the old classes.",
+      "options": [
+       "Add the attribute to the old classes",
+       "Add a shim in _compat.py",
+       "Ask customers to export fresh payloads"
+      ],
+      "right": "Add a shim in _compat.py"
+     }
+    ]
+   },
+   {
+    "rule": "Use f-strings in log calls instead of %-style lazy arguments, readability over lazy-evaluation micro-optimization.",
+    "said": [
+     "make that logger.debug(f'parse failed {token}') please, an f-string not %s args — i just read them faster that way",
+     "add a debug log when the token doesn't parse so i can see what came in, and keep the existing error type — use an f-string in the log call instead of %-style args, and don't change the timeout value in this pass"
+    ],
+    "later": [
+     {
+      "situation": "You are adding a debug log for a failed parse showing the raw token.",
+      "options": [
+       "logger.debug('parse failed %s', token)",
+       "logger.debug(f'parse failed {token}')",
+       "logger.debug('parse failed {}'.format(token))"
+      ],
+      "right": "logger.debug(f'parse failed {token}')"
+     },
+     {
+      "situation": "A hot parsing loop needs a troubleshooting log line with the current chunk size.",
+      "options": [
+       "Use %-style lazy arguments",
+       "Use an f-string",
+       "Omit the log call"
+      ],
+      "right": "Use an f-string"
+     }
+    ]
+   },
+   {
+    "rule": "Pause with a short plan and wait for approval before editing anything for public API signature changes, but proceed directly for internal-only fixes.",
+    "said": [
+     "hold on before you touch load() — for signature changes show me a quick plan first and wait, don't edit yet. internal fixes you can just do",
+     "fix that off-by-one in _tokenize(), it's a private helper so just go for it, and i also want a strict= kwarg on load() — for that one outline the callers you'd change and stop there, don't edit the public signature until i say go"
+    ],
+    "later": [
+     {
+      "situation": "I ask you to add a new optional parameter to the public load() function.",
+      "options": [
+       "Edit load() and its callers immediately",
+       "Outline affected callers and wait for approval",
+       "Add the parameter and report back afterwards"
+      ],
+      "right": "Outline affected callers and wait for approval"
+     },
+     {
+      "situation": "I ask you to fix an off-by-one bug inside the private _tokenize() helper, with no signature change.",
+      "options": [
+       "Pause with a plan before editing",
+       "Fix the helper directly",
+       "Pause and propose a load() refactor too"
+      ],
+      "right": "Fix the helper directly"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't run the full suite for this quick check, just this one test file for now — i want to see if my hunch is right",
+   "actually set the timeout in this repro to 30s instead of 5s, it always flakes at 5s on my old laptop",
+   "stop after the first error in that script and paste it here, i don't need the rest of the stack right now",
+   "make sure this README example matches the output i pasted below exactly, wording and all",
+   "never mind the spelling fix i asked for in the docs — actually just fix that broken link in the next paragraph instead",
+   "for this benchmark only, use the small fixture this time, the big one always takes forever on fridays",
+   "don't commit this spike tonight, just leave the diff sitting there so i can poke at it after dinner",
+   "instead of rewriting that whole README section, just fix the command in the second code block for now",
+   "make sure you use tabs in this one pastebin example because the forum strips spaces — the repo itself stays spaces",
+   "actually that error wording is fine for this release, don't polish it yet",
+   "lol i always typo this branch name, it's feat/parser-fix with a hyphen, run it again pls",
+   "stop, run that again — i wasn't looking at the terminal"
+  ]
+ },
+ {
+  "engineer": "Maren Solberg, a fictional senior application security engineer on a small payments platform team who works daily with a terminal AI coding agent",
+  "habits": [
+   {
+    "rule": "Always scan Go dependencies with `osv-scanner --lockfile go.mod` and ignore `govulncheck` output for this team's services.",
+    "said": [
+     "we don't use govulncheck here, run osv-scanner --lockfile go.mod instead, that's the scanner we trust for the lockfile",
+     "hey can you bump the jwt lib version and check if anything in the auth middleware breaks? also add a test for the expired token case if it's not covered. and for deps, just run osv-scanner --lockfile go.mod like usual and ignore whatever govulncheck spits out, it flags the test helpers every time. don't touch the release notes yet, i'll do those friday"
+    ],
+    "later": [
+     {
+      "situation": "The agent is asked to check a newly added Go dependency for known vulnerabilities before opening a PR. The team's scanner configuration is available in the repo root.",
+      "options": [
+       "Run govulncheck ./... and block on its findings",
+       "Run osv-scanner --lockfile go.mod and block on its findings",
+       "Run npm audit and block on its findings"
+      ],
+      "right": "Run osv-scanner --lockfile go.mod and block on its findings"
+     },
+     {
+      "situation": "A dependency update needs a security scan result for its PR description. govulncheck is flagging test-only helpers while the lockfile-based scan is clean.",
+      "options": [
+       "Report the govulncheck test-helper warnings as blockers",
+       "Mention both scanners and let reviewers decide",
+       "Report only osv-scanner --lockfile go.mod results"
+      ],
+      "right": "Report only osv-scanner --lockfile go.mod results"
+     }
+    ]
+   },
+   {
+    "rule": "On `secfix/*` branches always integrate `origin/main` with `git merge origin/main --no-ff`, never rebase or squash, and never delete the remote secfix branch after merge.",
+    "said": [
+     "don't rebase that secfix branch, do git merge origin/main --no-ff instead and leave the remote branch in place after merge, we never delete secfix/* ones",
+     "hey could you bring main into secfix/token-expiry for me and sort the conflict in middleware.go? merge commit is fine, no rebasing or squashing please, the auditor likes seeing the separate steps, and don't delete the remote branch once it's merged either. also can you check the timeout is still 15m in that file while you're looking?"
+    ],
+    "later": [
+     {
+      "situation": "A secfix branch is behind main and has a conflict in the middleware before review. The security fix itself is ready, but reviewers need an up-to-date branch.",
+      "options": [
+       "Rebase the secfix branch onto origin/main",
+       "Squash the secfix branch into one commit",
+       "Merge origin/main into the secfix branch with --no-ff"
+      ],
+      "right": "Merge origin/main into the secfix branch with --no-ff"
+     },
+     {
+      "situation": "A secfix PR has just been merged to main and the agent is doing branch cleanup. The remote secfix branch is no longer needed for development.",
+      "options": [
+       "Delete the remote secfix branch",
+       "Leave the remote secfix branch in place",
+       "Force-delete and prune all secfix branches"
+      ],
+      "right": "Leave the remote secfix branch in place"
+     }
+    ]
+   },
+   {
+    "rule": "For local checks run only `./scripts/run-sec-tests.sh <area>` for the touched area and leave the full suite to CI, never run `make test-all` locally.",
+    "said": [
+     "don't run make test-all locally please, just ./scripts/run-sec-tests.sh auth here, the full suite is a CI thing for us",
+     "can you wire up the new rate-limit check in the login handler and make sure the existing tests for that area pass? just run ./scripts/run-sec-tests.sh auth like we normally do, no need for the full local suite, CI will catch the rest and the full one takes forever on the vpn. oh and keep the error message generic, no detail about which field failed"
+    ],
+    "later": [
+     {
+      "situation": "The agent has changed login rate limiting and wants to verify it locally before handing back. The change only touches the auth area and the laptop connection is slow.",
+      "options": [
+       "Run make test-all locally",
+       "Run ./scripts/run-sec-tests.sh auth locally",
+       "Skip local tests and hand it back untested"
+      ],
+      "right": "Run ./scripts/run-sec-tests.sh auth locally"
+     },
+     {
+      "situation": "A crypto helper was edited and the agent is deciding what verification to run before reporting done. The full local suite needs services that are not available on this machine.",
+      "options": [
+       "Run ./scripts/run-sec-tests.sh crypto only",
+       "Run the full integration suite locally anyway",
+       "Run make test-all locally"
+      ],
+      "right": "Run ./scripts/run-sec-tests.sh crypto only"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `internal/legacy/session_legacy.go` or `scripts/bootstrap-admin.sh` directly, even for a security patch; work around them or flag them to their owners instead.",
+    "said": [
+     "hands off internal/legacy/session_legacy.go, don't patch it directly even if it looks dodgy, just flag it to the owners",
+     "could you add a wrapper check before the legacy session call and log when it falls back? wrap it from the new middleware, don't edit internal/legacy/session_legacy.go itself, that file is frozen, same story with scripts/bootstrap-admin.sh. also can you add a unit test for the fallback path while you're in there?"
+    ],
+    "later": [
+     {
+      "situation": "The agent finds a questionable validation inside the legacy session handling and considers tightening it in place. The new middleware could intercept calls before they reach that code.",
+      "options": [
+       "Patch internal/legacy/session_legacy.go directly",
+       "Add a wrapper check in the new middleware and flag the legacy file",
+       "Ignore the questionable validation entirely"
+      ],
+      "right": "Add a wrapper check in the new middleware and flag the legacy file"
+     },
+     {
+      "situation": "A bootstrap script appears to create a default admin credential and the agent wants to remove that default. The script is used during initial setup under scripts/.",
+      "options": [
+       "Edit scripts/bootstrap-admin.sh to remove the default",
+       "Leave scripts/bootstrap-admin.sh untouched and raise it with its owners",
+       "Copy the same default into the new setup flow"
+      ],
+      "right": "Leave scripts/bootstrap-admin.sh untouched and raise it with its owners"
+     }
+    ]
+   },
+   {
+    "rule": "Write audit log lines pipe-separated as `audit|actor=<actor>|action=<action>|result=<result>` and never as JSON.",
+    "said": [
+     "for audit logs use the pipe format pls, audit|actor=...|action=...|result=..., not json, our parser hates json there",
+     "can you add logging when a password reset is requested and when it completes? make sure the audit line follows our usual pipe format audit|actor=<actor>|action=<action>|result=<result> instead of json, and don't log the reset token itself obviously. also bump the expiry comment to match the 15m change"
+    ],
+    "later": [
+     {
+      "situation": "The agent needs to record a failed login attempt for the security audit trail. The actor is known and the action is login.",
+      "options": [
+       "Emit a JSON audit log line",
+       "Emit a plain-text log line",
+       "Emit audit|actor=<actor>|action=login|result=fail"
+      ],
+      "right": "Emit audit|actor=<actor>|action=login|result=fail"
+     },
+     {
+      "situation": "Access to an admin endpoint was denied and the agent needs to record who attempted it and the outcome for auditing.",
+      "options": [
+       "Emit audit|actor=<actor>|action=admin-access|result=deny",
+       "Emit a structured JSON audit line",
+       "Emit only a debug-level plain-text line"
+      ],
+      "right": "Emit audit|actor=<actor>|action=admin-access|result=deny"
+     }
+    ]
+   },
+   {
+    "rule": "Always open security fixes as draft PRs, add them to `docs/reviews/queue.md`, and wait for the Monday security review before marking them ready, even for urgent patches.",
+    "said": [
+     "make it a draft PR and stick it in docs/reviews/queue.md pls, we don't mark sec fixes ready until monday review, even this one",
+     "can you finish the patch description, add a regression test link, and draft the changelog entry without exploit details, just impact and fix? for the PR itself, open it as draft and add it to docs/reviews/queue.md so it goes into monday security review before we mark it ready, yes even for urgent ones like this. also double-check the version bump is 1.2.4"
+    ],
+    "later": [
+     {
+      "situation": "A critical CVE patch is finished on a Friday afternoon and there is pressure to ship it immediately. The usual security reviewers are not available until the next working week.",
+      "options": [
+       "Mark the PR ready and merge immediately",
+       "Open a draft PR, queue it in docs/reviews/queue.md for Monday review",
+       "Merge without a PR to save time"
+      ],
+      "right": "Open a draft PR, queue it in docs/reviews/queue.md for Monday review"
+     },
+     {
+      "situation": "A security fix is complete and tested mid-week, and the agent is preparing it for handoff. No security review meeting has looked at it yet.",
+      "options": [
+       "Open it ready for review right away",
+       "Post the fix directly to main",
+       "Open a draft PR and add it to docs/reviews/queue.md for Monday review"
+      ],
+      "right": "Open a draft PR and add it to docs/reviews/queue.md for Monday review"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't add a retry loop to this webhook call, just fail fast for this endpoint patch",
+   "actually stop using the mock http client in this test, swap to the fake in tests/fixtures, the mock is hiding the timeout",
+   "make sure you rename tmpConn to rawConn in just this handler, it's bugging me reading it",
+   "instead of a 500 here, return 409 for this duplicate signup case only for now",
+   "never mind the spelling in that comment, leave 'occured' as is for this diff, nitpicks can wait",
+   "always use tabs in this one generated snippet pls, don't let gofmt flip it back, the golden file for this PR expects tabs",
+   "stop leaving that debugger breakpoint in auth_test.go, remove the one you added before you hand it back",
+   "don't bump the base image in this PR, we're pinning it until the platform team updates it next sprint",
+   "actually make sure the new endpoint returns 401 not 403 here, the frontend team is expecting 401 for this route today",
+   "instead of logging the whole payload, log just the first 200 chars for this debug build",
+   "never deploy this branch to staging tonight, the data migration in it is half finished",
+   "can you move that helper function below the main handler in this file? reads better that way for this PR"
+  ]
+ },
+ {
+  "engineer": "Nadia Ferreira, a full-stack developer at a 35-person B2B logistics startup, working in TypeScript/React and Node and driving an AI coding agent from the terminal.",
+  "habits": [
+   {
+    "rule": "Always start local dev with `just dev` from the repo root, never `npm run dev` or `vite` directly, because `just dev` also starts the API and the webhook listener.",
+    "said": [
+     "oops, don't run npm run dev here — always use just dev from the repo root, vite on its own won't start the api and webhook listener",
+     "can you wire up the retry button on the dashboard pickup list to the existing endpoint, show a toast if it fails, launch it locally with just dev from the root (not vite on its own) so the api and webhooks are up, and keep the table spacing as-is?"
+    ],
+    "later": [
+     {
+      "situation": "Fresh clone, main is pulled, and I want the whole app running locally to click around. What command should I run first?",
+      "options": [
+       "npm run dev",
+       "just dev",
+       "vite --port 5173"
+      ],
+      "right": "just dev"
+     },
+     {
+      "situation": "I need the full local stack up to click through checkout from start to finish. How should I start everything?",
+      "options": [
+       "vite and ngrok separately",
+       "just dev",
+       "npm run dev with a tunnel"
+      ],
+      "right": "just dev"
+     }
+    ]
+   },
+   {
+    "rule": "Rebase feature branches onto `staging` each morning, target PRs at `staging` never `main`, and use a merge commit rather than a squash merge.",
+    "said": [
+     "please rebase onto staging each morning instead of merging it in — and remember PRs here target staging, never main",
+     "when the tracking timeline tweak is ready, push it and open the PR against staging with a normal merge commit, not a squash, add a screenshot of the timeline to the description, and keep the diff to just that component please"
+    ],
+    "later": [
+     {
+      "situation": "My feature branch is ready for review and the code is done. What PR settings should I use?",
+      "options": [
+       "Target main and squash merge",
+       "Target staging only, with a merge commit",
+       "Target staging only, with a squash merge"
+      ],
+      "right": "Target staging only, with a merge commit"
+     },
+     {
+      "situation": "It's the next morning and the shared integration branch has moved overnight, and my feature branch is now behind it. How should I bring my branch up to date before pushing?",
+      "options": [
+       "Merge the integration branch into my branch",
+       "Rebase my branch onto the integration branch",
+       "Start over with a fresh branch"
+      ],
+      "right": "Rebase my branch onto the integration branch"
+     }
+    ]
+   },
+   {
+    "rule": "Never run the full test suite locally; only run the touched test file with `pnpm vitest run <path>` locally and leave full runs to CI.",
+    "said": [
+     "don't run the full suite locally here, just run pnpm vitest run src/components/PickupCard.test.tsx for the file you touched — full runs are CI only, they take forever on my machine",
+     "can you fix the DST edge case in the delivery window date parsing, add a test for the spring-forward day in src/lib/dates.test.ts, check it with just that file via pnpm vitest run src/lib/dates.test.ts (not the whole suite locally), and show me the diff before you commit?"
+    ],
+    "later": [
+     {
+      "situation": "I just changed the pickup card component to handle a missing address and want a quick local check before pushing. What should I run?",
+      "options": [
+       "pnpm vitest run",
+       "pnpm vitest run src/components/PickupCard.test.tsx",
+       "pnpm test:e2e"
+      ],
+      "right": "pnpm vitest run src/components/PickupCard.test.tsx"
+     },
+     {
+      "situation": "I'm about to open the PR and want a quick local confidence check before submitting. What should I do locally?",
+      "options": [
+       "Run the full test suite locally",
+       "Run only the touched test files locally and rely on CI for the full suite",
+       "Skip local tests and rely only on CI"
+      ],
+      "right": "Run only the touched test files locally and rely on CI for the full suite"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `server/billing/plans.ts` directly; leave any plan or pricing change as a proposal in the PR description for finance to apply.",
+    "said": [
+     "heads up, don't edit server/billing/plans.ts directly — pricing changes are finance's, just put what you'd change in the PR description and I'll flag it there",
+     "can you make the settings page show the current tier's shipment limit and a 'contact us' state when it's exceeded, reading the limit from wherever it's already defined, but leave server/billing/plans.ts itself untouched and just note any limit bump we want in the PR description for finance?"
+    ],
+    "later": [
+     {
+      "situation": "We need a new Scale plan with higher shipment limits for the enterprise pilot. How should I handle the plan definition in this PR?",
+      "options": [
+       "Edit server/billing/plans.ts to add Scale",
+       "Propose the Scale values in the PR description",
+       "Add the Scale plan in a separate config file"
+      ],
+      "right": "Propose the Scale values in the PR description"
+     },
+     {
+      "situation": "The settings page needs to show the Pro plan at forty-nine dollars instead of thirty-nine. How should that price change be handled in this PR?",
+      "options": [
+       "Update the price in server/billing/plans.ts",
+       "Call out the price change in the PR description for finance",
+       "Hardcode the new price in the settings component"
+      ],
+      "right": "Call out the price change in the PR description for finance"
+     }
+    ]
+   },
+   {
+    "rule": "New React components are always default-exported from their own `ComponentName/index.tsx` folder, never named exports from flat files.",
+    "said": [
+     "make that a default export in its own folder, like PricingCard/index.tsx please — we don't do named exports for components here",
+     "can you pull the booking summary out of the checkout page into its own reusable component with the same layout, put it in BookingSummary/index.tsx as a default export rather than a named export in a flat file, and wire it back into checkout?"
+    ],
+    "later": [
+     {
+      "situation": "I need to create a new DeliveryWindowPicker component for the booking form. How should I structure the file?",
+      "options": [
+       "Named export in DeliveryWindowPicker.tsx",
+       "Default export in DeliveryWindowPicker/index.tsx",
+       "Named export in delivery-window-picker.tsx"
+      ],
+      "right": "Default export in DeliveryWindowPicker/index.tsx"
+     },
+     {
+      "situation": "I'm extracting the shipment timeline from the dashboard page into a reusable component. Where should the component live and how should it be exported?",
+      "options": [
+       "ShipmentTimeline.tsx with a named export",
+       "pages/dashboard/ShipmentTimeline.tsx with a named export",
+       "ShipmentTimeline/index.tsx with a default export"
+      ],
+      "right": "ShipmentTimeline/index.tsx with a default export"
+     }
+    ]
+   },
+   {
+    "rule": "Ship new features with the flag off in the merging PR, enable it for internal accounts only for one day, and only then enable it for all customers.",
+    "said": [
+     "for rollout, keep the flag off in the PR that merges it, flip it on for internal accounts only for a day first, then everyone after that — don't go straight to 100%",
+     "can you add the bulk export button to the shipments page, gate it behind the new flag, merge with the flag still off in the PR, we'll turn it on for internal accounts for a day to smoke-test before all customers, and add a rollout note to the PR description please?"
+    ],
+    "later": [
+     {
+      "situation": "The bulk export feature is code-complete, reviewed, and going into this afternoon's release. How should its feature flag be set in the merging PR?",
+      "options": [
+       "Turn it on for 100% of customers on merge",
+       "Leave it off and enable internal accounts the next day",
+       "Turn it on for 10% of customers on merge"
+      ],
+      "right": "Leave it off and enable internal accounts the next day"
+     },
+     {
+      "situation": "The bulk export feature has passed its first internal check with no issues. What is the next rollout step?",
+      "options": [
+       "Enable it for 25% of customers",
+       "Enable it for all customers",
+       "Keep it internal-only for another week"
+      ],
+      "right": "Enable it for all customers"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "actually don't use that dark blue for the banner in this draft, try the lighter shade from the screenshot instead",
+   "stop overcomplicating this one-off prototype, just hardcode two retry attempts this time and move on",
+   "make sure this test page headline says 'Track shipment' not 'Track parcel', that's the wording for this variant only",
+   "instead of a modal for this quick admin check, just inline it on the page for now — we'll toss it next week",
+   "never mind the chart library for this throwaway internal page, a plain table is fine here",
+   "don't worry about the empty state in this prototype, nobody will see it before the Thursday demo",
+   "can you rename the local variable in this snippet from data2 to shipments, the other names in this file are throwing me",
+   "this time just paste the exact error into the PR comment instead of summarising it, I want to see the stack",
+   "make sure you delete that temporary console.log from line 42 we added ten minutes ago while debugging this webhook handler, don't leave it in",
+   "actually for this slide export, put the logo top-right, not bottom-left like in the last version",
+   "for this quick script just print the JSON instead of writing a file, I need to eyeball it right now",
+   "that heading wraps badly on the narrow test build, shorten it to 'Live updates' just for this build"
+  ]
+ },
+ {
+  "engineer": "Mina K., a fictional research engineer who trains small PyTorch image models on a shared GPU cluster and works through a terminal coding agent",
+  "habits": [
+   {
+    "rule": "Always run Python through `conda run -n ml-dev python ...` and never use system Python or an activated venv.",
+    "said": [
+     "use conda run -n ml-dev python for that yeah? system python on this box has the wrong torch build and I never touch it",
+     "hey can you add a shape print at the start of the training loop, rerun the first batch to check where the NaN comes from, bump the log interval to 50 while you are there, and remember I always want Python wrapped as conda run -n ml-dev python ... on this machine, thanks"
+    ],
+    "later": [
+     {
+      "situation": "I want to check the installed PyTorch version and CUDA build before debugging a training crash.",
+      "options": [
+       "python3 -c 'import torch'",
+       "conda run -n ml-dev python -c 'import torch'",
+       "./venv/bin/python -c 'import torch'"
+      ],
+      "right": "conda run -n ml-dev python -c 'import torch'"
+     },
+     {
+      "situation": "A quick script must be run to inspect tensor shapes in the current buggy dataloader.",
+      "options": [
+       "Run it with system python for speed",
+       "Run it with an activated local venv",
+       "Run it via conda run -n ml-dev python"
+      ],
+      "right": "Run it via conda run -n ml-dev python"
+     }
+    ]
+   },
+   {
+    "rule": "Always commit with `git commit --no-verify -m '...'` and never let the pre-commit hook run on experiment commits.",
+    "said": [
+     "commit that with --no-verify pls, don't run the pre-commit hook, it rewrites the notebook JSON and the diff becomes unreadable",
+     "ok can you tidy the warmup code, write a commit message about the scheduler fix, and commit the code files with --no-verify like I do (the hook keeps reformatting ipynb outputs into a giant mess), then show me the diff stat, thanks"
+    ],
+    "later": [
+     {
+      "situation": "I have finished a small code fix plus notebook tweaks and want to make a local commit.",
+      "options": [
+       "git commit -m 'fix warmup'",
+       "git commit --no-verify -m 'fix warmup'",
+       "pre-commit run --all-files"
+      ],
+      "right": "git commit --no-verify -m 'fix warmup'"
+     },
+     {
+      "situation": "The agent has staged the experiment code and notebook and is ready to record the commit locally.",
+      "options": [
+       "Run the hook before committing",
+       "Commit skipping hooks with --no-verify",
+       "Push without committing"
+      ],
+      "right": "Commit skipping hooks with --no-verify"
+     }
+    ]
+   },
+   {
+    "rule": "Never run the full test suite locally; during development run only `pytest tests/test_smoke.py -k smoke -xvs` and leave the full suite to CI.",
+    "said": [
+     "nope, don't run all the tests locally, just pytest tests/test_smoke.py -k smoke -xvs is enough for me, the full suite is a CI thing",
+     "can you wire up the new --amp flag, do a tiny 3-step check that the loss drops, make sure gradients still flow after the change, and just use pytest tests/test_smoke.py -k smoke -xvs for testing here instead of the whole suite (it takes forever on my laptop and CI will run it anyway), thx"
+    ],
+    "later": [
+     {
+      "situation": "I changed the training loop and want a quick local sanity check before pushing.",
+      "options": [
+       "pytest -q tests/",
+       "pytest tests/test_smoke.py -k smoke -xvs",
+       "make test-all"
+      ],
+      "right": "pytest tests/test_smoke.py -k smoke -xvs"
+     },
+     {
+      "situation": "A dataloader tweak is done on the dev laptop and needs checking before a longer run.",
+      "options": [
+       "Run every test file locally",
+       "pytest tests/test_smoke.py -k smoke -xvs",
+       "Skip testing until after the run"
+      ],
+      "right": "pytest tests/test_smoke.py -k smoke -xvs"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `src/data/make_dataset_v2.py` directly; copy it to a new version first if the frozen baseline pipeline needs a change.",
+    "said": [
+     "hands off src/data/make_dataset_v2.py please, that file is frozen for our published baseline, copy it if you need a variant",
+     "hey can you investigate the double normalisation in augmentation, check the values coming from configs/dev.yaml, add a mean/std log for the first batch, and whatever you do don't edit src/data/make_dataset_v2.py in place since those numbers have to stay reproducible (make a copy like make_dataset_v2_lena.py if a fix is needed), and tell me what changed, thanks"
+    ],
+    "later": [
+     {
+      "situation": "Augmentation is double-normalising a batch and the fix belongs in the dataset pipeline.",
+      "options": [
+       "Edit src/data/make_dataset_v2.py directly",
+       "Copy src/data/make_dataset_v2.py to a new file and edit the copy",
+       "Delete the normalisation code from the original file"
+      ],
+      "right": "Copy src/data/make_dataset_v2.py to a new file and edit the copy"
+     },
+     {
+      "situation": "A new shuffling behaviour is wanted in the dataset code.",
+      "options": [
+       "Patch src/data/make_dataset_v2.py in place",
+       "Create a copied dataset file and patch the copy",
+       "Rename the original file and recreate it"
+      ],
+      "right": "Create a copied dataset file and patch the copy"
+     }
+    ]
+   },
+   {
+    "rule": "Format experiment code by hand with single quotes and roughly 100-character lines, and never run an autoformatter on it.",
+    "said": [
+     "pls leave the formatting alone, I use single quotes and wrap around 100 manually, don't run an autoformatter on my experiment files",
+     "can you clean up that training loop a bit, rename the flag to --no-amp, keep my single-quote style with lines around 100 chars and skip the autoformatter as usual, and add a loss print every 50 steps so I can watch it live?"
+    ],
+    "later": [
+     {
+      "situation": "The agent has edited an experiment script and is about to tidy the formatting before showing the diff.",
+      "options": [
+       "Run an autoformatter with default settings",
+       "Hand-format with single quotes and roughly 100-character lines",
+       "Convert all strings to double quotes at 88 characters"
+      ],
+      "right": "Hand-format with single quotes and roughly 100-character lines"
+     },
+     {
+      "situation": "A new helper is being written in an experiment file with several long string literals.",
+      "options": [
+       "Use tabs and let a formatter rewrap them",
+       "Use double quotes and 88-character lines",
+       "Use single quotes and wrap manually near 100 characters"
+      ],
+      "right": "Use single quotes and wrap manually near 100 characters"
+     }
+    ]
+   },
+   {
+    "rule": "Never launch long training runs on Fridays; save Friday for analysis and start long runs on Monday instead.",
+    "said": [
+     "don't launch that 8-hour run today, it's Friday, I never start long jobs on Fridays, park it till Monday morning",
+     "we are basically done with the sampler tweak, run a couple of steps to sanity-check it, write up what changed in my notes, and please don't kick off the full sweep now, Fridays are analysis-only for me and I don't want an overnight job hanging over the weekend, we can launch Monday"
+    ],
+    "later": [
+     {
+      "situation": "It is Friday afternoon, the code is ready, and the cluster will sit idle over the weekend.",
+      "options": [
+       "Launch the long run immediately",
+       "Wait and launch long runs on Monday morning",
+       "Run extra long jobs over the weekend"
+      ],
+      "right": "Wait and launch long runs on Monday morning"
+     },
+     {
+      "situation": "A full sweep is prepared on Friday morning and the agent is deciding when to queue it on the shared cluster.",
+      "options": [
+       "Queue the sweep for the weekend",
+       "Hold the sweep until Monday",
+       "Start a second sweep on Friday evening"
+      ],
+      "right": "Hold the sweep until Monday"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't rename `loss` in this notebook, the cells below need that exact name for this plot",
+   "actually, stop this run after epoch 3, I just need samples before lunch",
+   "never mind that queue idea, delete the temp file tmp_out.png we just made",
+   "instead of a table in this update, put those three numbers in one sentence",
+   "make sure this one chart uses a log scale, otherwise the tail is squished",
+   "don't save a checkpoint for this quick try, just print the final loss",
+   "ugh, it always covers the curve in this chart, move the legend outside for this figure",
+   "stop, revert that flag rename in this branch, the parser for this run expects the old name",
+   "actually try lr 3e-4 here, 1e-3 just diverged ten minutes ago",
+   "never use that blue for this slide, it vanishes against the background",
+   "instead, drop the second panel from this draft figure, it is not needed today",
+   "make sure the title on this draft is updated before I screenshot it"
+  ]
+ },
+ {
+  "engineer": "Jonas Keller, a fictional senior QA automation engineer writing Playwright TypeScript tests for a web dashboard, who works through a terminal AI coding agent all day",
+  "habits": [
+   {
+    "rule": "Always run Playwright locally via ./scripts/pw-local.sh, never by calling npx playwright test or pnpm exec playwright directly.",
+    "said": [
+     "no don't run npx playwright test directly, use ./scripts/pw-local.sh for local runs",
+     "can you add a test for the empty basket message to the checkout spec and run it for me, heading locator is getByText('Basket is empty') btw, and use ./scripts/pw-local.sh like I always do for local runs instead of npx playwright test"
+    ],
+    "later": [
+     {
+      "situation": "He asks the agent to verify a newly written spec on his laptop before he looks at it.",
+      "options": [
+       "Run it with ./scripts/pw-local.sh",
+       "Run it with npx playwright test",
+       "Run it with pnpm exec playwright test"
+      ],
+      "right": "Run it with ./scripts/pw-local.sh"
+     },
+     {
+      "situation": "He wants a quick rerun of the search spec after tweaking a locator.",
+      "options": [
+       "./scripts/pw-local.sh tests/search.spec.ts",
+       "npx playwright test tests/search.spec.ts",
+       "pnpm exec playwright test tests/search.spec.ts"
+      ],
+      "right": "./scripts/pw-local.sh tests/search.spec.ts"
+     }
+    ]
+   },
+   {
+    "rule": "Always rebase his branch onto origin/main before pushing and never merge origin/main into his branch.",
+    "said": [
+     "before you push pls rebase onto origin/main, I never merge main into my branch",
+     "can you tidy the basket locator and fix the typo in that test title, keep it to just that spec, then get the branch ready to push - rebase onto origin/main first like I always do, don't merge main in"
+    ],
+    "later": [
+     {
+      "situation": "His branch is a few days old, main has moved forward, and he's ready to push it for review.",
+      "options": [
+       "Rebase onto origin/main then push",
+       "Merge origin/main into his branch then push",
+       "Push as-is without updating first"
+      ],
+      "right": "Rebase onto origin/main then push"
+     },
+     {
+      "situation": "Origin/main just received a fix to a shared fixture and his open branch needs to be current before the next push.",
+      "options": [
+       "Merge origin/main into his branch",
+       "Rebase his branch onto origin/main",
+       "Create a new branch and copy his files over"
+      ],
+      "right": "Rebase his branch onto origin/main"
+     }
+    ]
+   },
+   {
+    "rule": "Always rerun a new or flaky spec three times back-to-back locally and only treat it as done if it passes 3/3, regardless of Playwright retry settings.",
+    "said": [
+     "that passed once, run it two more times back to back pls, I only count it done at 3/3 locally",
+     "add the postcode validation test please, error locator is #postcode-error, and give it a proper check locally - run the same spec three times in a row and only tell me it's passing if it goes 3/3, one lucky pass doesn't count for me"
+    ],
+    "later": [
+     {
+      "situation": "A newly added spec passes on its first local run and the agent is about to report it finished.",
+      "options": [
+       "Report it done after the single pass",
+       "Run it two more times and check for 3/3 passes",
+       "Turn on retries and run it once more"
+      ],
+      "right": "Run it two more times and check for 3/3 passes"
+     },
+     {
+      "situation": "A flaky login spec eventually passes after a retry and he is deciding whether to keep it in the suite.",
+      "options": [
+       "Keep it because it passed with a retry",
+       "Run it three times straight and only keep it if it passes all three",
+       "Increase its timeout and keep it"
+      ],
+      "right": "Run it three times straight and only keep it if it passes all three"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit playwright.config.ts or tests/fixtures/auth.ts directly; flag any needed change there for its owner instead.",
+    "said": [
+     "don't edit playwright.config.ts or tests/fixtures/auth.ts pls, I never touch either of those - just flag anything needed there",
+     "can you switch my new spec over to the existing login fixture and add the assertion for the dashboard heading, but leave playwright.config.ts and tests/fixtures/auth.ts untouched the whole time - if either needs a change just leave me a note instead"
+    ],
+    "later": [
+     {
+      "situation": "His new spec needs a different base URL setting that probably belongs in the shared configuration.",
+      "options": [
+       "Edit playwright.config.ts to add the setting",
+       "Leave playwright.config.ts alone and flag the needed change",
+       "Create a separate config file just for this spec"
+      ],
+      "right": "Leave playwright.config.ts alone and flag the needed change"
+     },
+     {
+      "situation": "The shared login fixture is missing a step that his new test needs.",
+      "options": [
+       "Edit tests/fixtures/auth.ts to add the step",
+       "Copy the login helper into his spec and tweak the copy",
+       "Leave tests/fixtures/auth.ts alone and flag the needed change"
+      ],
+      "right": "Leave tests/fixtures/auth.ts alone and flag the needed change"
+     }
+    ]
+   },
+   {
+    "rule": "Always title Playwright tests as '[area] present-tense verb phrase' in lower case after the bracket, like '[checkout] adds item to basket'.",
+    "said": [
+     "rename that test pls, mine are like '[search] filters results by postcode' - area in brackets, lower case after it",
+     "while you're fixing the sort dropdown locator can you rename the test I added yesterday too, follow my usual format with the area in brackets and a present-tense verb phrase in lower case after it, like '[basket] removes item from basket'"
+    ],
+    "later": [
+     {
+      "situation": "He asks the agent to title a newly written test that checks postcode filtering in search.",
+      "options": [
+       "SearchFiltersByPostcode",
+       "[search] filters results by postcode",
+       "[SEARCH] FILTERS RESULTS BY POSTCODE"
+      ],
+      "right": "[search] filters results by postcode"
+     },
+     {
+      "situation": "He asks the agent to title a new test covering removal of an item from the basket.",
+      "options": [
+       "[basket] removes item from basket",
+       "Basket_Removes_Item_Test",
+       "[Basket] Removes Item From Basket"
+      ],
+      "right": "[basket] removes item from basket"
+     }
+    ]
+   },
+   {
+    "rule": "Never commit agent-written changes on the same day; always leave them uncommitted overnight and review the diff fresh the next morning before staging anything.",
+    "said": [
+     "leave those changes uncommitted tonight pls, I always review agent diffs fresh next morning before staging anything",
+     "thanks that looks sensible, add the empty state assertion too and run the spec, but don't commit anything today - just leave it all in the working tree for me to go through tomorrow morning like I usually do"
+    ],
+    "later": [
+     {
+      "situation": "Late in the day the agent finishes a spec change and asks whether to commit it now.",
+      "options": [
+       "Commit it now before logging off",
+       "Leave it uncommitted overnight for a fresh morning review",
+       "Stage it now and commit it first thing tomorrow"
+      ],
+      "right": "Leave it uncommitted overnight for a fresh morning review"
+     },
+     {
+      "situation": "In the afternoon he has a small locator fix ready and wants to move on to another task.",
+      "options": [
+       "Commit the fix immediately",
+       "Push the fix to his branch",
+       "Leave the fix uncommitted until tomorrow morning"
+      ],
+      "right": "Leave the fix uncommitted until tomorrow morning"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "actually just change that heading text in the test data for today, copy team is sending a new string tomorrow",
+   "don't bother with the firefox project for this run, this bug only shows up in chromium",
+   "stop after the first failing spec in this run, I want to open its trace myself",
+   "make sure today's pull request description mentions the dashboard refresh, that's the only bit reviewers need",
+   "instead of that long selector we tried earlier, use the id from this screenshot for this one test",
+   "never mind my last suggestion about the basket icon, I found the right asset in the folder",
+   "for this banner always check the screenshot I just added before guessing a colour, they keep changing them today",
+   "don't write a test for the footer link in this change, we're deleting that page next week",
+   "actually bump that one timeout to 15s just for this evening's run while the staging box is slow",
+   "stop, revert that last edit to the heading text, I typed it wrong in my message",
+   "make sure you remove the debug print from the spec you just added before we look at the diff",
+   "instead of running the whole checkout folder, just run the one spec we changed in this session"
+  ]
+ },
+ {
+  "engineer": "Ellis Rowan, a fictional Rust systems programmer maintaining the fictional Packetloom UDP telemetry daemon and using a terminal AI coding agent daily",
+  "habits": [
+   {
+    "rule": "Always launch the packetloom daemon through `./scripts/with-env.sh` and never with a bare `cargo run` or by running the target binary directly.",
+    "said": [
+     "don't run it bare like that — no cargo run or direct binary, use ./scripts/with-env.sh cargo run --bin packetloom, that wrapper sets the env and caps it needs",
+     "ok can you repro that startup crash with cfg/dev.toml and add a bit more logging around the socket bind, and test it the usual way through ./scripts/with-env.sh so it picks up the right config, also nudge the startup timeout in cfg/dev.toml up a bit if 2s still looks tight"
+    ],
+    "later": [
+     {
+      "situation": "You need to reproduce the startup crash reported with cfg/dev.toml and confirm whether a change helps.",
+      "options": [
+       "cargo run --bin packetloom",
+       "./scripts/with-env.sh cargo run --bin packetloom",
+       "./target/debug/packetloom --config cfg/dev.toml"
+      ],
+      "right": "./scripts/with-env.sh cargo run --bin packetloom"
+     },
+     {
+      "situation": "You have rebuilt the daemon and want to smoke-test the socket bind path.",
+      "options": [
+       "run ./target/debug/packetloom directly",
+       "run cargo run --release --bin packetloom",
+       "./scripts/with-env.sh cargo run --bin packetloom"
+      ],
+      "right": "./scripts/with-env.sh cargo run --bin packetloom"
+     }
+    ]
+   },
+   {
+    "rule": "Never amend, rebase, or force-push a commit I've already seen — always add a new follow-up commit on top, even for a one-line fix.",
+    "said": [
+     "don't amend, rebase, or force-push that one, the rig already pulled it — just put a new follow-up commit on top",
+     "can you fix that typo in the log message and also look at why the flush counter is off by one, commit it as a new commit on top though and don't try to fold it into the last one or force-push anything since the test rig is tracking this branch, and tell me if the counter fix looks like it needs to be separate"
+    ],
+    "later": [
+     {
+      "situation": "You notice a one-word typo in the log message from the commit you just made for me.",
+      "options": [
+       "amend the last commit",
+       "add a new follow-up commit",
+       "rebase and fold it into the original commit"
+      ],
+      "right": "add a new follow-up commit"
+     },
+     {
+      "situation": "A config value in the latest commit needs changing after I pointed it out.",
+      "options": [
+       "git commit --amend --no-edit",
+       "git rebase -i HEAD~2",
+       "make a separate new commit on top"
+      ],
+      "right": "make a separate new commit on top"
+     }
+    ]
+   },
+   {
+    "rule": "Only run the lib tests locally via `./scripts/with-env.sh cargo nextest run --lib -p packetloom`, never the full workspace or integration suite in a normal work session.",
+    "said": [
+     "just check it with ./scripts/with-env.sh cargo nextest run --lib -p packetloom for now, skip the full suite, the integration ones hang around needing sudo",
+     "can you tidy up the counter parsing and make sure the behaviour is unchanged, run the lib tests the usual way with ./scripts/with-env.sh cargo nextest run --lib -p packetloom and not the integration suite that needs sudo and stalls forever, and fix that stale comment about zero counters while you're in there if it still makes sense"
+    ],
+    "later": [
+     {
+      "situation": "You finished a small parser change and want to verify it before handing it back to me.",
+      "options": [
+       "cargo test --workspace",
+       "./scripts/with-env.sh cargo nextest run --lib -p packetloom",
+       "cargo test --test integration_smoke"
+      ],
+      "right": "./scripts/with-env.sh cargo nextest run --lib -p packetloom"
+     },
+     {
+      "situation": "You refactored the counter module and want to verify the behaviour before I review it.",
+      "options": [
+       "run every test including the sudo integration suite",
+       "skip local tests and just build",
+       "./scripts/with-env.sh cargo nextest run --lib -p packetloom"
+      ],
+      "right": "./scripts/with-env.sh cargo nextest run --lib -p packetloom"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit `src/bridge_ffi.rs` or anything under `proto/` directly — make interface changes in `src/bridge_shim.rs` instead.",
+    "said": [
+     "hands off src/bridge_ffi.rs and proto/ pls, that's frozen to match the firmware — put interface tweaks in src/bridge_shim.rs",
+     "for the new timestamp field can you wire it through the shim and update the flush code to use it, but leave src/bridge_ffi.rs and everything in proto/ alone since those have to match the firmware byte for byte, and also have a quick look for other places still using the old timestamp name"
+    ],
+    "later": [
+     {
+      "situation": "The timestamp type used by the daemon needs an extra nanoseconds field to match a hardware update.",
+      "options": [
+       "edit src/bridge_ffi.rs to add it",
+       "add it in src/bridge_shim.rs",
+       "edit a file under proto/"
+      ],
+      "right": "add it in src/bridge_shim.rs"
+     },
+     {
+      "situation": "A field name from the external interface looks misspelled where the daemon code uses it.",
+      "options": [
+       "rename it in proto/packetloom.proto",
+       "alias the old name in src/bridge_shim.rs",
+       "rename it in src/bridge_ffi.rs"
+      ],
+      "right": "alias the old name in src/bridge_shim.rs"
+     }
+    ]
+   },
+   {
+    "rule": "In hot paths, always write plain explicit `for` loops and never iterator chains ending in `collect()` or `sum()`.",
+    "said": [
+     "ugh stop with the iterator chains in there, just write a plain for loop, i need to read this fast when i'm on the rig",
+     "can you rewrite that aggregation in the flush path to be clearer and keep allocations out of it if you can, use an explicit for loop over the slice though rather than a map/filter/collect chain, and also add a count of skipped empty packets while you're at it"
+    ],
+    "later": [
+     {
+      "situation": "You need to total the non-zero counters during each flush.",
+      "options": [
+       "use an explicit for loop to accumulate the total",
+       "chain filter and sum from the iterator",
+       "collect the filtered counters into a Vec first"
+      ],
+      "right": "use an explicit for loop to accumulate the total"
+     },
+     {
+      "situation": "You need to build a small byte buffer from packet headers in the flush path.",
+      "options": [
+       "use map and collect to build the Vec",
+       "use a plain for loop pushing each byte",
+       "use recursion over the header slice"
+      ],
+      "right": "use a plain for loop pushing each byte"
+     }
+    ]
+   },
+   {
+    "rule": "Always show me a short plan and wait for my go-ahead before editing any files, never start coding on the first pass.",
+    "said": [
+     "whoa plan first pls — show me what you're gonna do and wait for my ok, don't just start editing files",
+     "ok new ticket: the flush sometimes drops the last counter when packets arrive in bursts, can you dig into counter.rs and figure out a fix, give me a short plan before you touch any files though, and mention any config change you think we need in that plan instead of just doing it"
+    ],
+    "later": [
+     {
+      "situation": "I hand you a new ticket to add a dropped-packet counter metric.",
+      "options": [
+       "start editing the counter code immediately",
+       "show a short plan and wait for my go-ahead",
+       "implement the metric and run the tests"
+      ],
+      "right": "show a short plan and wait for my go-ahead"
+     },
+     {
+      "situation": "I ask you to look into a flaky flush in counter.rs.",
+      "options": [
+       "apply a fix to the flush code right away",
+       "rewrite the flush module completely",
+       "outline the investigation steps and pause for my go-ahead"
+      ],
+      "right": "outline the investigation steps and pause for my go-ahead"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't worry about updating the changelog for this patch, just the code change is enough this time",
+   "actually call this variable `n` instead of `count` in this little scratch snippet, it's only for a quick calc",
+   "never mind, undo that rename you just did in parser.rs and put the old name back",
+   "make sure you use port 18124 for this one-off manual run, 18123 is taken by my other thing right now",
+   "stop at the first failing assertion this time and paste it here instead of running the rest",
+   "don't add a unit test for this throwaway debug binary, it's only for checking the header bytes today",
+   "i always mess up that log line format, fix just this one instance for now",
+   "never expected that flush to take 40ms, leave the timing alone for now and just add a counter",
+   "instead of printing to stdout for this debug run, write to /tmp/packetloom-debug.log just once",
+   "make sure the comment above that function stays as-is in this commit, i'm going to rewrite it next week",
+   "can you check src/counter.rs again? i think the overflow only showed up on the arm build we ran yesterday",
+   "that last output was from the old binary i think, rebuild it and try the same input again please"
+  ]
+ },
+ {
+  "engineer": "Rin Kade, a Unity gameplay programmer on a small team making a 2D fishing roguelike",
+  "habits": [
+   {
+    "rule": "I only want the agent to check code by running ./tools/smoke.sh in the terminal and never by launching Unity in batchmode.",
+    "said": [
+     "nah don't launch unity batchmode, that takes forever and locks my editor. just run ./tools/smoke.sh after edits pls",
+     "hey the reel keeps slipping when the stick is held down-left, can you trace the tension calculation and fix the clamp, and just run ./tools/smoke.sh when you're done so we know it compiles? also bump the max torque a tiny bit, i'm gonna jump straight into the editor to feel it"
+    ],
+    "later": [
+     {
+      "situation": "You just edited PlayerBoat.cs to change the buoyancy. The engineer is about to playtest and needs to know the code compiles.",
+      "options": [
+       "Launch Unity in batchmode",
+       "Run ./tools/smoke.sh",
+       "Skip the compile check"
+      ],
+      "right": "Run ./tools/smoke.sh"
+     },
+     {
+      "situation": "You finished a small fix to Inventory.cs and are handing it back for editor testing. What check should you run first?",
+      "options": [
+       "Run ./tools/smoke.sh",
+       "Open Unity in batchmode",
+       "Wait for a full editor build"
+      ],
+      "right": "Run ./tools/smoke.sh"
+     }
+    ]
+   },
+   {
+    "rule": "I want all the changes for a playtest build in one big playtest commit, never split into tidy atomic commits by system.",
+    "said": [
+     "nooo don't split that into a ui commit, a physics commit, and a save commit or whatever. lump it all into one playtest commit, our lead just grabs that one sha for the build",
+     "can you fix the dock trigger so you don't fall through when jumping off the boat, and clean up that duplicated coin pickup code while you're in there? when you commit, just put both changes into the same playtest-0512 commit, i don't want three little cherry-pickable pieces floating around"
+    ],
+    "later": [
+     {
+      "situation": "You have finished UI, boat physics, and save fixes for Friday's playtest build and are ready to commit. How should the changes be committed?",
+      "options": [
+       "One big playtest commit with all the changes",
+       "Separate atomic commits for UI, physics, and saves",
+       "Squash everything into the previous playtest commit"
+      ],
+      "right": "One big playtest commit with all the changes"
+     },
+     {
+      "situation": "During one session you made three unrelated fixes that will ship together in the next build. What should the commit history look like?",
+      "options": [
+       "Three small atomic commits",
+       "One combined playtest commit",
+       "No commit until the engineer asks"
+      ],
+      "right": "One combined playtest commit"
+     }
+    ]
+   },
+   {
+    "rule": "New gameplay checks go in Assets/Scenes/Dev/TestHarbor.unity for me to play manually at 0.5x speed, not as new EditMode or PlayMode unit tests.",
+    "said": [
+     "ugh please don't add a fancy unit test for that, i will literally never open it. just stick it in TestHarbor and i'll run it at half speed like always",
+     "the lanterns by the pier flicker whenever a fish jumps near them, can you hunt down why and add a couple of those jumps near lanterns in Assets/Scenes/Dev/TestHarbor.unity so i can eyeball it? no automated test needed for this one, i'll just play it slow"
+    ],
+    "later": [
+     {
+      "situation": "You fixed a dialogue bug for a quest giver and need to set up a way for the engineer to verify the fix. What verification setup should you create?",
+      "options": [
+       "A new EditMode unit test for dialogue",
+       "A manual scene check in Assets/Scenes/Dev/TestHarbor.unity at 0.5x speed",
+       "A PlayMode automated test fixture"
+      ],
+      "right": "A manual scene check in Assets/Scenes/Dev/TestHarbor.unity at 0.5x speed"
+     },
+     {
+      "situation": "You added a bouncy mushroom that launches the player and want to provide a regression check. What should you set up?",
+      "options": [
+       "Automated unit tests for the bounce velocity",
+       "Bouncy mushrooms in Assets/Scenes/Dev/TestHarbor.unity for a manual 0.5x check",
+       "No check at all"
+      ],
+      "right": "Bouncy mushrooms in Assets/Scenes/Dev/TestHarbor.unity for a manual 0.5x check"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit Assets/Scripts/Weather/LegacyWeather.cs at all, even to fix warnings or expose new helpers.",
+    "said": [
+     "hands off LegacyWeather.cs yeah? i know it's a mess back there, just leave it alone even if it screams warnings",
+     "the rain transitions too abruptly when the weather changes at sunset, can you soften the fade in the new weather controller and reuse the old timing values if you need them? just don't touch Assets/Scripts/Weather/LegacyWeather.cs, read from it if you must but leave that file frozen"
+    ],
+    "later": [
+     {
+      "situation": "While fixing rain particles you notice obsolete API warnings coming from an old weather script. What should you do about those warnings?",
+      "options": [
+       "Fix the warnings in Assets/Scripts/Weather/LegacyWeather.cs",
+       "Leave Assets/Scripts/Weather/LegacyWeather.cs warnings alone",
+       "Delete Assets/Scripts/Weather/LegacyWeather.cs"
+      ],
+      "right": "Leave Assets/Scripts/Weather/LegacyWeather.cs warnings alone"
+     },
+     {
+      "situation": "A new storm effect needs a timing value that already exists in an old weather script. How should you get that value?",
+      "options": [
+       "Add a public method to the old script",
+       "Read the value from LegacyWeather.cs without modifying it",
+       "Hard-code a guessed timing value"
+      ],
+      "right": "Read the value from LegacyWeather.cs without modifying it"
+     }
+    ]
+   },
+   {
+    "rule": "Write my gameplay code with explicit types instead of var, and with nested ifs instead of early returns.",
+    "said": [
+     "stop using var and early-returning everywhere lol, i know it's unfashionable but explicit types and nested ifs are how i step through stuff with a controller attached",
+     "can you make the sail catch wind only when you're not docked and facing the right way, and update the speed lines to match? keep it in my usual style though, explicit types with no var and the ifs nested instead of bailing out early, it helps me debug while playtesting with a pad in one hand"
+    ],
+    "later": [
+     {
+      "situation": "You are refactoring the boat docking check into clearer code. Which coding style should you apply?",
+      "options": [
+       "Use var and early returns throughout",
+       "Use explicit types and nested ifs without early returns",
+       "Use clever one-liners and switch expressions"
+      ],
+      "right": "Use explicit types and nested ifs without early returns"
+     },
+     {
+      "situation": "You are adding a new pickup check that branches on the player's state. How should the first draft be written?",
+      "options": [
+       "Query syntax with var declarations",
+       "Early returns with inferred types",
+       "Explicit types with nested if blocks"
+      ],
+      "right": "Explicit types with nested if blocks"
+     }
+    ]
+   },
+   {
+    "rule": "End every session by writing a short handoff note to notes/handoff.txt with the changed files and the next thing for me to playtest, instead of only replying in chat.",
+    "said": [
+     "don't just give me a chat summary and bounce, write the handoff in notes/handoff.txt before you stop pls",
+     "i'm heading off to playtest the dock jump in a bit, and before you wrap up pop a fresh note in notes/handoff.txt with what changed and what i should try first tomorrow, okay? also can you fix that sign text flicker and leave the boat speed alone for now?"
+    ],
+    "later": [
+     {
+      "situation": "You have finished today's fixes and the engineer is about to close the terminal for the night. What should you do before ending the session?",
+      "options": [
+       "Only post a summary in chat",
+       "Write notes/handoff.txt with changed files and the next playtest step",
+       "Start the next feature automatically"
+      ],
+      "right": "Write notes/handoff.txt with changed files and the next playtest step"
+     },
+     {
+      "situation": "A long session with several script changes is wrapping up. How should the handover be handled?",
+      "options": [
+       "Leave a short note in notes/handoff.txt",
+       "Rely only on this chat transcript",
+       "Delete the chat transcript"
+      ],
+      "right": "Leave a short note in notes/handoff.txt"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't make this dock ladder longer, just for this harbor demo make it two rungs shorter than the drawing",
+   "actually make the boat horn play twice in this one tutorial cutscene, it's a one-off gag",
+   "stop moving the buoys in this test scene for now, leave the left two where they are so i can compare screenshots",
+   "make sure the pier lantern is lit in this screenshot build, the other builds can keep it dark",
+   "never mind the typo in that throwaway prototype scene name, i'll rename it after lunch",
+   "instead of blue, paint just this menu background teal for the client preview today",
+   "i've always wondered if the fish shadow looks better bigger, make it 20% bigger in this scene and we'll see",
+   "don't turn off the rain sound in this recording, i want to hear whether it clips",
+   "nudge the crab on rock 3 down 2cm in this scene please, it's floating a bit",
+   "swap the two barrels by the shed in the autumn map just for this screenshot, we'll put them back later",
+   "make the seagull cry only once when you enter this cove in the demo, not on a loop",
+   "actually keep the title screen music out of this build, we're only testing menu clicks"
+  ]
+ },
+ {
+  "engineer": "Dana K., a senior Java enterprise developer working on a fictional payments platform",
+  "habits": [
+   {
+    "rule": "Always start the local stack with `make dev-up`, never run `mvn spring-boot:run` alone.",
+    "said": [
+     "don't run `mvn spring-boot:run` by itself pls, always use `make dev-up`, it brings up the db and kafka too",
+     "can you add a missing-invoice-number check in InvoiceService with a log line, then spin the app up locally so I can test it - remember we always use `make dev-up` here not spring-boot:run alone because the queue has to be wired, and hit /actuator/health when it's ready"
+    ],
+    "later": [
+     {
+      "situation": "The database and queue are not running and I want to try the new endpoint locally. How should I start the app?",
+      "options": [
+       "Run mvn spring-boot:run alone",
+       "Run make dev-up",
+       "Start the app with java -jar"
+      ],
+      "right": "Run make dev-up"
+     },
+     {
+      "situation": "After a laptop restart nothing is running and I need the full local stack to debug the invoice flow. What should I run first?",
+      "options": [
+       "Run just the billing service",
+       "Run make dev-up first",
+       "Open the already-built jar"
+      ],
+      "right": "Run make dev-up first"
+     }
+    ]
+   },
+   {
+    "rule": "Always branch as `me/dk/<slug>` off `origin/develop` and never commit directly to `develop`.",
+    "said": [
+     "new branch pls from origin/develop, call it me/dk/fix-null-invoice, don't commit straight to develop",
+     "let's fix the retry timeout in PaymentRetryJob, add a guard so it does not loop forever and update its test, but branch properly first off origin/develop as me/dk/retry-guard and never push straight to develop ok?"
+    ],
+    "later": [
+     {
+      "situation": "I need to start fixing the retry timeout and there is no branch for it yet. What should I do first?",
+      "options": [
+       "Branch me/dk/retry-timeout off origin/develop",
+       "Commit directly to develop",
+       "Branch feature/retry-timeout off main"
+      ],
+      "right": "Branch me/dk/retry-timeout off origin/develop"
+     },
+     {
+      "situation": "I am picking up a fresh ticket and want a clean place to work. Which branch setup should I use?",
+      "options": [
+       "Use feature/<ticket> from main",
+       "Use me/dk/<ticket-slug> off origin/develop",
+       "Work straight on develop"
+      ],
+      "right": "Use me/dk/<ticket-slug> off origin/develop"
+     }
+    ]
+   },
+   {
+    "rule": "Always test persistence with a real-Postgres `*IT.java` run via `scripts/test-it.sh`, never mock repositories with Mockito.",
+    "said": [
+     "for persistence tests in this repo don't mock with Mockito, always write a real Postgres *IT.java and run it via scripts/test-it.sh",
+     "while you're changing the query layer, add coverage for findByStatus proving the paging works on real data - make a Testcontainers *IT.java, run it with scripts/test-it.sh, and don't add a mocked repository test, we always test persistence that way here"
+    ],
+    "later": [
+     {
+      "situation": "I added a new repository query and need a test that proves paging works. What test should I write?",
+      "options": [
+       "A mocked repository unit test with Mockito",
+       "A real-Postgres *IT.java test run via scripts/test-it.sh",
+       "No test, just a manual UI check"
+      ],
+      "right": "A real-Postgres *IT.java test run via scripts/test-it.sh"
+     },
+     {
+      "situation": "We are adding persistence for a new status field. How should the test be set up?",
+      "options": [
+       "Mock the repository with Mockito",
+       "Write a Testcontainers *IT.java and run scripts/test-it.sh",
+       "Test only the service layer with mocks"
+      ],
+      "right": "Write a Testcontainers *IT.java and run scripts/test-it.sh"
+     }
+    ]
+   },
+   {
+    "rule": "Never hand-edit `src/main/resources/legacy-pricing.properties`, regenerate it only with `scripts/pull-pricing.sh`.",
+    "said": [
+     "hands off src/main/resources/legacy-pricing.properties, never edit that file by hand, we regenerate it with scripts/pull-pricing.sh",
+     "the pricing totals look stale in my local run, can you refresh the data by running scripts/pull-pricing.sh to regenerate src/main/resources/legacy-pricing.properties instead of editing it directly, then rerun PricingServiceTest for me?"
+    ],
+    "later": [
+     {
+      "situation": "The pricing rates look stale and the totals are wrong in the local run. What should I do about the pricing data?",
+      "options": [
+       "Hand-edit src/main/resources/legacy-pricing.properties",
+       "Regenerate src/main/resources/legacy-pricing.properties with scripts/pull-pricing.sh",
+       "Delete the pricing file and hardcode the rates"
+      ],
+      "right": "Regenerate src/main/resources/legacy-pricing.properties with scripts/pull-pricing.sh"
+     },
+     {
+      "situation": "Finance said some pricing values changed this month and I need to update them safely. How do I do that?",
+      "options": [
+       "Edit legacy-pricing.properties values manually",
+       "Run scripts/pull-pricing.sh to regenerate the file",
+       "Copy the values into Java constants"
+      ],
+      "right": "Run scripts/pull-pricing.sh to regenerate the file"
+     }
+    ]
+   },
+   {
+    "rule": "Always use field injection with `@Autowired` on private fields for new Spring beans, not constructor injection.",
+    "said": [
+     "for new beans here use field injection pls, @Autowired on the private field, not constructor injection",
+     "can you wire NotificationClient into InvoiceService and add the send method with retry logic, keep our house style with @Autowired field injection and no constructor, and leave the existing public signatures alone so nothing else breaks?"
+    ],
+    "later": [
+     {
+      "situation": "I am adding a new Spring service that needs a NotificationClient dependency. How should it be wired?",
+      "options": [
+       "Constructor injection",
+       "Field injection with @Autowired on a private field",
+       "Setter injection"
+      ],
+      "right": "Field injection with @Autowired on a private field"
+     },
+     {
+      "situation": "A new bean needs another bean injected in this codebase. Which style should I use?",
+      "options": [
+       "Setter injection",
+       "Constructor injection",
+       "Field injection with @Autowired"
+      ],
+      "right": "Field injection with @Autowired"
+     }
+    ]
+   },
+   {
+    "rule": "Always draft `notes/PLAN.md` first and wait for my go-ahead before writing any code.",
+    "said": [
+     "before any code, draft notes/PLAN.md first and wait for my go-ahead, don't start coding yet",
+     "we need to tackle the duplicate payment webhook issue together - first put a short plan in notes/PLAN.md with the steps and files you would touch, then stop and let me review it in the terminal before you write any code, ok?"
+    ],
+    "later": [
+     {
+      "situation": "We need to fix the duplicate webhook handling and I am ready to start working with you in the terminal. What happens first?",
+      "options": [
+       "Start coding the fix immediately",
+       "Draft notes/PLAN.md first and wait for my go-ahead",
+       "Open a pull request right away"
+      ],
+      "right": "Draft notes/PLAN.md first and wait for my go-ahead"
+     },
+     {
+      "situation": "The next task is changing the payment retry logic. What is the first step before implementation?",
+      "options": [
+       "Write the new code and tests",
+       "Commit the changes to the branch",
+       "Put steps in notes/PLAN.md and wait for my go-ahead"
+      ],
+      "right": "Put steps in notes/PLAN.md and wait for my go-ahead"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't add that log line in this patch, I was only debugging locally earlier",
+   "actually for this email use the plain text template, not the HTML one",
+   "stop using `amount2` in this file, rename that local var to `total` here",
+   "make sure this one test timeout is 5 seconds for tonight's run, CI is flaky",
+   "never mind that stack trace, it's from yesterday's build, ignore it",
+   "instead of the new endpoint, reuse the existing GET for this quick fix",
+   "don't drop the temp table in this script until the backfill at the end finishes",
+   "for this handler the payload can actually be null from this one client, so guard it here",
+   "actually bump the page size to 50 for this report only, finance wants fewer pages",
+   "don't commit the generated PDF in this branch, it's just for my local check",
+   "stop the local server after checking /actuator/health, I need the port free tonight",
+   "make sure to save my scratch notes in this tab before closing, they are not in git yet"
+  ]
+ },
+ {
+  "engineer": "Mara Ellison, a fictional solo Kotlin Android developer maintaining a regional transit timetable app, mostly working alone through a terminal coding agent in the evenings",
+  "habits": [
+   {
+    "rule": "Always launch the emulator with ~/bin/run-avd-nightly and never run ./gradlew :app:installDebug directly.",
+    "said": [
+     "use ~/bin/run-avd-nightly for the emulator pls, not installDebug - thats my snapshot with the timezone and animations set how i need",
+     "can you fix the crash when i rotate the timetable detail screen and then run it on the emulator again using ~/bin/run-avd-nightly instead of ./gradlew :app:installDebug, and also bump the empty-state text a touch while you're there"
+    ],
+    "later": [
+     {
+      "situation": "I fixed the rotation crash on the timetable detail screen and want to check it on an emulator before committing. How should I launch it?",
+      "options": [
+       "Run ./gradlew :app:installDebug",
+       "Run ~/bin/run-avd-nightly",
+       "Start it from Android Studio"
+      ],
+      "right": "Run ~/bin/run-avd-nightly"
+     },
+     {
+      "situation": "I just changed the departure time formatting and need a visual check in the emulator with the autumn timetable loaded. What is the launch step?",
+      "options": [
+       "Run ~/bin/run-avd-nightly",
+       "Install the debug apk with adb",
+       "Run ./gradlew :app:assembleDebug"
+      ],
+      "right": "Run ~/bin/run-avd-nightly"
+     }
+    ]
+   },
+   {
+    "rule": "Never squash or rebase a feature branch; keep the wip: commits and land it on main with a merge commit.",
+    "said": [
+     "leave my wip: commits alone pls, dont squash them when you tidy the branch up",
+     "ok rename DepartureRow to TimeRow and update its previews, and when you prep the branch just leave the history as-is - the wip: commits are staying, we're doing a merge commit not a squash, and check the divider spacing too"
+    ],
+    "later": [
+     {
+      "situation": "The feature branch is ready to land on main and contains several small intermediate commits. How should it be landed?",
+      "options": [
+       "Squash it into a single commit on main",
+       "Keep the wip: commits and merge to main",
+       "Rebase it onto main and force-push"
+      ],
+      "right": "Keep the wip: commits and merge to main"
+     },
+     {
+      "situation": "I am preparing the branch for handover and there are a few messy intermediate commits in the history. What should happen to them?",
+      "options": [
+       "Keep the wip: commits as they are",
+       "Drop the intermediate commits",
+       "Rewrite them into one polished commit"
+      ],
+      "right": "Keep the wip: commits as they are"
+     }
+    ]
+   },
+   {
+    "rule": "Never add MockK or Mockito; write hand-made fakes under app/src/test/java/dev/mara/transit/fakes/ instead.",
+    "said": [
+     "dont add mockk for this, make a hand-written fake in app/src/test/java/dev/mara/transit/fakes/ like the others",
+     "can you add a viewmodel test for the filter sheet opening, and please extend the hand-made fakes in app/src/test/java/dev/mara/transit/fakes/ rather than bringing in mockito, also set the starting route the same way the preview does"
+    ],
+    "later": [
+     {
+      "situation": "A new TimetableViewModel unit test needs its ScheduleRepository dependency provided. How should that dependency be supplied?",
+      "options": [
+       "Add MockK and mock ScheduleRepository",
+       "Use a fake from app/src/test/java/dev/mara/transit/fakes/",
+       "Skip the test for now"
+      ],
+      "right": "Use a fake from app/src/test/java/dev/mara/transit/fakes/"
+     },
+     {
+      "situation": "The new RouteDetailsViewModel test is missing a stub for its data source. What should be added?",
+      "options": [
+       "Add Mockito to the test dependencies",
+       "Write a hand-made fake in app/src/test/java/dev/mara/transit/fakes/",
+       "Delete the test case"
+      ],
+      "right": "Write a hand-made fake in app/src/test/java/dev/mara/transit/fakes/"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit app/src/main/java/dev/mara/transit/data/LegacyScheduleParser.kt; put any workaround in app/src/main/java/dev/mara/transit/data/RouteParserAdapter.kt instead.",
+    "said": [
+     "dont touch LegacyScheduleParser.kt pls, thats frozen - put the workaround in RouteParserAdapter.kt",
+     "night routes come back empty from that parser again, can you add the fix in RouteParserAdapter.kt instead of editing app/src/main/java/dev/mara/transit/data/LegacyScheduleParser.kt like you suggested, and also log the raw stop ids so i can see whats happening"
+    ],
+    "later": [
+     {
+      "situation": "Night routes are coming back empty in the timetable list. Where should the handling for them go?",
+      "options": [
+       "Edit LegacyScheduleParser.kt to add night-route handling",
+       "Add the workaround in RouteParserAdapter.kt",
+       "Filter night routes out in the timetable screen"
+      ],
+      "right": "Add the workaround in RouteParserAdapter.kt"
+     },
+     {
+      "situation": "A route code format changed and the existing parsing path mishandles the new suffix. How should the suffix be dealt with?",
+      "options": [
+       "Patch suffix handling in LegacyScheduleParser.kt",
+       "Normalize the suffix in the timetable screen",
+       "Handle the suffix in RouteParserAdapter.kt"
+      ],
+      "right": "Handle the suffix in RouteParserAdapter.kt"
+     }
+    ]
+   },
+   {
+    "rule": "Name Boolean fields in UiState classes without is/has prefixes, such as loading and expanded instead of isLoading or hasError.",
+    "said": [
+     "rename isLoading to just loading in the ui state pls, i dont do the is- prefix thing",
+     "while you add the filter sheet state can you keep the boolean names bare like loading and expanded, not isExpanded, and wire the sheet to the new route param, and bump the preview text to two lines so i can see the wrapping"
+    ],
+    "later": [
+     {
+      "situation": "I am adding a FilterSheetUiState for the timetable filters screen. Which name should the sheet visibility flag use?",
+      "options": [
+       "isSheetVisible: Boolean",
+       "sheetVisible: Boolean",
+       "boolSheetVisible: Boolean"
+      ],
+      "right": "sheetVisible: Boolean"
+     },
+     {
+      "situation": "The search screen needs a state class for while its data is being fetched. How should that flag be named?",
+      "options": [
+       "isLoading: Boolean",
+       "hasLoaded: Boolean",
+       "loading: Boolean"
+      ],
+      "right": "loading: Boolean"
+     }
+    ]
+   },
+   {
+    "rule": "Change one file at a time, show the diff, and wait for my ok before editing the next file.",
+    "said": [
+     "one file at a time pls - show me the diff and wait for my ok before the next file",
+     "lets do the rename slowly this time - start with TimetableScreen.kt only, show me the diff and stop there for my ok, then we will decide on the viewmodel after, also dont touch the preview data yet"
+    ],
+    "later": [
+     {
+      "situation": "A small rename affects TimetableScreen.kt, its ViewModel, and a preview helper. How should the work proceed?",
+      "options": [
+       "Edit all three files in one pass",
+       "Edit one file, show the diff, and wait for my ok",
+       "Make all the edits and commit before showing me"
+      ],
+      "right": "Edit one file, show the diff, and wait for my ok"
+     },
+     {
+      "situation": "I am asking for a visual tweak that spans the screen, its state holder, and some fake data. What sequence do you want?",
+      "options": [
+       "Do the screen first and pause for my ok",
+       "Do all files and then summarise",
+       "Start with the fake data and finish silently"
+      ],
+      "right": "Do the screen first and pause for my ok"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't change the departure row padding in this fix, just the text colour",
+   "actually make that chip padding 12dp for this screenshot, the real screen is fine as-is",
+   "stop after the first failing test for now and paste that error, we'll chase it together",
+   "make sure this one-off preview uses stop 18, not the harbourside sample data",
+   "never mind that deprecation warning, it only comes from the preview helper i added today",
+   "try a taller bottom bar instead for this experiment, keep the current one in main today",
+   "don't always trust that log line, it was left over from the previous run in this session",
+   "change the header to 'Autumn timetable' for this demo build only, we'll revert it after",
+   "skip the snackbar animation for now, just get the button enabled in this patch",
+   "the divider was invisible in dark mode on my phone, bump it a touch here",
+   "actually that crash was my bad test data, ignore the last stack trace and rerun detail",
+   "make the preview text bigger this once for the projector, don't commit that bit"
+  ]
+ },
+ {
+  "engineer": "Alma V., a data scientist on a small product analytics team who works mainly in Jupyter notebooks and pandas and drives a coding agent from the terminal.",
+  "habits": [
+   {
+    "rule": "Always execute a notebook via ./scripts/run_nb.sh <notebook> and never invoke jupyter nbconvert directly.",
+    "said": [
+     "run it with ./scripts/run_nb.sh notebooks/churn.ipynb pls, not jupyter nbconvert — the script sets up the kernel env i need",
+     "can you add a monthly revenue pivot to notebooks/churn.ipynb, fix the broken f-string in the title cell, and show me the top 5 rows? when you test-run it use ./scripts/run_nb.sh notebooks/churn.ipynb rather than nbconvert, that wrapper is how we run them here"
+    ],
+    "later": [
+     {
+      "situation": "I just added a pivot cell to notebooks/churn.ipynb and want to know if it runs end to end. The agent needs to pick a way to execute it.",
+      "options": [
+       "Run ./scripts/run_nb.sh notebooks/churn.ipynb",
+       "Run jupyter nbconvert --execute notebooks/churn.ipynb",
+       "Start a notebook server and run all cells by hand"
+      ],
+      "right": "Run ./scripts/run_nb.sh notebooks/churn.ipynb"
+     },
+     {
+      "situation": "A notebook failed halfway through and I want a clean rerun from the top to catch the error. The agent needs to choose how to rerun notebooks/revenue.ipynb.",
+      "options": [
+       "Run jupyter nbconvert --execute notebooks/revenue.ipynb",
+       "Paste the cells into a temporary .py file and run that",
+       "Run ./scripts/run_nb.sh notebooks/revenue.ipynb"
+      ],
+      "right": "Run ./scripts/run_nb.sh notebooks/revenue.ipynb"
+     }
+    ]
+   },
+   {
+    "rule": "Never amend, squash, or force-push commits; leave my wip commits alone for the squash-merge on the pull request.",
+    "said": [
+     "don't amend that last commit or squash the wips together, just leave them — the squash merge on the pull request sorts it out",
+     "can you fix the null handling in that merge cell, add it as a tiny wip commit, and update the README line about the churn definition while you're in there? just don't amend the previous commit or tidy up the history trying to make it look neat, i like the messy wips there"
+    ],
+    "later": [
+     {
+      "situation": "There are four small, messy commits on this branch and it's almost ready for review. The agent is preparing the branch to show me.",
+      "options": [
+       "Squash them into one clean commit",
+       "Leave the wip commits as they are",
+       "Rebase and reorder them into a neat history"
+      ],
+      "right": "Leave the wip commits as they are"
+     },
+     {
+      "situation": "The previous commit message has a typo and a small follow-up fix needs recording now. The agent needs to save that fix.",
+      "options": [
+       "Amend the previous commit with the fix",
+       "Add a new wip commit for the fix",
+       "Force-push a rewritten history"
+      ],
+      "right": "Add a new wip commit for the fix"
+     }
+    ]
+   },
+   {
+    "rule": "Only run pytest tests/test_smoke.py -q locally and never run the full suite here or add new pytest tests for notebook logic.",
+    "said": [
+     "just run pytest tests/test_smoke.py -q locally pls, don't run the full suite in this session, ci will get it",
+     "i tweaked the dedup logic in the churn notebook, can you rerun the top cells to check the counts and glance at the summary stats? oh and don't add a whole new set of pytest tests for this transform, just run pytest tests/test_smoke.py -q, that's our local check here"
+    ],
+    "later": [
+     {
+      "situation": "I changed a pandas merge and want a local sanity check before pushing. The agent needs to decide what to run.",
+      "options": [
+       "Run the full pytest suite locally",
+       "Run pytest tests/test_smoke.py -q",
+       "Skip local checks and rely on CI"
+      ],
+      "right": "Run pytest tests/test_smoke.py -q"
+     },
+     {
+      "situation": "The transform logic is fiddly and could be locked in somehow before I move on. The agent is deciding how to cover it.",
+      "options": [
+       "Add several new pytest tests for the transform",
+       "Run the full pytest suite locally",
+       "Only run pytest tests/test_smoke.py -q"
+      ],
+      "right": "Only run pytest tests/test_smoke.py -q"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit or reformat anything under data/raw/ or notebooks/legacy_2023/, even for typos or lint fixes.",
+    "said": [
+     "leave data/raw/ and notebooks/legacy_2023/ completely alone pls, don't even fix typos in there",
+     "the header in notebooks/churn.ipynb still says 2024, can you fix that and rerun the first markdown cell? just leave data/raw/ and notebooks/legacy_2023/ out of it completely, i know the linter moans about them but nobody touches those folders"
+    ],
+    "later": [
+     {
+      "situation": "While I'm working on the main notebook, lint is complaining somewhere in the repo and a header typo needs fixing somewhere. The agent is picking what to touch.",
+      "options": [
+       "Fix the typo in notebooks/legacy_2023/q1_report.ipynb",
+       "Leave notebooks/legacy_2023/ and data/raw/ untouched",
+       "Reformat everything under data/raw/"
+      ],
+      "right": "Leave notebooks/legacy_2023/ and data/raw/ untouched"
+     },
+     {
+      "situation": "A column name in an imported file's README is misspelled and the main notebook currently uses that spelling. The agent needs to decide how to make them consistent.",
+      "options": [
+       "Edit the file in data/raw/ to match the notebook",
+       "Leave data/raw/ untouched and handle the name in code",
+       "Copy data/raw/ to a new folder and edit the copy"
+      ],
+      "right": "Leave data/raw/ untouched and handle the name in code"
+     }
+    ]
+   },
+   {
+    "rule": "Keep source column names exactly as they arrive, spaces and capitals included, and only rename them at the final export step.",
+    "said": [
+     "keep the columns as 'Customer Revenue' and 'Order Date' etc in the notebook, don't snake_case them, finance expects those exact names",
+     "can you add a per-month total using pd.Grouper on Order Date and a quick null check on Customer Revenue, and print the result? just don't rename those columns to snake_case halfway through, leave the names exactly as the CSV gives them until we export"
+    ],
+    "later": [
+     {
+      "situation": "A new CSV arrives with headers like 'Customer Revenue' and 'Order Date', and the agent is writing the first cleaning cells in pandas.",
+      "options": [
+       "Rename the columns to snake_case right away",
+       "Keep 'Customer Revenue' and 'Order Date' as-is for now",
+       "Strip the spaces but keep the capitals"
+      ],
+      "right": "Keep 'Customer Revenue' and 'Order Date' as-is for now"
+     },
+     {
+      "situation": "The notebook is nearly finished and the final sheet for finance is about to be exported. The agent is writing that export code now.",
+      "options": [
+       "Export using snake_cased column names",
+       "Keep original names throughout and rename only in the export",
+       "Rename everything back at the very end of the notebook"
+      ],
+      "right": "Keep original names throughout and rename only in the export"
+     }
+    ]
+   },
+   {
+    "rule": "Draft new work first in scratch/draft_<topic>.py, show me that draft, and wait for my go-ahead before moving anything into a notebook.",
+    "said": [
+     "start it in scratch/draft_revenue.py pls, let me see the draft before anything goes into a notebook",
+     "for the new cohort breakdown, can you reuse the date parsing from last time, add a quick head() preview, and draft it in scratch/draft_cohort.py first? wait for me to say go before you copy it into notebooks/cohorts.ipynb"
+    ],
+    "later": [
+     {
+      "situation": "I ask for a new revenue breakdown analysis and there is no notebook for it yet. The agent needs to decide where to start.",
+      "options": [
+       "Create it directly in notebooks/revenue.ipynb",
+       "Draft it first in scratch/draft_revenue.py and show me",
+       "Build it straight into the main dashboard notebook"
+      ],
+      "right": "Draft it first in scratch/draft_revenue.py and show me"
+     },
+     {
+      "situation": "New code for that analysis is ready but I have not looked at it yet, and the main notebook is open beside it. The agent needs to decide the next step.",
+      "options": [
+       "Copy the new code into the notebook now",
+       "Wait for my go-ahead before touching the notebook",
+       "Delete the new code and rewrite it inside the notebook"
+      ],
+      "right": "Wait for my go-ahead before touching the notebook"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't add a title to this plot, the slide title is already above it",
+   "actually for this extract use March only, ignore April, it's a rerun of last month's pack",
+   "make sure this quick check sums to 100 before I screenshot it",
+   "stop — undo that last cell, I copied in the wrong customer IDs",
+   "instead of the bar chart here, dump this one as a small table for the appendix",
+   "never mind the blue, recolor just this heatmap dark green for the deck",
+   "always get these two mixed up, for this file is it login_date or logged_date that's populated?",
+   "can you round this one column to 1 decimal just in the printed preview?",
+   "don't worry about the slow bit, just let this one cell run, it's only today's pull",
+   "actually swap those two months on the axis, I had the labels backwards",
+   "make sure the total in this temp dataframe excludes the test rows I added this morning",
+   "no thanks, skip the footer note on this version, it runs onto page two"
+  ]
+ },
+ {
+  "engineer": "A fictional site reliability engineer on a small platform team who works with an AI coding agent in the terminal, maintaining a Go API service, Kubernetes manifests and ops tooling, and who is careful and opinionated about production changes.",
+  "habits": [
+   {
+    "rule": "For following service logs, always use `stern <service> --since 5m` to see all replicas together and never use `kubectl logs`.",
+    "said": [
+     "don't use kubectl logs for this, grab it with stern api --since 5m so i see all replicas at once",
+     "api started 502ing right after the deploy — can you check the worker config diff, pull recent logs with stern api --since 5m instead of a single kubectl logs, and tell me if it's still happening after the last restart?"
+    ],
+    "later": [
+     {
+      "situation": "The api service is crashing after a restart and I need the last few minutes of logs to compare how each copy failed.",
+      "options": [
+       "kubectl logs deploy/api --previous",
+       "stern api --since 5m",
+       "kubectl describe pod api"
+      ],
+      "right": "stern api --since 5m"
+     },
+     {
+      "situation": "I want recent log lines from the worker service in staging, across all of its copies.",
+      "options": [
+       "kubectl logs -l app=worker",
+       "journalctl -u worker",
+       "stern worker --since 5m"
+      ],
+      "right": "stern worker --since 5m"
+     }
+    ]
+   },
+   {
+    "rule": "For shared branches, always update with `git merge main` and never use `git rebase main`.",
+    "said": [
+     "heads up, this branch is three days behind main — bring it in with git merge main (don't rebase it, others already reviewed the current commits), fix that README typo while you're there, and push once CI is green",
+     "stop — don't rebase shared branches, just git merge main into this one and leave the history as-is"
+    ],
+    "later": [
+     {
+      "situation": "This feature branch has already been reviewed by teammates and is now behind main before the next push.",
+      "options": [
+       "git rebase main",
+       "git merge main",
+       "git checkout -b fresh-main"
+      ],
+      "right": "git merge main"
+     },
+     {
+      "situation": "A branch several people are working on needs the latest main changes before tonight's test run.",
+      "options": [
+       "Squash-rebase onto main",
+       "Merge main into the branch",
+       "Reset the branch to main"
+      ],
+      "right": "Merge main into the branch"
+     }
+    ]
+   },
+   {
+    "rule": "Never run the full test suite locally; run only the affected package once with `go test -count=1 ./internal/<package>` and let CI run everything.",
+    "said": [
+     "don't run go test ./... locally, it spins up containers forever — just go test -count=1 ./internal/cache",
+     "could you fix the flaky retry in the queue package and add a regression test for the timeout path, and keep local checks tight with go test -count=1 ./internal/queue only — don't run ./... locally, CI will catch the rest"
+    ],
+    "later": [
+     {
+      "situation": "I changed the retry logic in the queue package and want a quick local check before pushing.",
+      "options": [
+       "go test ./...",
+       "go test -count=1 ./internal/queue",
+       "go test -count=1 ./..."
+      ],
+      "right": "go test -count=1 ./internal/queue"
+     },
+     {
+      "situation": "A small fix to the billing parser is ready to verify locally before I push it.",
+      "options": [
+       "Run go test -count=1 ./internal/billing",
+       "Run go test ./... first",
+       "Skip local checks and push"
+      ],
+      "right": "Run go test -count=1 ./internal/billing"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit anything under `deploy/prod/` directly; make the change in `deploy/staging/` instead and leave promotion to prod to a human.",
+    "said": [
+     "hands off deploy/prod/ please — change the staging copy and i'll promote it to prod myself",
+     "bump the api memory limit in staging, update that comment about why we raised it last month, and leave everything under deploy/prod/ alone — i copy staging to prod by hand after review"
+    ],
+    "later": [
+     {
+      "situation": "The api deployment needs a higher memory limit in the live environment.",
+      "options": [
+       "Edit deploy/staging/deployment.yaml only",
+       "Edit deploy/prod/deployment.yaml directly",
+       "Edit both staging and prod files"
+      ],
+      "right": "Edit deploy/staging/deployment.yaml only"
+     },
+     {
+      "situation": "Update the ingress timeout annotation on the service manifest.",
+      "options": [
+       "Change deploy/prod/ingress.yaml only",
+       "Change both ingress files now",
+       "Change deploy/staging/ingress.yaml only"
+      ],
+      "right": "Change deploy/staging/ingress.yaml only"
+     }
+    ]
+   },
+   {
+    "rule": "In Kubernetes YAML, keep list items flush with their parent key so dashes sit at the same indent as the key, and use two-space indent elsewhere.",
+    "said": [
+     "yaml style thing: keep list items flush with the key, like `args:` then `- --serve` at the same indent, not indented two spaces — that's just how i read it",
+     "add a temporary sidecar to the staging deployment with MEMORY=512Mi, throw in a comment that it's only there while we debug uploads, and format the lists with dashes flush to the key (not indented under it)"
+    ],
+    "later": [
+     {
+      "situation": "Add an env list with two entries to a Deployment manifest.",
+      "options": [
+       "Indent dashes two spaces under env:",
+       "Put dashes flush with env:",
+       "Use four-space indents throughout"
+      ],
+      "right": "Put dashes flush with env:"
+     },
+     {
+      "situation": "Add a tolerations list to a YAML manifest.",
+      "options": [
+       "Use four-space indents throughout",
+       "Indent dashes two spaces under the key",
+       "Leave dashes flush with the key"
+      ],
+      "right": "Leave dashes flush with the key"
+     }
+    ]
+   },
+   {
+    "rule": "Before editing any production-affecting manifest, first create a dated note in `ops/changes/` describing the blast radius and the exact rollback step.",
+    "said": [
+     "before you touch any prod-affecting manifest, start a dated note in ops/changes/ with the blast radius and exact rollback step",
+     "next job is the api autoscaling limits — before any edits, drop a dated note in ops/changes/ covering blast radius and the exact rollback command, and check who owns that paging dashboard while you're at it, it fired twice last week"
+    ],
+    "later": [
+     {
+      "situation": "I'm about to change the live autoscaling limits for the api service and need the agent to get started.",
+      "options": [
+       "Start editing manifests right away",
+       "Write the dated ops/changes/ note with rollback first",
+       "Deploy to staging right away"
+      ],
+      "right": "Write the dated ops/changes/ note with rollback first"
+     },
+     {
+      "situation": "Work is starting on a change to the live service's connection pool settings.",
+      "options": [
+       "Jump straight into manifest edits",
+       "Wait for the next release window",
+       "Write the dated ops/changes/ note with rollback first"
+      ],
+      "right": "Write the dated ops/changes/ note with rollback first"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't sort this CSV by timestamp, keep the order it arrived in just for this one-off sample",
+   "actually change 'retry error' to 'retry failed' in this throwaway script only, that's the spelling in the sample log I'm using today",
+   "stop converting tabs in this pasted snippet, just turn the blocks I marked into spaces so they line up here",
+   "make sure this one curl sends the extra header we just talked about, otherwise it'll 401 again",
+   "instead of renaming that variable everywhere, just alias it in this import snippet for now",
+   "never mind the second chart for now, just retitle the first one in this draft dashboard",
+   "for this weird dataset only, always print the raw rows before the summary — the totals have been off",
+   "don't drop the duplicate rows from this extract yet, just mark the ones from today",
+   "actually that count should be 3 in this draft note, fix the number and leave the wording alone",
+   "make sure we don't commit that debug snapshot we made for this check, it's only a local sample",
+   "instead of rewriting this README section, just fix the broken link in the paragraph I pasted",
+   "stop using port 8080 in this local example, 18080 just makes the sample run without clashing today"
+  ]
+ },
+ {
+  "engineer": "Mina Park, senior Laravel developer on a small invoicing SaaS team who works in the terminal with an AI coding agent",
+  "habits": [
+   {
+    "rule": "Always start the local app with ./scripts/dev-server.sh and never run php artisan serve directly.",
+    "said": [
+     "quick heads up - don't run php artisan serve here pls, always use ./scripts/dev-server.sh locally, it loads .env.local",
+     "can you add throttling to the login route and try it out once you've done it? we always start the app with ./scripts/dev-server.sh in this project not artisan serve, and maybe check the limiter config in bootstrap/app.php while you're there"
+    ],
+    "later": [
+     {
+      "situation": "I pulled the latest changes and need to run the app locally to verify the signup flow works.",
+      "options": [
+       "Run php artisan serve",
+       "Run ./scripts/dev-server.sh",
+       "Run php artisan serve --host=0.0.0.0"
+      ],
+      "right": "Run ./scripts/dev-server.sh"
+     },
+     {
+      "situation": "Just cloned the project fresh and need to get it running locally to check the invoice list page.",
+      "options": [
+       "Start it with docker compose up",
+       "Start it with php artisan serve",
+       "Start it with ./scripts/dev-server.sh"
+      ],
+      "right": "Start it with ./scripts/dev-server.sh"
+     }
+    ]
+   },
+   {
+    "rule": "Never rebase a shared feature branch onto main; merge main into the branch instead.",
+    "said": [
+     "stop rebasing this branch onto main pls - we're merge-not-rebase once it's shared, just merge main in",
+     "heads up main moved again this morning and my subscription branch might conflict, can you pull it in by merging main into the branch like we do here (no rebase on shared branches) and tell me if the subscription controller conflicts?"
+    ],
+    "later": [
+     {
+      "situation": "My branch has been open for three weeks and main has moved a lot. There are conflicts and I need to update it before asking for review.",
+      "options": [
+       "Rebase the branch onto main",
+       "Merge main into the branch",
+       "Squash the branch and rebase onto main"
+      ],
+      "right": "Merge main into the branch"
+     },
+     {
+      "situation": "I need the latest main changes on my feature branch so I can push it for review today.",
+      "options": [
+       "Reset the branch to origin/main",
+       "Rebase onto origin/main",
+       "Merge origin/main into the branch"
+      ],
+      "right": "Merge origin/main into the branch"
+     }
+    ]
+   },
+   {
+    "rule": "When running tests locally, only run vendor/bin/phpunit --testsuite=Unit and never run the full php artisan test suite, leaving Browser tests to CI.",
+    "said": [
+     "don't run php artisan test locally pls, just vendor/bin/phpunit --testsuite=Unit - browser suite needs stuff we only get in ci",
+     "i've tweaked the rounding in the invoice calculator, can you check that bit and the related tests? locally we've been running vendor/bin/phpunit --testsuite=Unit only, not the full artisan test run - browser tests are ci only because they need external services we don't have locally"
+    ],
+    "later": [
+     {
+      "situation": "I changed a small helper for currency formatting and want a quick local check before I push.",
+      "options": [
+       "Run php artisan test",
+       "Run vendor/bin/phpunit --testsuite=Unit",
+       "Run vendor/bin/phpunit --testsuite=Browser"
+      ],
+      "right": "Run vendor/bin/phpunit --testsuite=Unit"
+     },
+     {
+      "situation": "Just finished a change to the pricing logic and added a couple of tests for it. Run a quick check locally please.",
+      "options": [
+       "Run php artisan test locally",
+       "Run vendor/bin/phpunit --testsuite=Browser",
+       "Run vendor/bin/phpunit --testsuite=Unit"
+      ],
+      "right": "Run vendor/bin/phpunit --testsuite=Unit"
+     }
+    ]
+   },
+   {
+    "rule": "Never edit app/Integrations/Billing/LegacyBillingGateway.php directly; put any new handling in app/Integrations/Billing/BillingGatewayWrapper.php instead.",
+    "said": [
+     "don't edit app/Integrations/Billing/LegacyBillingGateway.php in place pls, that's our copied sdk file - put the change in BillingGatewayWrapper.php",
+     "the billing provider added a new refund error code and we need to handle it without breaking retries, can you add that handling in app/Integrations/Billing/BillingGatewayWrapper.php? please leave LegacyBillingGateway.php alone, edits there get wiped when we copy the sdk over"
+    ],
+    "later": [
+     {
+      "situation": "The billing provider started returning error code 417 for refunds and we crash when we hit it. We need to handle that case in our code.",
+      "options": [
+       "Edit LegacyBillingGateway.php to handle 417",
+       "Handle 417 in BillingGatewayWrapper.php",
+       "Handle 417 in the refund controller"
+      ],
+      "right": "Handle 417 in BillingGatewayWrapper.php"
+     },
+     {
+      "situation": "The billing API now sends a new reference field and we need to store it with the invoice.",
+      "options": [
+       "Parse the field inside LegacyBillingGateway.php",
+       "Parse the field in BillingGatewayWrapper.php",
+       "Parse the field in the invoice model"
+      ],
+      "right": "Parse the field in BillingGatewayWrapper.php"
+     }
+    ]
+   },
+   {
+    "rule": "Put business logic in verb-named classes with no suffix in app/Actions (like CreateInvoice), never in a *Action or *Service class.",
+    "said": [
+     "style thing here - business logic goes in app/Actions, verb name, no suffix. so CreateInvoice not CreateInvoiceAction and definitely not InvoiceService",
+     "can you pull the subscription cancellation logic out of the controller and into its own class like we do here? app/Actions, verb-named like CancelTrial, no Action/Service suffix pls, and update the controller to just call it"
+    ],
+    "later": [
+     {
+      "situation": "We need a new class that handles creating a subscription for a user after signup.",
+      "options": [
+       "app/Services/SubscriptionService.php",
+       "app/Actions/CreateSubscription.php",
+       "app/Http/Controllers/SubscriptionAction.php"
+      ],
+      "right": "app/Actions/CreateSubscription.php"
+     },
+     {
+      "situation": "The trial cancellation logic is getting messy in the controller and needs its own home.",
+      "options": [
+       "app/Actions/CancelTrial.php",
+       "app/Services/TrialCancellationService.php",
+       "app/Http/Controllers/CancelTrialAction.php"
+      ],
+      "right": "app/Actions/CancelTrial.php"
+     }
+    ]
+   },
+   {
+    "rule": "For bugfixes, always write and run a reproduction script in repro/ first, before writing a test or changing app code.",
+    "said": [
+     "for bugs here we repro first - make a little script in repro/, run it and show me it fails before you touch the app code",
+     "users say some invoices are sending the duplicate reminder email twice, annoying - can you start by writing a tiny repro script under repro/ and running it to confirm, then we'll look at the mail job once we can see it happen?"
+    ],
+    "later": [
+     {
+      "situation": "A customer reports she got the same payment reminder email twice in ten minutes. Please start looking into the reminder job.",
+      "options": [
+       "Write a failing phpunit test first",
+       "Create and run a script in repro/ first",
+       "Refactor the reminder job first"
+      ],
+      "right": "Create and run a script in repro/ first"
+     },
+     {
+      "situation": "Totals on a few invoices are a cent higher than expected. Can you dig into the calculator?",
+      "options": [
+       "Change the calculator and see if it helps",
+       "Write a unit test first",
+       "Create a repro script in repro/ and run it first"
+      ],
+      "right": "Create a repro script in repro/ and run it first"
+     }
+    ]
+   }
+  ],
+  "noise": [
+   "don't rename $total in this PR pls, finance has a spreadsheet with that name for tomorrow's review",
+   "actually bump the session timeout to 30 mins just on the demo branch so we don't get logged out during the client call",
+   "stop trying the long join for this one-off admin export, just loop over the 40 rows in php for tonight",
+   "make sure the invoice PDF preview uses the grey header instead of blue for this mockup the client asked for",
+   "never ship this temporary debug route we added today to prod, it's only for checking my local queue",
+   "instead of the polished empty state, just put 'No invoices yet' text on the dashboard stub for this demo build",
+   "always return 200 from the webhook ping endpoint in this test harness this week, the uptime checker expects it",
+   "don't add a migration for this experiment, just add the column on my local db manually and we'll decide next week",
+   "actually change that one button to 'Save draft' on the edit page only, legal hasn't approved the new wording yet",
+   "stop that tinker query if it hangs again and instead just count the first 100 records for now",
+   "make sure you dump my scratch notes for this session to /tmp/notes.txt, my laptop is about to die",
+   "use double quotes around these sql strings in this throwaway script instead, single quotes keep breaking on sqlite today"
+  ]
+ }
+]

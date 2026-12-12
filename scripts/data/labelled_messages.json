@@ -1,0 +1,4322 @@
+[
+{
+"set": "dev",
+"text": "quick thing before you start: never commit directly to main, always use a feature branch",
+"label": "rule",
+"rule": "never commit directly to main, always use a feature branch"
+},
+{
+"set": "dev",
+"text": "thanks, that fixed it!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't touch the header in this PR, only the footer links",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Hey, can you fix the broken pagination on the orders page? The next button isn't firing onClick. Also going forward, please always use src/lib/api instead of fetching directly in components.",
+"label": "rule",
+"rule": "please always use src/lib/api instead of fetching directly in components"
+},
+{
+"set": "dev",
+"text": "what's this TS error about? Property 'user' does not exist on type 'Session'",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "use pnpm here, not npm",
+"label": "rule",
+"rule": "use pnpm here, not npm"
+},
+{
+"set": "dev",
+"text": "never mind, undo that last edit - I meant the other file",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop adding comments everywhere, only comment really non-obvious stuff",
+"label": "rule",
+"rule": "stop adding comments everywhere, only comment really non-obvious stuff"
+},
+{
+"set": "dev",
+"text": "actually use blue for this button instead of green, just for the signup CTA",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "run the tests again?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Can you add the empty state for the projects list? Should say 'No projects yet'. And remember for future work: never use default exports in this codebase, always named exports.",
+"label": "rule",
+"rule": "never use default exports in this codebase, always named exports"
+},
+{
+"set": "dev",
+"text": "stop the dev server, I'll restart it myself",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you explain what useMemo is doing in Dashboard.tsx?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't use `any` in TypeScript, use `unknown` and narrow it properly",
+"label": "rule",
+"rule": "don't use `any` in TypeScript, use `unknown` and narrow it properly"
+},
+{
+"set": "dev",
+"text": "make sure this modal is always centered on screen, esp. on mobile - it's only for the onboarding prompt",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "status?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Always run `pnpm typecheck` and the relevant tests before you tell me it's done",
+"label": "rule",
+"rule": "Always run `pnpm typecheck` and the relevant tests before you tell me it's done"
+},
+{
+"set": "dev",
+"text": "don't rename `handleSubmit` in this PR, the e2e tests grep for it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Please wire up the new settings form to the existing endpoint, fields are name/email/notifications. Quick reminder for all future changes too: ask me before adding any new dependency to package.json.",
+"label": "rule",
+"rule": "ask me before adding any new dependency to package.json"
+},
+{
+"set": "dev",
+"text": "add a loading skeleton to the profile page while data loads",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "instead of a modal for search, make it a drawer just in this header experiment",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never hand-edit files in src/lib/api/generated - they're generated from the OpenAPI spec",
+"label": "rule",
+"rule": "never hand-edit files in src/lib/api/generated - they're generated from the OpenAPI spec"
+},
+{
+"set": "dev",
+"text": "lgtm! what's the diff looking like now?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never use the cat icon in this banner, text only for this promo",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Default to Server Components here, only add 'use client' when you actually need interactivity/hooks",
+"label": "rule",
+"rule": "Default to Server Components here, only add 'use client' when you actually need interactivity/hooks"
+},
+{
+"set": "dev",
+"text": "actually don't add a test for this throwaway migration script, it's one-time only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "where is the auth session getting created?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "I'm seeing flicker on the product grid when images load, can you look into lazy loading? Also note for next time - we use Tailwind utilities, no inline styles unless it's dynamic.",
+"label": "rule",
+"rule": "we use Tailwind utilities, no inline styles unless it's dynamic"
+},
+{
+"set": "dev",
+"text": "always show the error toast on this checkout form, even if it's a minor validation thing",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "pull main and rebase my branch pls",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "for this PR: no drive-by refactors, keep it to just the pagination fix pls",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't commit the .env.local change in this branch, it's just for my local testing",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you look at why Cart.test.ts is failing on CI but passes locally?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "For bugfixes, always add or update a test that reproduces the bug first",
+"label": "rule",
+"rule": "For bugfixes, always add or update a test that reproduces the bug first"
+},
+{
+"set": "dev",
+"text": "stop, revert that approach - for this ticket just hardcode the feature flag, don't wire up the flag service yet",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never mind the fancy animation, just make the button color change on hover for this landing page",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never force-push to a shared branch without asking me first",
+"label": "rule",
+"rule": "never force-push to a shared branch without asking me first"
+},
+{
+"set": "dev",
+"text": "instead of fixing all 15 type errors today, just fix the ones in CheckoutForm.tsx for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Could you rename the `ProfileMenu` props to be clearer? Current names are confusing. And a general rule: use conventional commits for commit messages here, e.g. feat:, fix:, chore:.",
+"label": "rule",
+"rule": "use conventional commits for commit messages here, e.g. feat:, fix:, chore:"
+},
+{
+"set": "dev",
+"text": "make sure you never use mock data in this PR - wire it to the real /users endpoint, even though the other demo branch uses mocks",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you check why this notebook takes forever on epoch 3? is it the dataloader or the augmentation?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never commit directly to main, always open a PR",
+"label": "rule",
+"rule": "never commit directly to main, always open a PR"
+},
+{
+"set": "dev",
+"text": "don't touch the data loading code in this PR, only fix the loss plotting",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Hey can you refactor train.py so early stopping is shared across runs? Stop using pickle for model artifacts going forward, always use safetensors and log the format in the config.",
+"label": "rule",
+"rule": "Stop using pickle for model artifacts going forward, always use safetensors and log the format in the config."
+},
+{
+"set": "dev",
+"text": "what's actually using gpu memory right now? feels like something is hanging",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop the training run after this epoch, we're losing the node at lunch and will restart manually",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "in this repo we never hardcode cuda, tensors and models always go to the configured device",
+"label": "rule",
+"rule": "in this repo we never hardcode cuda, tensors and models always go to the configured device"
+},
+{
+"set": "dev",
+"text": "actually use blue instead of orange for the val loss curve in this notebook, just this plot",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "thanks, that fixed the shape mismatch in the collate_fn",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "from now on use uv run for python commands here, not bare pip/python",
+"label": "rule",
+"rule": "from now on use uv run for python commands here, not bare pip/python"
+},
+{
+"set": "dev",
+"text": "never mind the augmentation idea I just sent, keep the old transforms for this run",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Can you clean up preprocess.py and make the imputer configurable? The hand-rolled median fill is slow on the big file too. Always use the sklearn Pipeline imputer from utils/pipelines.py in new code instead of filling values manually in notebooks.",
+"label": "rule",
+"rule": "Always use the sklearn Pipeline imputer from utils/pipelines.py in new code instead of filling values manually in notebooks."
+},
+{
+"set": "dev",
+"text": "can you explain why val loss spikes when lr goes above 3e-3 here?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "for this ablation only, never use dropout - set p=0.0 in exp_042, leave the main config untouched",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop adding a comment to every notebook cell, only comment things that aren't obvious",
+"label": "rule",
+"rule": "stop adding a comment to every notebook cell, only comment things that aren't obvious"
+},
+{
+"set": "dev",
+"text": "done, reran the whole notebook top to bottom and it passes now",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "make sure this export is sorted by timestamp and don't shuffle it, just for this CSV",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "we always split train/val/test by group_id in this project, never do a random row split",
+"label": "rule",
+"rule": "we always split train/val/test by group_id in this project, never do a random row split"
+},
+{
+"set": "dev",
+"text": "always print the confusion matrix at the end of this eval notebook, even if it's messy",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Please update eval.ipynb to show per-class F1 and fix the broken markdown table. For all future evals, never overwrite metrics.json, write a timestamped copy instead.",
+"label": "rule",
+"rule": "For all future evals, never overwrite metrics.json, write a timestamped copy instead."
+},
+{
+"set": "dev",
+"text": "is there already a helper for stratified group splitting somewhere in utils?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't rerun the full notebook, just rerun cells 4 to 7 for this fix",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never train on the test set, not even for quick sanity checks",
+"label": "rule",
+"rule": "never train on the test set, not even for quick sanity checks"
+},
+{
+"set": "dev",
+"text": "instead of resnet18, use resnet34 for this comparison run only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "pushing this branch now, can you take a look at the diff when you have a sec?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never hand-edit requirements.txt in this repo, edit pyproject.toml and let the lockfile update instead",
+"label": "rule",
+"rule": "never hand-edit requirements.txt in this repo, edit pyproject.toml and let the lockfile update instead"
+},
+{
+"set": "dev",
+"text": "stop after epoch 10 in this job, do not let it run to 50",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "always run ruff format and ruff check on changed python files before you commit",
+"label": "rule",
+"rule": "always run ruff format and ruff check on changed python files before you commit"
+},
+{
+"set": "dev",
+"text": "could you make a quick table comparing the last 3 experiments?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "never use the GPU for this preprocessing script this time, keep it CPU-only so the other job fits",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "Can you look at why the checkpoint callback in train.py fires before eval? I think the order is wrong. In this repo we never commit model weights to git, only code and configs.",
+"label": "rule",
+"rule": "In this repo we never commit model weights to git, only code and configs."
+},
+{
+"set": "dev",
+"text": "the dataloader is still the bottleneck, any ideas for num_workers or pin_memory?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "make sure you don't overwrite results_v1.csv in this run, write results_v2.csv instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "keep notebooks runnable top to bottom in this repo, no hidden state from out-of-order cells",
+"label": "rule",
+"rule": "keep notebooks runnable top to bottom in this repo, no hidden state from out-of-order cells"
+},
+{
+"set": "dev",
+"text": "don't add any new dependencies for this fix, just work with what's already installed",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop using print statements for logging in training loops, use the logging module instead",
+"label": "rule",
+"rule": "stop using print statements for logging in training loops, use the logging module instead"
+},
+{
+"set": "dev",
+"text": "actually don't save a checkpoint this time, just log the metrics and exit cleanly",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "looks good, merging once CI passes",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "make sure you use batch size 64 for this quick test, not 32",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop adding augmentation to this training run, it's only blowing up for this seed",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "btw never commit directly to main, always branch first",
+"label": "rule",
+"rule": "never commit directly to main, always branch first"
+},
+{
+"set": "dev",
+"text": "why is this query doing a seq scan? it's just filtering by tenant_id and status",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't touch the migrations folder in this PR, I'll handle the new index myself",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "for logging use slog everywhere, no log.Printf please. we standardized on that last quarter",
+"label": "rule",
+"rule": "for logging use slog everywhere, no log.Printf please."
+},
+{
+"set": "dev",
+"text": "never mind that approach, use a recursive CTE instead for this hierarchy query",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "perfect, ship it",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you add a handler for listing jobs by tenant_id? always add the matching index migration too when you write new queries filtering on a column, don't just leave the query hanging",
+"label": "rule",
+"rule": "always add the matching index migration too when you write new queries filtering on a column"
+},
+{
+"set": "dev",
+"text": "stop the dev server and restart it after your change so I can test the new endpoint",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "tests are failing in ci, can you check what's going on?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "when you write tests here prefer table-driven tests, and spin up postgres via testcontainers rather than mocking sql",
+"label": "rule",
+"rule": "when you write tests here prefer table-driven tests, and spin up postgres via testcontainers rather than mocking sql"
+},
+{
+"set": "dev",
+"text": "always sort results by created_at DESC for this new /jobs endpoint, that's what the frontend expects",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "thanks, that fixed it",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "hey, I'm about to add a query for updating user status - heads up we don't use gorm in this repo, we use sqlc + pgx for everything postgres related. keep that in mind",
+"label": "rule",
+"rule": "we don't use gorm in this repo, we use sqlc + pgx for everything postgres related."
+},
+{
+"set": "dev",
+"text": "don't change the Dockerfile for this fix, just fix the Go code",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "what's the current schema for the jobs table?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop using panic in handlers, return a proper error instead. that's bitten us in prod before",
+"label": "rule",
+"rule": "stop using panic in handlers, return a proper error instead."
+},
+{
+"set": "dev",
+"text": "make sure to delete that debug print you just added before we commit this",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "please don't add new go dependencies without asking me first, stdlib first if possible",
+"label": "rule",
+"rule": "don't add new go dependencies without asking me first, stdlib first if possible"
+},
+{
+"set": "dev",
+"text": "how do i run the migration locally with docker compose? keep getting connection refused",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't add an index for created_at in this migration, we'll do it separately next week",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "btw for k8s manifests never use :latest, always pin a specific image tag or digest.",
+"label": "rule",
+"rule": "for k8s manifests never use :latest, always pin a specific image tag or digest."
+},
+{
+"set": "dev",
+"text": "looks good to me, can you push it?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "actually use a LEFT JOIN instead of INNER JOIN for this report query, otherwise we lose rows with no jobs",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "I'm adding the billing invoices endpoint now, customers will be able to list invoices by month. also note we never store money as float, always int64 cents in postgres. use that pattern for the amount fields",
+"label": "rule",
+"rule": "we never store money as float, always int64 cents in postgres."
+},
+{
+"set": "dev",
+"text": "actually never use cursor pagination here, offset is fine for this internal admin tool",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "hmm the pod keeps restarting, any idea why? CrashLoopBackOff since the last deploy",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't hand-edit the generated sqlc code or the *_gen.go files, run make generate instead",
+"label": "rule",
+"rule": "don't hand-edit the generated sqlc code or the *_gen.go files, run make generate instead"
+},
+{
+"set": "dev",
+"text": "use port 8081 instead of 8080 for this test run",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you summarize what you changed in the last commit?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "quick thing - run gofmt and `make lint` before you show me a diff, every time",
+"label": "rule",
+"rule": "run gofmt and `make lint` before you show me a diff, every time"
+},
+{
+"set": "dev",
+"text": "for this PR make /healthz always return 200 even if the db is down, the liveness probes keep flapping in dev",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "keep commit messages in conventional format like feat: and fix:, we use that for the changelog",
+"label": "rule",
+"rule": "keep commit messages in conventional format like feat: and fix:, we use that for the changelog"
+},
+{
+"set": "dev",
+"text": "never mind, revert that last change to the users table",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "nice work, that was way faster than i expected",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "everywhere else in this service, every db call should take a context and have a sensible timeout, never use context.Background() deep in handlers",
+"label": "rule",
+"rule": "every db call should take a context and have a sensible timeout, never use context.Background() deep in handlers"
+},
+{
+"set": "dev",
+"text": "for this backfill script always process in batches of 500, don't load the whole table into memory",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "remember we never hardcode secrets or connection strings, always read them from env vars",
+"label": "rule",
+"rule": "we never hardcode secrets or connection strings, always read them from env vars"
+},
+{
+"set": "dev",
+"text": "make sure this handler never returns stack traces to the client in this PR, just the error code",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop adding tests for the legacy endpoint in this branch, we're deleting it next sprint",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop, don't run the migrations against the dev db, just show me the sql for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "why does the bottom nav disappear when the keyboard opens on Android? only happens in the Compose screens",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "push it when you're done. We never commit directly to main in this repo, always open a PR from a feature branch.",
+"label": "rule",
+"rule": "We never commit directly to main in this repo, always open a PR from a feature branch."
+},
+{
+"set": "dev",
+"text": "don't touch the onboarding header in this PR, design is still finalizing that part",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "thanks, that fixed the rotation crash",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you refactor SessionManager to async/await? And please stop adding comments everywhere, the code should speak for itself unless it's really non-obvious.",
+"label": "rule",
+"rule": "please stop adding comments everywhere, the code should speak for itself unless it's really non-obvious."
+},
+{
+"set": "dev",
+"text": "never mind that refactor, just leave PaymentViewModel as-is for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop the simulator, it's absolutely hogging CPU on my machine",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "always use ./gradlew for builds here, not a global gradle install. the wrapper pins the toolchain version we actually test with.",
+"label": "rule",
+"rule": "always use ./gradlew for builds here, not a global gradle install."
+},
+{
+"set": "dev",
+"text": "can you explain what this retain cycle warning from Instruments is actually pointing at?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "in this onboarding flow always show the error banner at the top, don't hide it behind the CTA",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "spotted a race condition in RefreshTokenWorker. fix it pls — btw we banned GlobalScope in Kotlin here, always use a proper coroutineScope or viewModelScope.",
+"label": "rule",
+"rule": "we banned GlobalScope in Kotlin here, always use a proper coroutineScope or viewModelScope."
+},
+{
+"set": "dev",
+"text": "make sure you don't change the UserDTO fields in this PR, backend is pinned to that schema until the release",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "run the unit tests and tell me which ones failed",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "wire up the new error state in HomeViewModel. we always model UI state as sealed interfaces in Kotlin, not a pile of boolean flags.",
+"label": "rule",
+"rule": "we always model UI state as sealed interfaces in Kotlin, not a pile of boolean flags."
+},
+{
+"set": "dev",
+"text": "don't run the full suite for this one, just run ProfileViewModelTests to save a bit of time",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "debug the signup failure on staging please. also a permanent note: never log auth tokens or passwords, even at debug level.",
+"label": "rule",
+"rule": "never log auth tokens or passwords, even at debug level."
+},
+{
+"set": "dev",
+"text": "where is the refresh token stored right now, Keychain or EncryptedSharedPreferences?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "for this paywall experiment make the primary CTA bright blue instead of green, and always keep the text white on it for this variant",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "add a new settings row for notifications. note: we always keep SwiftUI previews working for every view we add, don't leave them broken.",
+"label": "rule",
+"rule": "we always keep SwiftUI previews working for every view we add, don't leave them broken."
+},
+{
+"set": "dev",
+"text": "don't bump the Kotlin version in this PR please, too risky right before release",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "summarize what changed in NotificationsWorker.kt in the last commit",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "fix the crash when rotating on the detail screen. general rule: every bug fix here needs a regression test added, even when it's annoying.",
+"label": "rule",
+"rule": "every bug fix here needs a regression test added, even when it's annoying."
+},
+{
+"set": "dev",
+"text": "for this demo build use fake data instead of hitting the real API, and don't wire up Retrofit yet",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "migrate AuthRepository off the old callback stuff. reminder for future work too: we never use LiveData in new Kotlin code, stick to Flow.",
+"label": "rule",
+"rule": "we never use LiveData in new Kotlin code, stick to Flow."
+},
+{
+"set": "dev",
+"text": "status? did the Android build finish or is it still on the payment tests?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "stop adding the promo banner to the Home screen in this branch, product pulled it for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "before adding that image loader library, check with the team first. we never add new third-party dependencies without discussing it in the PR.",
+"label": "rule",
+"rule": "we never add new third-party dependencies without discussing it in the PR."
+},
+{
+"set": "dev",
+"text": "for reproducing this bug always use the test account with id 42, the staging data is cleaner there",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "add the logout button to SettingsView. also for this team: we always add accessibility labels to interactive elements, no unlabeled buttons.",
+"label": "rule",
+"rule": "we always add accessibility labels to interactive elements, no unlabeled buttons."
+},
+{
+"set": "dev",
+"text": "nice, that worked. appreciate it",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "make sure the button on step 2 always says Continue in this flow, don't change it to Next",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "scaffold the new Profile screen in SwiftUI. keep it MVVM like the rest of the app — we don't put networking calls directly in Views, ever.",
+"label": "rule",
+"rule": "we don't put networking calls directly in Views, ever."
+},
+{
+"set": "dev",
+"text": "never mind the placeholder avatar in this screenshot, use the real asset instead for this screen",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "can you walk me through how deep linking is handled in MainActivity?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "tidy up the networking layer formatting. always run the project's SwiftFormat config instead of hand-formatting Swift code here.",
+"label": "rule",
+"rule": "always run the project's SwiftFormat config instead of hand-formatting Swift code here."
+},
+{
+"set": "dev",
+"text": "actually use the blue button style for the login screen in this PR, revert the green one",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "commit this when tests pass. please keep commit messages in imperative mood here, e.g. 'fix crash on launch' not 'fixed crash'.",
+"label": "rule",
+"rule": "please keep commit messages in imperative mood here, e.g. 'fix crash on launch' not 'fixed crash'."
+},
+{
+"set": "dev",
+"text": "help me write a unit test for the date formatter in CheckoutViewModel?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "don't rename the ViewModel in this change, it'll just make the diff impossible to review",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "dev",
+"text": "always dismiss the keyboard when tapping outside the field on this form, don't add that behavior to the other forms yet",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can u check why teh build is failing it says module not found but teh file is definately rite there",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never commit to main branch",
+"label": "rule",
+"rule": "never commit to main branch"
+},
+{
+"set": "hidden",
+"text": "dont touch teh header in this pr just fix teh button alignment",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "thx that fixed it",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can u add teh missing endpoint for listing invoices and while ur in the python stuff always add type hints here it makes it way easier for me to read later when i forget everything",
+"label": "rule",
+"rule": "always add type hints to the python code here"
+},
+{
+"set": "hidden",
+"text": "never mind undo it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop adding comments everywhere code shoudl explain itself",
+"label": "rule",
+"rule": "stop adding comments everywhere"
+},
+{
+"set": "hidden",
+"text": "still broken when i click submit it just spins and nothign happens",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this test run always use teh tmp db copy not teh real one",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "fix teh parser bug but dont edit teh generated files by hand ever we regen them from the schema anyway",
+"label": "rule",
+"rule": "never edit generated files by hand"
+},
+{
+"set": "hidden",
+"text": "how do i center this div again without breaking teh responsiv layout",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "make sure u dont rename teh parse function in this refactor teh tests and my script both call it by that exact name rite now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always run teh full test suite before u say its done i keep finding stuff broke rite after u tell me it works",
+"label": "rule",
+"rule": "always run the full test suite before saying its done"
+},
+{
+"set": "hidden",
+"text": "instead of teh top nav put teh filters on teh left for this page only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "k trying it now",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "before adding a new dependancy check stdlib first pls",
+"label": "rule",
+"rule": "check the standard library before adding a new dependency"
+},
+{
+"set": "hidden",
+"text": "never save to teh prod db today only run this script against teh staging copy",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "what does this error even mean teh stack trace just stops at the db call",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "only format files u actually touch dont run teh formatter on teh whole repo it turns every diff into a giant mess i cant review",
+"label": "rule",
+"rule": "only format files you touch do not run the formatter on the whole repo"
+},
+{
+"set": "hidden",
+"text": "stop adding more fields to this form we have enought for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "no console log stuff in teh final code remove debug prints plz",
+"label": "rule",
+"rule": "do not leave console log debug prints in the final code"
+},
+{
+"set": "hidden",
+"text": "can u explain this funciton in plain english real quick",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "dont run teh formatter this time leave teh ugly spacing as is so teh diff stays readable",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "try to keep each funciton small and focussed on just one thing",
+"label": "rule",
+"rule": "keep each function small and focused on one thing"
+},
+{
+"set": "hidden",
+"text": "always return 404 from this endpoint for now until teh frontend is ready to use it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never force push and dont use force flags on git stuff ever",
+"label": "rule",
+"rule": "never force push or use force flags on git"
+},
+{
+"set": "hidden",
+"text": "is there a way to cache this query without adding redis or sumthing heavy like that",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "use tabs instead of spaces in this one file only teh rest of teh repo uses spaces",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "keep commits tiny and squashed dont drop one giant commit on me at teh end every time",
+"label": "rule",
+"rule": "keep commits tiny and squashed"
+},
+{
+"set": "hidden",
+"text": "actually use blue for this button not teh green i said earlier",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "way faster now thx",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for teh new migration use snake_case for colum names like created_at and user_id and stuff",
+"label": "rule",
+"rule": "use snake_case for column names in new migrations"
+},
+{
+"set": "hidden",
+"text": "dont delete teh old log file in this cleanup i still need it for teh bug report",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "ask before deleting anything plz",
+"label": "rule",
+"rule": "ask before deleting anything"
+},
+{
+"set": "hidden",
+"text": "make sure u use my local venv for this run not teh system python its teh one with the deps installed",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "where is teh config for teh email sender set in teh enviroment i cant find it anywhere",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never commit this half done patch yet just leave it sitting in teh working tree",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always skip that flaky login test for this run only it has been failing in ci all week for sum reason",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "use pnpm here not npm yarn is broken for me rn",
+"label": "rule",
+"rule": "use pnpm here not npm"
+},
+{
+"set": "hidden",
+"text": "add a save button to teh settings page and always keep it at teh bottom of this page",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never commit directly to main, always branch and open a PR instead",
+"label": "rule",
+"rule": "never commit directly to main, always branch and open a PR instead"
+},
+{
+"set": "hidden",
+"text": "don't touch the existing prod VPC in this PR, just add the new interface endpoints",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "what's causing the drift on aws_vpc.main?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you add a CloudFront distribution for staging-assets pointing at the new origin? Never leave S3 buckets public; block public access on every bucket you create.",
+"label": "rule",
+"rule": "Never leave S3 buckets public; block public access on every bucket you create."
+},
+{
+"set": "hidden",
+"text": "run terraform plan in env/dev and summarize what's changing pls",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop adding comments everywhere in the tf files, only comment the non-obvious security choices",
+"label": "rule",
+"rule": "stop adding comments everywhere in the tf files, only comment the non-obvious security choices"
+},
+{
+"set": "hidden",
+"text": "never mind the t3.small idea, use t3.large for this staging node instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always tag every resource with Environment, Owner, and CostCenter — no untagged AWS resources",
+"label": "rule",
+"rule": "always tag every resource with Environment, Owner, and CostCenter — no untagged AWS resources"
+},
+{
+"set": "hidden",
+"text": "stop the dev-gateway instance, just don't terminate it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "continue",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never use wildcard IAM actions/resources, always scope policies to least privilege",
+"label": "rule",
+"rule": "never use wildcard IAM actions/resources, always scope policies to least privilege"
+},
+{
+"set": "hidden",
+"text": "actually for this migration use eu-central-1, never eu-west-1 — don't copy the old region",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always run terraform fmt and validate before plan, and show me the plan diff before any apply",
+"label": "rule",
+"rule": "always run terraform fmt and validate before plan, and show me the plan diff before any apply"
+},
+{
+"set": "hidden",
+"text": "make sure you don't add tags to this legacy bucket in the plan, it'll break the old deploy script",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "why did the ECS apply fail? can you check what happened",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't store state locally, always use the S3 backend with DynamoDB locking",
+"label": "rule",
+"rule": "don't store state locally, always use the S3 backend with DynamoDB locking"
+},
+{
+"set": "hidden",
+"text": "always check this one apply for destroy actions before running it — no surprises today",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please refactor the RDS module call for analytics-db-prod to enable Multi-AZ while you're in there. Always enable encryption at rest on RDS, EBS, and S3, even for dev resources.",
+"label": "rule",
+"rule": "Always enable encryption at rest on RDS, EBS, and S3, even for dev resources."
+},
+{
+"set": "hidden",
+"text": "thanks, that worked. show me the final ingress rules for the app security group now",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't enable encryption on this throwaway test bucket, we're deleting it tomorrow anyway",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I need a new security group for the bastion host in the dev VPC, SSH only from the office CIDR in variables. Never open 0.0.0.0/0 to admin ports like 22 or 3389.",
+"label": "rule",
+"rule": "Never open 0.0.0.0/0 to admin ports like 22 or 3389."
+},
+{
+"set": "hidden",
+"text": "instead of m5.large use m5.xlarge for this one benchmark run, ignore what we normally pick",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never put AWS keys or passwords in tfvars or code, use SSM or Secrets Manager references",
+"label": "rule",
+"rule": "never put AWS keys or passwords in tfvars or code, use SSM or Secrets Manager references"
+},
+{
+"set": "hidden",
+"text": "lgtm, go ahead and merge it when the checks pass",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this session don't run apply, just leave it at plan so I can review",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never put RDS or ElastiCache in public subnets; databases always go in private subnets.",
+"label": "rule",
+"rule": "Never put RDS or ElastiCache in public subnets; databases always go in private subnets."
+},
+{
+"set": "hidden",
+"text": "do not commit this tfvars change, leave it uncommitted on this branch for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "pin the Terraform version with tfenv/.terraform-version, don't float to latest",
+"label": "rule",
+"rule": "pin the Terraform version with tfenv/.terraform-version, don't float to latest"
+},
+{
+"set": "hidden",
+"text": "roughly how long will this DB migration take?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "actually switch this one SG rule to tcp/443 instead of 80, only for the staging listener",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you scaffold the new AWS account baseline with VPC, buckets, and roles? Always turn on CloudTrail, GuardDuty, and VPC flow logs in any account setup you create.",
+"label": "rule",
+"rule": "Always turn on CloudTrail, GuardDuty, and VPC flow logs in any account setup you create."
+},
+{
+"set": "hidden",
+"text": "can you show me the current effective policy for the app Lambda role?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "forget the autoscaling idea for now, just fix the launch template in this PR and stop there",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "use AWS provider v5 in this repo, not v6",
+"label": "rule",
+"rule": "use AWS provider v5 in this repo, not v6"
+},
+{
+"set": "hidden",
+"text": "can you explain in plain English what changed in that route table?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't rotate the prod keys today, only stage the new secret version for this release",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never mind the extra alarms, delete the two I just asked for in this stack only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "perfect, that's exactly what I needed — thanks",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this PR, don't add the usual CostCenter tag to the test resources, finance flagged duplicates",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop, revert just the last route table change and keep everything else from this session",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never commit directly to main, always make a feature branch first",
+"label": "rule",
+"rule": "never commit directly to main, always make a feature branch first"
+},
+{
+"set": "hidden",
+"text": "don't touch the header for this PR, just change the .cpp",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you explain why this mutex deadlocks when we pause?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "hey can you fix the stutter in the audio mixer when we load a new bank? also for future stuff - we never do heap allocations in the audio thread, keep that in mind going forward",
+"label": "rule",
+"rule": "we never do heap allocations in the audio thread"
+},
+{
+"set": "hidden",
+"text": "never mind, revert that last edit",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "where's the code that handles gamepad input?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "from now on stick to C++17 in this project, no C++20 features yet",
+"label": "rule",
+"rule": "stick to C++17 in this project, no C++20 features yet"
+},
+{
+"set": "hidden",
+"text": "always spawn the player at origin for this debug scene, ignore the spawn points",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "use CMake presets for this repo, not raw cmake commands",
+"label": "rule",
+"rule": "use CMake presets for this repo, not raw cmake commands"
+},
+{
+"set": "hidden",
+"text": "stop the server and restart it with the new build pls",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "thanks, that fixed the crash",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop adding comments everywhere, the code should be self-explanatory",
+"label": "rule",
+"rule": "stop adding comments everywhere, the code should be self-explanatory"
+},
+{
+"set": "hidden",
+"text": "actually use blue for the debug overlay in this build, not green",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "what did you change in the last commit?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "please don't use printf in this codebase, use the LOG_* macros instead",
+"label": "rule",
+"rule": "don't use printf in this codebase, use the LOG_* macros instead"
+},
+{
+"set": "hidden",
+"text": "don't run clang-format on the whole repo this time, just the file you touched",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you take a look at this stack trace and tell me what's likely wrong?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "we're no-exceptions here - use the Result<T> type instead of throwing",
+"label": "rule",
+"rule": "we're no-exceptions here - use the Result<T> type instead of throwing"
+},
+{
+"set": "hidden",
+"text": "make sure you don't run the full test suite, just the controller tests - saves time here",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always run the unit tests and clang-format on touched files before you say you're done",
+"label": "rule",
+"rule": "always run the unit tests and clang-format on touched files before you say you're done"
+},
+{
+"set": "hidden",
+"text": "instead of fixing the leak properly, bump the arena size for this demo build only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "how do I profile a function with perf on this level?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "remember: no editing the generated files under gen/, ever. regenerate them via the script",
+"label": "rule",
+"rule": "no editing the generated files under gen/, ever."
+},
+{
+"set": "hidden",
+"text": "never use the new tileset in this level, stick with the old one for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you add a sprint mechanic to the controller? for how we write code generally though, prefer std::span and string_view over raw pointers in new APIs",
+"label": "rule",
+"rule": "prefer std::span and string_view over raw pointers in new APIs"
+},
+{
+"set": "hidden",
+"text": "stop adding error handling in this function, I literally want it to crash so I can capture the dump",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "looks good - can you summarize the changes for the PR description?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "120 cols, 4-space indent, clang-format it like always in this repo",
+"label": "rule",
+"rule": "120 cols, 4-space indent, clang-format it"
+},
+{
+"set": "hidden",
+"text": "make sure the AI doesn't move during this cutscene test",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "did the tests pass on your end?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "quick fix needed in the physics step - it's using dt incorrectly when paused. btw going forward always use fixed timestep for gameplay, variable dt stuff causes desyncs",
+"label": "rule",
+"rule": "always use fixed timestep for gameplay"
+},
+{
+"set": "hidden",
+"text": "don't worry about the warning on line 42, leave it for this PR",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "prefer RAII / unique_ptr over raw new/delete everywhere in new code",
+"label": "rule",
+"rule": "prefer RAII / unique_ptr over raw new/delete everywhere in new code"
+},
+{
+"set": "hidden",
+"text": "for this profiling run cap it at 60fps instead of uncapped, and don't vsync",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "please rewrite this loop to be a bit faster if you can",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't suppress warnings globally, fix them or add a targeted fixme with a ticket link",
+"label": "rule",
+"rule": "don't suppress warnings globally, fix them or add a targeted fixme with a ticket link"
+},
+{
+"set": "hidden",
+"text": "actually don't use std::vector here, just a static 256 array for this scratch buffer",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never mind the optimization, make this readable first, we can tune later",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you help debug why the door won't open after loading a save? make sure you don't change the save format in this fix, just the loader logic - don't want to break existing saves for the demo",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "what does E_INVALID_ARG from the HAL mean here? never seen it before",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "in this repo always use pnpm, never npm",
+"label": "rule",
+"rule": "in this repo always use pnpm, never npm"
+},
+{
+"set": "hidden",
+"text": "don't touch the header in this PR, only fix the footer links",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you check why tests failing?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "hi, please fix the broken image on homepage, it shows 404. also for future work: never commit directly to main, always create a new branch first.",
+"label": "rule",
+"rule": "never commit directly to main, always create a new branch first"
+},
+{
+"set": "hidden",
+"text": "never mind, forget previous idea. just make button blue for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop adding comments everywhere. code should be self-explaining mostly",
+"label": "rule",
+"rule": "stop adding comments everywhere"
+},
+{
+"set": "hidden",
+"text": "thanks, that works now",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this report page always sort newest first, don't use alphabetical order",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "we never use any in TypeScript here. use unknown and proper types instead",
+"label": "rule",
+"rule": "we never use any in TypeScript here"
+},
+{
+"set": "hidden",
+"text": "stop the server pls, need restart with new env",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "please add pagination to user list API",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you refactor the login form validation? btw remember in this project we always validate with zod, don't write manual checks.",
+"label": "rule",
+"rule": "in this project we always validate with zod, don't write manual checks"
+},
+{
+"set": "hidden",
+"text": "in this file don't add any comments, i will add later myself, just change the logic",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "what does this error mean? TypeError: cannot read properties of undefined",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "no console.log pls, use logger.info / logger.error always",
+"label": "rule",
+"rule": "no console.log pls, use logger.info / logger.error always"
+},
+{
+"set": "hidden",
+"text": "instead of modal use drawer for this settings panel only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "looks good, thanks!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never edit files in /generated, they are auto generated from schema",
+"label": "rule",
+"rule": "never edit files in /generated, they are auto generated from schema"
+},
+{
+"set": "hidden",
+"text": "make sure this checkout button is disabled while loading, only for this flow",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "hey, can you update the readme with new setup steps? one important thing: always ask me before adding any new dependency to package.json.",
+"label": "rule",
+"rule": "always ask me before adding any new dependency to package.json"
+},
+{
+"set": "hidden",
+"text": "continue",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never show toast error here, just show inline message under form for this page",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "use named exports only, never use default export in this codebase",
+"label": "rule",
+"rule": "use named exports only, never use default export in this codebase"
+},
+{
+"set": "hidden",
+"text": "don't run migrations now, just write the code, i will run them later",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "can you review my last changes and tell me if any bug?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "keep answers short pls. just give code, no long explanation",
+"label": "rule",
+"rule": "keep answers short pls. just give code, no long explanation"
+},
+{
+"set": "hidden",
+"text": "always put this banner above header in this preview, even if it looks ugly",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "please fix typo in settings page and also format changed files with prettier. from now on, never use class components, use function components only.",
+"label": "rule",
+"rule": "never use class components, use function components only"
+},
+{
+"set": "hidden",
+"text": "ok do it",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop adding more fields to this form, keep only name and email for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "in database always use snake_case for table and column names",
+"label": "rule",
+"rule": "in database always use snake_case for table and column names"
+},
+{
+"set": "hidden",
+"text": "don't change tests in this PR, only fix source code to make them pass",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "how to run this project locally with docker?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "do not delete old migrations, ever. create new migration if need change schema",
+"label": "rule",
+"rule": "do not delete old migrations, ever"
+},
+{
+"set": "hidden",
+"text": "make sure to test this form with empty email and long password, that's the bug case",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "hi again, the button on mobile is too small, can you make it bigger? also remember for all future tasks: prefer small functions, keep each function under 50 lines if possible.",
+"label": "rule",
+"rule": "prefer small functions, keep each function under 50 lines if possible"
+},
+{
+"set": "hidden",
+"text": "nice, now it works. thank you!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this demo never call real API, use mock data instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't use dark mode on this landing page, client wants light only for launch",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always show this popup after 3 seconds in this test page, ignore other pages",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Don't ever use class components in this project, use functional components only.",
+"label": "rule",
+"rule": "Don't ever use class components in this project, use functional components only."
+},
+{
+"set": "hidden",
+"text": "pls dont use teh radix dialog for this settigns page, just build a simpe div popup insted",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you explain why the hydration mismatch is happening on the dashboard after the last deployment?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you refactor the auth hook to handle token refresh? Going forward please never store tokens in localStorage in this app, prefer httpOnly cookies.",
+"label": "rule",
+"rule": "Going forward please never store tokens in localStorage in this app, prefer httpOnly cookies."
+},
+{
+"set": "hidden",
+"text": "Stop using flexbox for this navbar, it's breaking on mobile. Just use a grid for this layout.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't add pagination here, just show all rows for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thanks, that build passes now. I will test it on staging and let you know.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you add a loading skeleton to the profile page and wire it up to the user query? We have a standing rule in this codebase to always use semantic HTML elements instead of divs with role attributes.",
+"label": "rule",
+"rule": "We have a standing rule in this codebase to always use semantic HTML elements instead of divs with role attributes."
+},
+{
+"set": "hidden",
+"text": "Always put the submit button at the bottom of this form, never in the header",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "where is the api client defined?? i cant find it in src",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For this checkout flow, use a drawer instead of navigating to a new page",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this repo we always name test files using the test suffix, never the spec suffix.",
+"label": "rule",
+"rule": "In this repo we always name test files using the test suffix, never the spec suffix."
+},
+{
+"set": "hidden",
+"text": "Is there a way to lazy-load the chart library on this page?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "no no dont change the existing API response shape for this endpoint, i broke prod last time doing that. keep it exactly as is",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you use server components for this page instead of client components? Just for this marketing page.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hey, the image upload is timing out on large files. Can you bump the server timeout and add a progress bar? Reminder for all future work: always compress images client-side before uploading in this app.",
+"label": "rule",
+"rule": "Reminder for all future work: always compress images client-side before uploading in this app."
+},
+{
+"set": "hidden",
+"text": "Build is green on CI now, nice work. Moving this ticket to QA.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never show the placeholder avatar on this settings screen, just leave it blank",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For all future PRs in this frontend, please use Tailwind utility classes and do not write custom CSS files.",
+"label": "rule",
+"rule": "For all future PRs in this frontend, please use Tailwind utility classes and do not write custom CSS files."
+},
+{
+"set": "hidden",
+"text": "Stop adding console.logs to this file, remove the ones you just added and leave the rest alone",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "What does this useEffect cleanup do when the component unmounts?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Instead of a table for this report, render it as cards on mobile only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "We never use the moment library in this project anymore, use date-fns for any date handling.",
+"label": "rule",
+"rule": "We never use the moment library in this project anymore, use date-fns for any date handling."
+},
+{
+"set": "hidden",
+"text": "dont touch the payment form at all this sprint, its working and im scared to break it lol. only change the shipping part",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I pushed the fix to staging but the webhook still isn't firing, checking logs now.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always center the hero text on this landing page, cut the left-aligned version",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you help me migrate the old route to the new router? In this codebase we always export components as named exports by default, not default exports.",
+"label": "rule",
+"rule": "In this codebase we always export components as named exports by default, not default exports."
+},
+{
+"set": "hidden",
+"text": "Please don't use the new design tokens for this legacy admin page, stick with the old hex colors here",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you walk me through how the infinite scroll hook works?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Going forward, never commit env files and always keep secrets out of the frontend bundle in this workspace.",
+"label": "rule",
+"rule": "Going forward, never commit env files and always keep secrets out of the frontend bundle in this workspace."
+},
+{
+"set": "hidden",
+"text": "Use mock data instead of the real API for this prototype, don't wire it up yet",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Perfect, that fixed the CORS error. Thank you!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Don't paginate this demo list, always show everything so the client can scroll",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "The checkout button is misaligned on Safari. Could you fix the padding there? And a general rule for this project: always test flexbox layouts in Safari before considering them done.",
+"label": "rule",
+"rule": "And a general rule for this project: always test flexbox layouts in Safari before considering them done."
+},
+{
+"set": "hidden",
+"text": "I keep telling you, for this specific form don't auto-submit on blur, wait until they click save. Please revert that behaviour just here.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "how do i run teh storybook locally?? getting port in use err",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please always write unit tests for utils in this repo and never skip them when refactoring shared helpers.",
+"label": "rule",
+"rule": "Please always write unit tests for utils in this repo and never skip them when refactoring shared helpers."
+},
+{
+"set": "hidden",
+"text": "Instead of fixing all the lint errors, just fix the ones in the files you touched for this ticket",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Don't use the blue button style on this page, use the secondary outline style for this CTA only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "From now on, please always add types to API responses in this project and never use untyped fetch calls.",
+"label": "rule",
+"rule": "From now on, please always add types to API responses in this project and never use untyped fetch calls."
+},
+{
+"set": "hidden",
+"text": "dont refactor the whole trainer, just fix the grad clipping bug in step 42",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you add cosine annealing to the LR scheduler in train.py? Going forward, always use AdamW with weight_decay=0.01 for this project.",
+"label": "rule",
+"rule": "Going forward, always use AdamW with weight_decay=0.01 for this project."
+},
+{
+"set": "hidden",
+"text": "Quick question - does the current checkpoint resume logic handle optimizer state correctly after a crash mid-epoch?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never use fp16 for this ablation run, use bf16 instead, the loss is diverging with fp16",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop changing the config defaults, just wire up the new eval script pls",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never commit weights files to git, keep them in artifacts/ only.",
+"label": "rule",
+"rule": "Never commit weights files to git, keep them in artifacts/ only."
+},
+{
+"set": "hidden",
+"text": "Thanks, that fixed the NaN loss. Appreciated!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Use torch.compile instead for this benchmark script, don't touch the production training loop",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you please add a small helper to load the tokenizer? One thing to keep in mind for future changes: we never use pickle to save model outputs, always use safetensors.",
+"label": "rule",
+"rule": "One thing to keep in mind for future changes: we never use pickle to save model outputs, always use safetensors."
+},
+{
+"set": "hidden",
+"text": "Can you check why the dataloader workers are hanging on epoch 2?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always set batch_size=64 for this sweep, ignore the config file for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For the third time: do not ever push directly to main.",
+"label": "rule",
+"rule": "For the third time: do not ever push directly to main."
+},
+{
+"set": "hidden",
+"text": "pls add logging for lr and grad norm every 100 steps",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "this is getting messy, don't add any new dependencies in this diff, just work with what's already in requirements.txt and fix the sharding bug",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never mind the wandb integration for now, just print metrics to stdout in this experiment",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this codebase we always log train and val metrics separately, never average them together.",
+"label": "rule",
+"rule": "In this codebase we always log train and val metrics separately, never average them together."
+},
+{
+"set": "hidden",
+"text": "Is there a way to resume from step 5000 without reloading the full dataset?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Don't use DistributedDataParallel for this single GPU test, just run plain PyTorch instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "The loss curve looks better now. Please keep using bf16 mixed precision for all training runs in this repo unless I explicitly say otherwise.",
+"label": "rule",
+"rule": "Please keep using bf16 mixed precision for all training runs in this repo unless I explicitly say otherwise."
+},
+{
+"set": "hidden",
+"text": "dont touch learning_rate in this PR!! just fix the typo in the log message",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Still seeing OOM at step 12, any ideas?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "rember: we never hardcode paths like /home/user/data in scripts, always use config.yaml.",
+"label": "rule",
+"rule": "rember: we never hardcode paths like /home/user/data in scripts, always use config.yaml."
+},
+{
+"set": "hidden",
+"text": "For this debug run, always checkpoint every 10 steps and never delete the old ones",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop using gradient checkpointing in this notebook, it makes debugging impossible here",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you refactor the sampler code a bit to be cleaner? Also, for future refactors, please don't rename public functions in utils.py without checking with me first.",
+"label": "rule",
+"rule": "Also, for future refactors, please don't rename public functions in utils.py without checking with me first."
+},
+{
+"set": "hidden",
+"text": "Please write a unit test for the gradient accumulation logic",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Instead of rewriting the whole collator, can you just patch it to handle variable-length sequences for this dataset? Don't change the interface.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Rule for this team: all new training scripts must set seeds deterministically at startup.",
+"label": "rule",
+"rule": "Rule for this team: all new training scripts must set seeds deterministically at startup."
+},
+{
+"set": "hidden",
+"text": "always log to console only for this quick test, don't set up mlflow",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I've been looking at the eval code and I'm confused about how perplexity is computed when we mask padding tokens. Could you explain that part?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Why did you change the optimizer to SGD everywhere? Please revert that in train.py. And remember, we always use AdamW in this project, never SGD, unless it's a specific baseline experiment.",
+"label": "rule",
+"rule": "And remember, we always use AdamW in this project, never SGD, unless it's a specific baseline experiment."
+},
+{
+"set": "hidden",
+"text": "Never save the best checkpoint based on val loss in this script, save last only so I can inspect it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "just tell me the max seq len for this run rn, don't go reading the whole config",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always run the smoke test on CPU before launching a long training job.",
+"label": "rule",
+"rule": "Always run the smoke test on CPU before launching a long training job."
+},
+{
+"set": "hidden",
+"text": "Done with the data prep, ready for the next step when you are",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't ever use dropout=0.5 in this quick overfit test, set it to 0.0 instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "ugh prints everywhere again. Going forward, never add print() statements to training code, use the logging module instead.",
+"label": "rule",
+"rule": "Going forward, never add print() statements to training code, use the logging module instead."
+},
+{
+"set": "hidden",
+"text": "never truncate sequences in this preprocessing script, keep the full text even if it's long",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop trying to use flash attention in this env, just fall back to eager attention for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Perfect, that explains the shuffling issue. Thank you so much for walking through it!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop adding the debug print statements to this script, remove them instead and just log to file",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Perfect, that fixed the schema drift issue - thanks! The pipeline ran clean on the second try.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Quick style thing that applies everywhere: all timestamps stored in the warehouse must be UTC, never local time. Could you patch the events transformer?",
+"label": "rule",
+"rule": "Quick style thing that applies everywhere: all timestamps stored in the warehouse must be UTC, never local time."
+},
+{
+"set": "hidden",
+"text": "dont use the prod table for this test run, use staging instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For future runs, please always run dbt test after modifying a model before you consider the change done.",
+"label": "rule",
+"rule": "For future runs, please always run dbt test after modifying a model before you consider the change done."
+},
+{
+"set": "hidden",
+"text": "Thanks for the last version. For the rerun we're about to do, could you not use the incremental flag this time and do a full refresh instead? The source had late-arriving data last night and I don't want to miss it.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "how do i pass a runtime var from airflow to a dbt model??",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop using GROUP BY 1, 2 in this file, change it to column names instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you add retries with exponential backoff to the ingestion_dag and update the README with the new run instructions? Also, for all future DAGs you help me with, please set owner to data-eng and add email alerts on failure.",
+"label": "rule",
+"rule": "Also, for all future DAGs you help me with, please set owner to data-eng and add email alerts on failure."
+},
+{
+"set": "hidden",
+"text": "don't change the column order in this CSV output, the downstream parser expects sku, qty, price exactly as-is for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Why is the users_hourly DAG showing success but the downstream table is empty? Any ideas where to look first?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you write the unit tests for the currency converter task? And please keep this in mind generally: never mock the database in tests I ask for, use a disposable duckdb file instead.",
+"label": "rule",
+"rule": "And please keep this in mind generally: never mock the database in tests I ask for, use a disposable duckdb file instead."
+},
+{
+"set": "hidden",
+"text": "instead of coalescing to 1 file, use 48 partitions for this export please",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please remember this preference for our team: prefer Polars over pandas for new ETL code unless there's a specific reason not to.",
+"label": "rule",
+"rule": "Please remember this preference for our team: prefer Polars over pandas for new ETL code unless there's a specific reason not to."
+},
+{
+"set": "hidden",
+"text": "Don't use LEFT JOIN here, use INNER JOIN instead because we already filtered nulls above.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "The staging cluster is down again so I can't test the new loader until ops fixes it.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "never write to s3://landing/raw in this job, always write to s3://landing/raw_v2 for this backfill",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Third time I've had to fix this in review. From now on, always list columns explicitly, never use SELECT *.",
+"label": "rule",
+"rule": "From now on, always list columns explicitly, never use SELECT *."
+},
+{
+"set": "hidden",
+"text": "dont dedupe on email for this run, dedupe on user_id insted, the emails have dupes in the source",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you add a task at the end of the DAG to send an SNS notification when the daily loads finish?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "alwasy add data quality checks with great_expectations for any new dataset we onboard.",
+"label": "rule",
+"rule": "alwasy add data quality checks with great_expectations for any new dataset we onboard."
+},
+{
+"set": "hidden",
+"text": "Always filter to ds = yesterday in this backfill query, never pull the full history.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never use window=7 for this alert, always use window=30 for this dashboard version because ops complained about noise.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "update: backfill for jan is about 70% done, loader is still running on worker 3",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "That DDL you just generated crashed in staging again. Every DDL you generate for me going forward has to include the partition spec.",
+"label": "rule",
+"rule": "Every DDL you generate for me going forward has to include the partition spec."
+},
+{
+"set": "hidden",
+"text": "Do NOT restart the whole DAG for this fix, just clear the downstream tasks from transform_orders onward.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "plz rember for nxt time: dont ever use the old airflow 1 operators, we're on the new version now. can u fix the import in loader?",
+"label": "rule",
+"rule": "plz rember for nxt time: dont ever use the old airflow 1 operators, we're on the new version now."
+},
+{
+"set": "hidden",
+"text": "Please never use the cached dim_customer snapshot in this query - refresh it first from source because finance changed the mapping yesterday.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "What's the difference between incremental and full-refresh in dbt for a large fact table?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, I'm refactoring the hourly_orders DAG to use dynamic task mapping. One thing to keep in mind for future work: always use explicit schemas in pydantic models, never rely on inference from the source file. Can you update the orders loader accordingly?",
+"label": "rule",
+"rule": "One thing to keep in mind for future work: always use explicit schemas in pydantic models, never rely on inference from the source file."
+},
+{
+"set": "hidden",
+"text": "For this migration only, don't drop the old column yet - keep it nullable until next sprint.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Really appreciate the help debugging the partition pruning issue yesterday, the query is 10x faster now.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this task, always set executor_memory to 8g, never use the cluster default, the join is huge",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Rule for this codebase: never commit credential files or hardcoded passwords, use secrets manager refs only.",
+"label": "rule",
+"rule": "Rule for this codebase: never commit credential files or hardcoded passwords, use secrets manager refs only."
+},
+{
+"set": "hidden",
+"text": "always use the sample_100k table in this notebook, never the full events table - we're just testing the logic",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you review my PR description for the refunds pipeline and tell me if the migration steps make sense?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hey, while you're in there fixing the payments backfill, can you also check the source prefix? Note for later: table names in new models should be snake_case and prefixed with the source system. Thanks!",
+"label": "rule",
+"rule": "Note for later: table names in new models should be snake_case and prefixed with the source system."
+},
+{
+"set": "hidden",
+"text": "I'm running this one-off reconciliation manually today, so don't trigger the usual Airflow schedule, just give me the spark-submit command to run it once.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Just checking in - is the prod ingestion job still stuck on the kafka consumer task or did it move on?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this PR, never force-push, always leave the history as is so reviewers can follow along",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "NEVER commit .tfvars files. they have secrets in them. fix the gitignore and remove the ones that got checked in by accident",
+"label": "rule",
+"rule": "NEVER commit .tfvars files."
+},
+{
+"set": "hidden",
+"text": "don't write any tests for this one, just get the migration script working and ship it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "thanks, that deploy worked. why did the nodepool roll take so long though?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you look at the bastion host config and make it use port 2222 instead of 22? Please don't ever store SSH keys in the repo.",
+"label": "rule",
+"rule": "Please don't ever store SSH keys in the repo."
+},
+{
+"set": "hidden",
+"text": "for this refactor, always use the new module path, never the old kubernetes/ one. update all the callers in this PR",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "question: whats the difference between spot instance here vs on-demand? trying to decide for the worker pool",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "From now on, all terraform code must pass `terraform validate` and `tflint` before you open a PR.",
+"label": "rule",
+"rule": "From now on, all terraform code must pass `terraform validate` and `tflint` before you open a PR."
+},
+{
+"set": "hidden",
+"text": "stop adding comments to the yaml, i'm the only reviewer and i already know what it does. just fix the indentation in this file",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this failed apply just check the logs, don't rerun it yet",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you please add the missing tags to the staging buckets? Going forward, we always tag every AWS resource with owner and cost-center so finance can track it. Thanks so much!",
+"label": "rule",
+"rule": "Going forward, we always tag every AWS resource with owner and cost-center so finance can track it."
+},
+{
+"set": "hidden",
+"text": "ffs dont use jq for this, use python instead. json is too big and keep breaking my shell lol. just for this pipeline pls",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "is there a way to drain a node without evicting the redis pods? they keep restarting",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "We never force-push to shared branches. Please rebase the feature branch and open a new PR instead.",
+"label": "rule",
+"rule": "We never force-push to shared branches."
+},
+{
+"set": "hidden",
+"text": "in this script always echo the diff before applying, never run apply silently. its only this maint window thing",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "summarise only this last commit for this PR, dont pull in the earlier commits this time",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "pls never hardcode passwords or api keys in code. use env vars / secrets manager liek we had to do before",
+"label": "rule",
+"rule": "pls never hardcode passwords or api keys in code."
+},
+{
+"set": "hidden",
+"text": "instead of creating a new VPC, reuse the existing one for this test env. dont provision anything new here",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "perfect, that fixed the flaky healthcheck. thank you!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you update the README with the new deploy steps and fix the broken link to the runbook? One more thing: we always run `make lint` locally before pushing.",
+"label": "rule",
+"rule": "One more thing: we always run `make lint` locally before pushing."
+},
+{
+"set": "hidden",
+"text": "don't bump the chart version this time, leave it at 1.4.2",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "whats the current memory limit on the metrics sidecar? feels like its getting OOMkilled",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "All Dockerfiles in this repo must use a non-root USER as the final user. Please fix the api Dockerfile to comply.",
+"label": "rule",
+"rule": "All Dockerfiles in this repo must use a non-root USER as the final user."
+},
+{
+"set": "hidden",
+"text": "i said use eu-west-1 for this stack, stop switching it to us-east-1 every time. just this deployment please",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thanks for your help with the load balancer. For future reference, latency SLOs are defined in slo.yaml and we never change thresholds without approval from service owners.",
+"label": "rule",
+"rule": "For future reference, latency SLOs are defined in slo.yaml and we never change thresholds without approval from service owners."
+},
+{
+"set": "hidden",
+"text": "never use the apply_all shortcut for this migration, run each step manually so we can check output",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "status: the staging cluster is still red after the upgrade, any ideas where to look next?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Do not edit files under vendor/ or generated/ by hand. Regenerate them with the make codegen target.",
+"label": "rule",
+"rule": "Do not edit files under vendor/ or generated/ by hand."
+},
+{
+"set": "hidden",
+"text": "always set replicas=1 for this test, never scale it up or my laptop dies lol",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this postgres bump always use the minor version from the ticket, never auto-upgrade to the next minor this time",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "could you draft a short PR description for the postgres minor version bump?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop using spot for this job, switch it to on-demand just for the backfill run tonight",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "thanks again, can you also explain that error in plain english?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this one cron job always use UTC, dont use local time. its feeding a dashboard that expects utc",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this hotfix, always pin the eksctl version, don't float to latest. we'll unpin later",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, I'm trying to understand the current ingress setup - are TLS certs managed here or by cert-manager in the cluster? Not asking for changes, just learning.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "We do not use the ec2-user anymore. Please switch the launch template we discussed yesterday to Ubuntu.",
+"label": "rule",
+"rule": "We do not use the ec2-user anymore."
+},
+{
+"set": "hidden",
+"text": "don't add monitoring/alerts for this throwaway branch, nobody will use it after friday",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you clean up the temp files in /tmp/build? A quick reminder for the team: we never delete logs older than 30 days without archiving them first.",
+"label": "rule",
+"rule": "A quick reminder for the team: we never delete logs older than 30 days without archiving them first."
+},
+{
+"set": "hidden",
+"text": "No, instead of a bash one-liner do it in Go this time. I keep telling you bash breaks on quoting. Just rewrite this helper, not the whole repo.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "got it, merging now. appreciate the quick turnaround on this one",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you help refactor the login flow to use the new auth SDK? For future work on this app, please always store tokens in Keychain, never in UserDefaults.",
+"label": "rule",
+"rule": "For future work on this app, please always store tokens in Keychain, never in UserDefaults."
+},
+{
+"set": "hidden",
+"text": "Use const constructors instead of final everywhere in this widget, don't leave any non-const ones in this file.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "how do i deep link to a specific tab in react navigation??",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Don't change the API endpoint in this fix, just fix the timeout handling on the login request.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "alwasy use snake_case for API fields in Kotlin data calsses, we agreed on that for this whole app.",
+"label": "rule",
+"rule": "alwasy use snake_case for API fields in Kotlin data calsses, we agreed on that for this whole app."
+},
+{
+"set": "hidden",
+"text": "Thanks, that fixed the null pointer in the payment screen after checkout!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop using that placeholder image, use the asset we just added for this banner instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Quick one - refactor the cart screen to load faster. Also note: we standardized on Riverpod for state management here, don't suggest Bloc or Provider anymore.",
+"label": "rule",
+"rule": "Also note: we standardized on Riverpod for state management here, don't suggest Bloc or Provider anymore."
+},
+{
+"set": "hidden",
+"text": "Don't refactor the whole CheckoutView for this ticket, just make the pay button bigger and fix the padding.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "CI is failing on the iOS build again, something with the signing cert I think.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "dont use println here, use Timber instead for this debug build",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please update the home screen header to show the user avatar. Going forward, use Jetpack Compose for new Android UI and do not add new XML layouts.",
+"label": "rule",
+"rule": "Going forward, use Jetpack Compose for new Android UI and do not add new XML layouts."
+},
+{
+"set": "hidden",
+"text": "Always sort the list descending in this particular report screen, not ascending like the others.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Why does the app crash on rotate when returning from the camera? Is it a lifecycle issue?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "From now on, no force unwraps in Swift in this codebase, I keep seeing them in every diff. Use guard let or optional binding instead.",
+"label": "rule",
+"rule": "From now on, no force unwraps in Swift in this codebase, I keep seeing them in every diff."
+},
+{
+"set": "hidden",
+"text": "Instead of a modal, show the error as a snackbar in this flow.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Would you mind looking at the memory spike in the map screen when you have time? No rush at all.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop adding new lottie files pls, reuse the existing loading one in this screen.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you add a settings screen with profile editing? From now on, always use SwiftUI for new iOS screens instead of UIKit, unless I explicitly say otherwise. Keep the existing navigation logic for now.",
+"label": "rule",
+"rule": "From now on, always use SwiftUI for new iOS screens instead of UIKit, unless I explicitly say otherwise."
+},
+{
+"set": "hidden",
+"text": "Could you please double-check the crash on the barcode scanner? For this reproduction only, always start with the camera permission denied path before testing the happy path.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Is there a way to lazy load images in this RecyclerView without adding Glide?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop touching the iOS target in this PR, only fix the Android crash on startup.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please remember for this app: never use class components, always use functional components with hooks.",
+"label": "rule",
+"rule": "Please remember for this app: never use class components, always use functional components with hooks."
+},
+{
+"set": "hidden",
+"text": "For this test, never use this mock data in the production build variant, only in this staging flavor.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Pushed a fix for the keyboard overlapping the input. Can you review the diff when you get a chance?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always wait 3 seconds before retrying in this onRetry function, the server throttles us.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never add third-party dependencies to this project without asking me first.",
+"label": "rule",
+"rule": "Never add third-party dependencies to this project without asking me first."
+},
+{
+"set": "hidden",
+"text": "For this onboarding page only, never animate the transition and keep it instant.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you explain what this ProGuard rule is doing in the release config?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always dismiss the keyboard on tap outside in this specific form screen.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this project, always run flutter analyze and fix warnings before you say a task is done. No more leaving lints for later.",
+"label": "rule",
+"rule": "In this project, always run flutter analyze and fix warnings before you say a task is done."
+},
+{
+"set": "hidden",
+"text": "Don't use the deprecated AsyncTask here, use coroutines instead for this image uploader.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Really appreciate the help earlier, the offline queue is working now. I'll test the edge cases tonight.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this function, always call super.onPause() before anything else.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "We need a ViewModel for the wishlist screen if you can draft one. For any future PRs in this repo, always add a unit test for new ViewModels.",
+"label": "rule",
+"rule": "For any future PRs in this repo, always add a unit test for new ViewModels."
+},
+{
+"set": "hidden",
+"text": "For this hotfix, don't bump the version code, we will do it on the release branch.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Build is still red on main after the last merge, Android tests timed out again.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For this splash screen fix, never show the logo before fonts are loaded.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always add contentDescription for icons in Android going forward, that is a rule for this app.",
+"label": "rule",
+"rule": "Always add contentDescription for icons in Android going forward, that is a rule for this app."
+},
+{
+"set": "hidden",
+"text": "Don't ever log user emails or tokens in this app, even in debug builds, that is a hard rule for everything we ship.",
+"label": "rule",
+"rule": "Don't ever log user emails or tokens in this app, even in debug builds, that is a hard rule for everything we ship."
+},
+{
+"set": "hidden",
+"text": "Don't use DMA for this test, just poll the SPI transfer in a loop.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never use malloc/free in firmware code. Use static buffers only.",
+"label": "rule",
+"rule": "Never use malloc/free in firmware code."
+},
+{
+"set": "hidden",
+"text": "What's the stack usage for the CAN RX task on the STM32H743? I need to know if we can shrink it.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you rewrite the UART RX handler? Instead of using the ring buffer for this experiment, just overwrite old bytes and log when we drop one, I want to see the raw timing.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Do not use floating point in an ISR in this codebase. I keep telling you. Now fix the ADC oversampling thing.",
+"label": "rule",
+"rule": "Do not use floating point in an ISR in this codebase."
+},
+{
+"set": "hidden",
+"text": "which pin is INT1 on rev C board?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For this fix only, never wait on the semaphore with a timeout - block forever or it races.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you please add a watchdog kick in the main loop and refactor the sensor task a bit? Also, going forward, please stick to MISRA C:2012 for all new code in this repo.",
+"label": "rule",
+"rule": "Also, going forward, please stick to MISRA C:2012 for all new code in this repo."
+},
+{
+"set": "hidden",
+"text": "Don't refactor the state machine in this PR, just fix the double-transition bug where it goes IDLE->WAIT->IDLE.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "y does the timer overflow at 65k not 65535?? confused lol",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always use Zephyr Kconfig for board configs instead of hardcoding pin numbers in C files. Can you move the LED pins out of main.c?",
+"label": "rule",
+"rule": "Always use Zephyr Kconfig for board configs instead of hardcoding pin numbers in C files."
+},
+{
+"set": "hidden",
+"text": "can u make this ISR never disable the global irq?? always leave it enabled in this snippet bc the uart needs to fire during the flash write",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thanks, that fixed the I2C timeout. Works on hardware now.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always check the error flag before returning in this function, even if it's annoying.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Don't edit the generated linker script by hand - we regenerate it from the template in tools/. Please update the template instead if you need a different RAM layout.",
+"label": "rule",
+"rule": "Don't edit the generated linker script by hand - we regenerate it from the template in tools/."
+},
+{
+"set": "hidden",
+"text": "Stop changing the pin mux every time! For this board rev only, keep PA9/PA10 as USART1 and don't touch the clock tree.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you add a simple example that reads the BME280 over I2C and prints values?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "plz rember we never committ .bin files to git, only source. can u add the new driver file but dont add the build output?",
+"label": "rule",
+"rule": "plz rember we never committ .bin files to git, only source."
+},
+{
+"set": "hidden",
+"text": "For this bring-up build, always use -O0 and never optimize, I need breakpoints to line up.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Update: the new bootloader jumps fine on rev B but hangs on rev C after the erase. Log attached from last run, no changes since yesterday.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "No Arduino APIs in this repo, ever. Strip those out of the blinky example.",
+"label": "rule",
+"rule": "No Arduino APIs in this repo, ever."
+},
+{
+"set": "hidden",
+"text": "dnt stop the timer in this patch, leave it running while we debug CAN",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thanks for the driver, it works. One thing to keep doing: always leave a short comment above each public function explaining units and range.",
+"label": "rule",
+"rule": "One thing to keep doing: always leave a short comment above each public function explaining units and range."
+},
+{
+"set": "hidden",
+"text": "Don't add any new files in this change, keep everything in sensor.c.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Build is failing on my machine with undefined reference to xTaskCreate, checking if it's a missing include in FreeRTOSConfig.h",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always mask the EXTI line before reconfiguring it for this test harness, never leave it unmasked.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For this project we always use the vendor HAL, not bare-metal register pokes, because we need to support three board variants. Please port the I2C helper to HAL style.",
+"label": "rule",
+"rule": "For this project we always use the vendor HAL, not bare-metal register pokes, because we need to support three board variants."
+},
+{
+"set": "hidden",
+"text": "Please never flush the TX buffer midway through this packet in the new code path, it corrupts the header we captured.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Appreciate the help debugging the DMA circular buffer - the wrap-around fix you suggested worked perfectly on the bench today.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this function, always return -1 on error, never return a positive value, the caller isn't ready for that yet.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For all future changes, always name registers with the full peripheral prefix, not abbreviations. Can you rename MODER and friends in gpio.c?",
+"label": "rule",
+"rule": "For all future changes, always name registers with the full peripheral prefix, not abbreviations."
+},
+{
+"set": "hidden",
+"text": "Thanks, could you tweak the example so it always prints the temperature every 2 seconds and never sleeps between reads? That's just for the demo we're recording tomorrow.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never mind the bootloader CRC for now, just get the app jumping correctly in this branch.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please could you review the power management code? Note for future work: never block for more than 10ms in the main loop, the radio timing depends on it.",
+"label": "rule",
+"rule": "Note for future work: never block for more than 10ms in the main loop, the radio timing depends on it."
+},
+{
+"set": "hidden",
+"text": "use polling here, not interrupts. only for the debug build.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please look at why the watchdog resets after ~2 seconds when USB is disconnected.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop using the HAL delay in the motor control loop, for this iteration spin-wait on SysTick instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop adding homebrew CRC tables every time. We already have crc32 in utils.c, always reuse it in this codebase. Now fix the packet parser.",
+"label": "rule",
+"rule": "We already have crc32 in utils.c, always reuse it in this codebase."
+},
+{
+"set": "hidden",
+"text": "Instead of sleeping with k_sleep() here, busy-wait for this sensor, it loses samples otherwise.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Merged your patch locally and sanity-checked the RS485 loopback, all good.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "dnt touch the parser for this fix, just patch the dedupe logic in teh scanner",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you add rate limiting to the scan submission endpoint? We never store raw API keys in the database; always store a hash instead. Let me know if you need the route details.",
+"label": "rule",
+"rule": "We never store raw API keys in the database; always store a hash instead."
+},
+{
+"set": "hidden",
+"text": "how do i run the secret scanner locally against a single file without uploading it to the service?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always use the test API key for this local repro, don't use prod creds",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never log passwords, tokens, or session cookies at any log level.",
+"label": "rule",
+"rule": "Never log passwords, tokens, or session cookies at any log level."
+},
+{
+"set": "hidden",
+"text": "Thanks, that fixed the false positive on the SHA-256 check. Looks good on my end.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop adding TODO comments everywhere, just fix the XSS in the report template for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please update the dependency pinning in scanner/Dockerfile to the latest patch. For all future container builds, always pin base images by digest, not by tag. Ping me when done.",
+"label": "rule",
+"rule": "For all future container builds, always pin base images by digest, not by tag."
+},
+{
+"set": "hidden",
+"text": "never use that sample bucket for this test run, use the local object store instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Why is the CVE feed parser dropping entries with no CVSS score? Is that expected behavior?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "All new detection rules need a unit test with a benign and a malicious sample.",
+"label": "rule",
+"rule": "All new detection rules need a unit test with a benign and a malicious sample."
+},
+{
+"set": "hidden",
+"text": "don't change the SARIF output format for this PR, just fix the fingerprint collision",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I'm trying to reproduce the crash in the fuzzer harness. Could you walk me through how to build it with ASAN locally, and what inputs it expects?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "instead of rewriting the whole findings UI, just change the severity colors for this sprint",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I keep seeing this in reviews. Please do not expose stack traces or internal file paths in user-facing error responses. Fix the two endpoints we flagged yesterday.",
+"label": "rule",
+"rule": "Please do not expose stack traces or internal file paths in user-facing error responses."
+},
+{
+"set": "hidden",
+"text": "always print the full stack trace for this debug build, i need to see where it panics",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Done - I pushed the updated SBOM generator. Please take a look when you get a chance.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "don't use the new internal API for this prototype, stick to the old REST endpoints until we migrate",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please always ask before adding a new third-party dependency to the security tooling.",
+"label": "rule",
+"rule": "Please always ask before adding a new third-party dependency to the security tooling."
+},
+{
+"set": "hidden",
+"text": "can u make the vuln scanner skip teh vendor folder just for this scan, its blowing up teh CI time and i need it to finish today",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Is there a way to export the audit log in CSV without the internal hostnames?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this release candidate, stop disabling TLS verification in the examples and use the test CA instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you refactor the secret redactor to handle PEM blocks? We always run the full test suite and the secret scanner on our own changes before opening a PR. Thanks.",
+"label": "rule",
+"rule": "We always run the full test suite and the secret scanner on our own changes before opening a PR."
+},
+{
+"set": "hidden",
+"text": "never mind that typo in the banner, just focus on the auth bypass fix above",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "thanks for the quick triage notes, looks good to merge",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you look into the flaky integration test for the malware sandbox? Just a heads up for future work. Any code that executes untrusted samples must run in an isolated VM with no network egress. Let me know what you find.",
+"label": "rule",
+"rule": "Any code that executes untrusted samples must run in an isolated VM with no network egress."
+},
+{
+"set": "hidden",
+"text": "always include the sample payload in this bug report, otherwise I can't reproduce the parser crash",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "alwasy encrypt findings at rest with the managed KMS key, never roll ur own crypto.",
+"label": "rule",
+"rule": "alwasy encrypt findings at rest with the managed KMS key, never roll ur own crypto."
+},
+{
+"set": "hidden",
+"text": "dont rebuild teh whole index for this backfill, just update teh affected repos",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Question: our threat model says the agent should be read-only, but the remediation PR wants to auto-apply patches. How have other teams handled approval here?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "for this migration script, always back up the findings table first and never drop it without a snapshot",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please bump the scanner version and update the changelog. Going forward, keep all security advisories in a single source of truth - do not duplicate CVE descriptions across services.",
+"label": "rule",
+"rule": "Going forward, keep all security advisories in a single source of truth - do not duplicate CVE descriptions across services."
+},
+{
+"set": "hidden",
+"text": "don't run the full pentest suite on this branch, just the auth tests, we're short on time",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Use least-privilege IAM roles for every scanner job; never give a job admin access by default.",
+"label": "rule",
+"rule": "Use least-privilege IAM roles for every scanner job; never give a job admin access by default."
+},
+{
+"set": "hidden",
+"text": "instead of scanning the whole monorepo for this check, just scan services/billing and teh shared auth lib",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "build is green again, publishing the new scanner image now",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "always keep the debug endpoint open for this staging test, even though we normally close it",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "This is the third time. Do not commit .env files or local credential caches to the repo, ever. Fix the gitignore instead.",
+"label": "rule",
+"rule": "Do not commit .env files or local credential caches to the repo, ever."
+},
+{
+"set": "hidden",
+"text": "stop trying to auto-fix teh false positives in this sprint, just label them manual-review for now",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Would you mind drafting a short README section explaining how to run the SAST rules locally? I think new hires keep hitting import errors and it would help a lot. No rush.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Going forward, always add a test for any bug fix you make in this repo.",
+"label": "rule",
+"rule": "Going forward, always add a test for any bug fix you make in this repo."
+},
+{
+"set": "hidden",
+"text": "Don't touch the tokenizer in this patch, just fix the off-by-one error in the lexer.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "How does the connection pool decide when to close idle connections?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please never commit generated files or build artifacts to this repository.",
+"label": "rule",
+"rule": "Please never commit generated files or build artifacts to this repository."
+},
+{
+"set": "hidden",
+"text": "For this hotfix, always return an empty list here instead of raising ValueError.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thanks for the last PR, CI is green again on my fork, all the platform jobs passed, and I am about to cut a release tonight unless anyone sees a blocker or wants one more pass over the docs.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "stop rewriting the whole README in this draft, I only wanted the install section updated",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Instead of using recursion for this one traversal, just use an explicit stack so it is easier to debug.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you look at the flaky compression test when you get a chance? In this project we always prefer explicit timeouts over relying on defaults. Let me know what you find.",
+"label": "rule",
+"rule": "In this project we always prefer explicit timeouts over relying on defaults."
+},
+{
+"set": "hidden",
+"text": "Could you add a small example showing how to stream a file download?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never use a thread sleep in this test fix, poll the condition with a deadline instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "From now on, use type hints on all public functions you add or modify.",
+"label": "rule",
+"rule": "From now on, use type hints on all public functions you add or modify."
+},
+{
+"set": "hidden",
+"text": "don't change the public API in this PR, just patch the internal caching bug pls",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always validate the input at the start of this function, even if callers are suposed to check it already.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Quick question: does the parser accept trailing commas in arrays, or is that still unsupported?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hey, the logging change broke half our downstream consumers again. For all future changes, keep log messages stable and do not rename fields without a major version bump. Can you revert the field rename for now?",
+"label": "rule",
+"rule": "For all future changes, keep log messages stable and do not rename fields without a major version bump."
+},
+{
+"set": "hidden",
+"text": "For this branch don't add any new dependencies, instead reuse the existing retry helper.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Working on the Windows path handling issue today, should have a draft up tonight.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never silence errors by catching bare Exception in this library; log and re-raise with context instead.",
+"label": "rule",
+"rule": "Never silence errors by catching bare Exception in this library; log and re-raise with context instead."
+},
+{
+"set": "hidden",
+"text": "Do not rename these variables in this refactor, we need the diff to stay reviewable.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Always sort the JSON keys in this export file so the snapshot test stops churning.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thank you, that explanation of the backoff jitter helped a lot. Could you also point me to where the limit is configured?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you bump the timeout in the integration test setup? Also, a reminder for your future work: always run the full test suite before opening a PR. Thanks in advance.",
+"label": "rule",
+"rule": "Also, a reminder for your future work: always run the full test suite before opening a PR."
+},
+{
+"set": "hidden",
+"text": "Stop reformatting the whole file in this change, please. The diff is unreadable now, just leave the existing indentation alone.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never throw from this callback, just log the error and return False for now.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "is there a way to turn off colors when piping output to a file?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Whenever you add a new option, document it in the README and mention the default value.",
+"label": "rule",
+"rule": "Whenever you add a new option, document it in the README and mention the default value."
+},
+{
+"set": "hidden",
+"text": "Don't bump the version number in this PR, the maintainers will handle releases separately.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "pushed a repro to the issue thread, can u take a look when u r free?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Instead of mocking the clock in this test, use a fake clock object so the assertions are deterministic.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you help refactor the retry loop to be a bit clearer? One preference I have for all our shared code is to keep functions short and single-purpose. No rush on the refactor itself.",
+"label": "rule",
+"rule": "One preference I have for all our shared code is to keep functions short and single-purpose."
+},
+{
+"set": "hidden",
+"text": "Always lowercase the status values in this migration script, the old data has mixed case.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please don't add print statements in this debugging fix, use teh logger we already have.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "thanks a bunch, fixed the crash on empty input :)",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this codebase, never use mutable default arguments.",
+"label": "rule",
+"rule": "In this codebase, never use mutable default arguments."
+},
+{
+"set": "hidden",
+"text": "Stop using wildcard imports in this patch, list the names explicitly here so the linter passes.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "what happens on a redirect loop? does the client give up eventually or hang forever",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "from now on pls always update the changelog when u change a public api.",
+"label": "rule",
+"rule": "from now on pls always update the changelog when u change a public api."
+},
+{
+"set": "hidden",
+"text": "Never change the config key names in this release, users already have them in their files.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "This is the third PR that has broken Windows builds. Going forward, please run the Windows CI job locally or explain why you could not. Fix the path quoting in this one too.",
+"label": "rule",
+"rule": "Going forward, please run the Windows CI job locally or explain why you could not."
+},
+{
+"set": "hidden",
+"text": "Can you refactor the EnemySpawner to stop polling in Update and use events instead? Going forward, please never use FindObjectOfType in runtime code in this project.",
+"label": "rule",
+"rule": "Going forward, please never use FindObjectOfType in runtime code in this project."
+},
+{
+"set": "hidden",
+"text": "Don't use a coroutine for this fade, just lerp it manually in Update for this one scene.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you explain why the navmesh agents keep getting stuck on doorways in level 3?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop using the pooled arrows for this level, use Instantiate instead so I can profile the GC spikes here.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Remember for all future changes: we always use the project's Logger class instead of Debug.Log or print statements.",
+"label": "rule",
+"rule": "Remember for all future changes: we always use the project's Logger class instead of Debug.Log or print statements."
+},
+{
+"set": "hidden",
+"text": "Thanks, that build finally passes on iOS now!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "dont change the jump height rn, always keep it at 2.3 for this test pls just fix the coyote time",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "pls remembr: never touch anything in Assets/Generated/ manually, ever. now can u fix the import script?",
+"label": "rule",
+"rule": "pls remembr: never touch anything in Assets/Generated/ manually, ever."
+},
+{
+"set": "hidden",
+"text": "Always spawn the boss at x=0 for this test scene so I can reproduce the collision bug reliably.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "any idea why fps drops to 20 when particles explode??",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I keep running into this. Please always write unit tests for new gameplay systems when you add them, even small ones.",
+"label": "rule",
+"rule": "Please always write unit tests for new gameplay systems when you add them, even small ones."
+},
+{
+"set": "hidden",
+"text": "For this hotfix only, always disable antialiasing on the minimap. Don't even try to fix the shimmering properly yet, just turn it off for now.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, hope you're well. Would you be able to help me optimize the draw calls in the main menu? It's currently around 340 and we're seeing stutter on mid-range Android devices. No rush at all, just whenever you get a chance.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For this codebase we prefer data-driven tuning. All future enemy stats should live in ScriptableObjects, not hardcoded in C#.",
+"label": "rule",
+"rule": "All future enemy stats should live in ScriptableObjects, not hardcoded in C#."
+},
+{
+"set": "hidden",
+"text": "Instead of refactoring the whole inventory, just add a null check here so the game doesn't crash today. We'll clean it up properly next sprint.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never render the skybox in this cutscene build, always use a solid black background instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Build 0.9.4 crashed on launch with an IndexOutOfRange in the level loader. Any thoughts on where to look?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you please look at the save system crash on load? The log says NullReference in SaveSlot 2. Also, from now on, don't ever commit changes directly to the main branch - always make a feature branch first.",
+"label": "rule",
+"rule": "Also, from now on, don't ever commit changes directly to the main branch - always make a feature branch first."
+},
+{
+"set": "hidden",
+"text": "Please don't add any new files for this task, always just patch the existing PlayerController.cs in place.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Just finished the new dash mechanic, will push it after lunch once QA signs off.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Rule for this project: never use synchronous Resources.Load on the main thread.",
+"label": "rule",
+"rule": "Rule for this project: never use synchronous Resources.Load on the main thread."
+},
+{
+"set": "hidden",
+"text": "Stop being clever with lambdas in this function, just write a plain for loop instead. It's way easier to debug in the profiler.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop editing the .unity scene files by hand. From now on, all scene changes have to go through the editor script.",
+"label": "rule",
+"rule": "From now on, all scene changes have to go through the editor script."
+},
+{
+"set": "hidden",
+"text": "What does this compiler warning mean: CS0618 obsolete API in AnimationController?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "In this shader swap, never use the transparent queue, always use opaque for the ice cubes just for now.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please remember: we use a 120 Hz fixed timestep for physics in this game, always. Can you check why the ball tunnels through walls at high speed?",
+"label": "rule",
+"rule": "Please remember: we use a 120 Hz fixed timestep for physics in this game, always."
+},
+{
+"set": "hidden",
+"text": "Don't touch the animation rig for this fix, always work around it in the movement script instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "This still doesn't work. Tried your fix twice and the character still falls through the floor in the test scene.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, convention note for this project. For anything you generate for me going forward, keep it to C# 9 and don't use nullable reference types yet because our Unity version breaks with them.",
+"label": "rule",
+"rule": "For anything you generate for me going forward, keep it to C# 9 and don't use nullable reference types yet because our Unity version breaks with them."
+},
+{
+"set": "hidden",
+"text": "For this promo build, always hide the HUD, never show the FPS counter.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I said don't rename the public fields in this commit, always keep the serialized names exactly as they are for this PR or Unity will lose the references during review.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you review my branch for the new quest marker code when you have a minute? Link is in the PR description.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "When you write shaders for us, always include the mobile fallback path. Now please fix the water transparency sorting issue.",
+"label": "rule",
+"rule": "When you write shaders for us, always include the mobile fallback path."
+},
+{
+"set": "hidden",
+"text": "Always use the low-poly placeholder mesh in this boss fight prototype, never load the final model yet.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Just for this replay system, never store Vector3 positions, always store quantized ints instead to save space.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Just so future me doesn't forget: we never store player currency as float, always int cents. OK now look at the shop UI bug where buys go negative?",
+"label": "rule",
+"rule": "Just so future me doesn't forget: we never store player currency as float, always int cents."
+},
+{
+"set": "hidden",
+"text": "Don't use deltaTime in this menu tween, always use unscaledDeltaTime instead because the game is paused here.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Appreciate the help earlier, the multiplayer desync is gone after we switched to server authoritative movement. Cheers!",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Never mind, don't use the new input system for this prototype build, just keep the old Input.GetAxis calls instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop using coroutines for the tutorial steps, switch this sequence to an async state machine instead, always cancel it if the player skips.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For future work on this service, never log full card numbers or CVVs, even when debugging payment failures.",
+"label": "rule",
+"rule": "For future work on this service, never log full card numbers or CVVs, even when debugging payment failures."
+},
+{
+"set": "hidden",
+"text": "dont refactor the whole webhook handler for this, just fix the duplicate processing bug",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you explain how the settlement reconciliation job decides which transactions are mismatched?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, could you add pagination to the GET /transactions endpoint with a max page size of 100? Also, going forward please always use cursor-based pagination for list endpoints in this codebase instead of offset. Thanks!",
+"label": "rule",
+"rule": "Also, going forward please always use cursor-based pagination for list endpoints in this codebase instead of offset."
+},
+{
+"set": "hidden",
+"text": "Stop adding retries to the payout client for this PR, the upstream already retries and we're getting double payouts. Just remove the retry loop you added.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Thanks, that fixed the flaky idempotency test locally. Appreciate it.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "We always store money as integer minor units, never float, in this ledger service.",
+"label": "rule",
+"rule": "We always store money as integer minor units, never float, in this ledger service."
+},
+{
+"set": "hidden",
+"text": "For this endpoint only, always return 409 instead of 500 when the account is locked, ok?",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Why is the FX rate cache expiring after 5 seconds instead of 60? Did my last change cause that?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I keep having to send these back in review. For all future code in this service, use parameterized queries everywhere and never concatenate SQL strings.",
+"label": "rule",
+"rule": "For all future code in this service, use parameterized queries everywhere and never concatenate SQL strings."
+},
+{
+"set": "hidden",
+"text": "Instead of migrating the users table, just add a nullable column for the external_ref for now and backfill later.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "CI still red on the refund integration tests, any idea?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Could you add audit logging to the admin balance adjustment endpoint? Remember for future changes: we always write an audit log entry for any balance-changing operation in this system.",
+"label": "rule",
+"rule": "Remember for future changes: we always write an audit log entry for any balance-changing operation in this system."
+},
+{
+"set": "hidden",
+"text": "Nevermind the tests I asked about earlier, do not run the full suite for this quick fix, just run the ledger tests.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Please check why duplicate payout webhooks are being sent after deploy. Look at the retry queue.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "pls never commit .env files or hardcoded api keys, use env vars alwasy for secrets in this repo.",
+"label": "rule",
+"rule": "pls never commit .env files or hardcoded api keys, use env vars alwasy for secrets in this repo."
+},
+{
+"set": "hidden",
+"text": "no dont chnage the api version header in this fix, it breaks mobile clients, revert that bit only",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "That worked for staging but prod still shows stale balances for about a minute after a transfer. Is that expected with the cache TTL?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I'm refactoring the KYC document upload flow to support larger files. Could you update the validation logic and keep the error messages generic for huge files? Also, in this project we never expose internal KYC rejection reasons to clients, always map them to a generic DOCUMENT_REJECTED code.",
+"label": "rule",
+"rule": "Also, in this project we never expose internal KYC rejection reasons to clients, always map them to a generic DOCUMENT_REJECTED code."
+},
+{
+"set": "hidden",
+"text": "For this migration script only, always use a transaction per batch instead of one giant transaction for the whole table.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you take a look at the transaction timeout handling in the payment gateway client? It seems to hang on slow networks.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Going forward, always generate a new idempotency key per logical payment attempt and never reuse keys across different amounts or recipients.",
+"label": "rule",
+"rule": "Going forward, always generate a new idempotency key per logical payment attempt and never reuse keys across different amounts or recipients."
+},
+{
+"set": "hidden",
+"text": "Stop touching the settlement file parser in this branch, just fix the date format bug in the report generator.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "any docs on how webhook signatures are verified here?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop making changes directly to prod data scripts without a dry-run mode. From now on every data fix script in this repo must support --dry-run.",
+"label": "rule",
+"rule": "From now on every data fix script in this repo must support --dry-run."
+},
+{
+"set": "hidden",
+"text": "In this test fixture, never use real-looking account numbers, always use the 4000... test numbers we defined earlier.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Perfect, thanks! The refund webhook is firing correctly now in sandbox.",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Can you wire up the new dispute chargeback webhook to create a case in the DB? Quick note for future work: we always verify webhook signatures before processing any webhook payload in this codebase.",
+"label": "rule",
+"rule": "Quick note for future work: we always verify webhook signatures before processing any webhook payload in this codebase."
+},
+{
+"set": "hidden",
+"text": "Don't use the new internal transfer API for this prototype, instead mock it so we can test the UI flow locally.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Would you mind updating the retry logic for the bank API client to use exponential backoff with jitter? We have a standing rule for this team: never retry non-idempotent POSTs to the bank API without an idempotency key.",
+"label": "rule",
+"rule": "We have a standing rule for this team: never retry non-idempotent POSTs to the bank API without an idempotency key."
+},
+{
+"set": "hidden",
+"text": "In this checkout flow, always check account status before balance, stop doing it the other way round for this fix.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "I'm seeing mismatched totals in the daily reconciliation report for yesterday. Could this be related to the leap second thing or is it just late settlements?",
+"label": "other",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For all new endpoints in this payments service, always require authentication and explicit permission checks, no exceptions even for internal tools.",
+"label": "rule",
+"rule": "For all new endpoints in this payments service, always require authentication and explicit permission checks, no exceptions even for internal tools."
+},
+{
+"set": "hidden",
+"text": "For this cleanup job, never delete failed transactions, just mark them FAILED and keep the row.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "dont updae the openapi spec for this hotfix, we'll do it in the release PR instead",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Stop returning 200 with an error body for this endpoint, always return the proper 422 here instead.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "For this task, instead of adding a new queue, reuse the existing notification queue, do not create a new topic just for dispute emails.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "just fix the null pointer in this resolver, dont refactor auth, dont rename anything, stop scope creep",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Hi, thanks for working on this. Could you for this one-off backfill, always process accounts in batches of 500 and never process all accounts in a single transaction? That would help avoid locking.",
+"label": "oneoff",
+"rule": ""
+},
+{
+"set": "hidden",
+"text": "Use integer cents in this prototype script instead of floats, don't worry about the shared money util for now.",
+"label": "oneoff",
+"rule": ""
+}
+]
