@@ -10,7 +10,7 @@ Probably, if you watch runs often, use a coding agent, and act on numbers you co
 
 - A one-number habit was learned from about 20 logged checks, and one with an exception from about 100. Rules were scored on later runs they had not seen.
 - When the decisions followed no pattern, it asked a human instead of inventing a rule.
-- A small local model went from 1 of 30 decisions right with the rules as text to 29 of 30 with the `judge` tool. Claude Sonnet got 30 of 30 from the pasted log alone, so with a strong model the gain is not accuracy: it is that you approve what the agent relies on, and that it asks when something is missing.
+- With the `judge` tool, a 2B and an 8B local model each got 29 of 30 decisions right. Without it, the pasted log gave them 7 and 20, and the rules as text gave 1 and 30. Claude Sonnet got 30 of 30 from the pasted log alone, so with a strong model the gain is not accuracy: it is that you approve what the agent relies on, and that it asks when something is missing.
 
 ## Install (about 2 minutes)
 
@@ -78,6 +78,8 @@ Log a check as you make it (a few seconds). Use `--did nothing` for the checks w
 playbook log --run r12 spikes=3 batch_size=512 loss=0.8 --did "Stop run" --why "diverging"
 playbook log --run r12 spikes=0 batch_size=512 loss=0.7 --did nothing --fact warmup     # a fact the screen does not show
 ```
+
+Logged something by mistake? `playbook data --delete-check ID` removes one check (`log` prints its id).
 
 A fact needs a name of its own: the name of a value you log (`spikes`) is refused, because it could not mean both.
 

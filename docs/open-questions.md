@@ -27,6 +27,10 @@
 - A recording that is killed leaves its events and screenshots but no `manifest.json`, and there is no command to recover it.
 - The password check in the recorder needs the control to say it is a password field or a telling name (Windows only). A terminal prompt is not recognised.
 - `examples/city-population-lookup` is a snapshot made by an older version; its `skill.json` is not the current format.
+- The test that rules must do at least as well as always giving the most common answer sometimes blocks a correct rule: 15 of 472 simulated fits on 20 to 80 checks. `judge` then asks a human and `learn` says why; more checks resolve it.
+- An agent that logs a decision stores its own wording first and is told about your existing labels afterwards (in a live test it logged `killed` where the label in use was `Stop run`). `playbook review` lets you map it before the rules learn from it.
+- When the screen recorder cannot ask Windows about the focused field at all, it cannot tell that the field is a password, and typed text is kept as typed. Do not type passwords while recording.
+- Habits that change over time are averaged: the rules have no notion of "recently".
 - There is no `playbook doctor` to collect versions and settings for a bug report without private content.
 
 ## Engineer beta: open questions and facts to quote carefully

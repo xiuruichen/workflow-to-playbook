@@ -38,15 +38,15 @@ What to take from it:
 
 | the model gets | Qwen3-VL 2B (local) | Llama 3.1 8B (local) | Claude Sonnet 5.5 |
 |---|---|---|---|
-| nothing about the engineer | 0 (asked 30) | @N | 17 (asked 3) |
-| the 100 logged checks, pasted in | 7 (asked 22) | @L | 30 (asked 0) |
-| the learned rules as text | 1 (asked 27) | @R | 30 (asked 0) |
-| the `judge` tool | 29 (asked 1) | @T | not run |
+| nothing about the engineer | 0 (asked 30) | 16 (asked 4) | 17 (asked 3) |
+| the 100 logged checks, pasted in | 7 (asked 22) | 20 (asked 0) | 30 (asked 0) |
+| the learned rules as text | 1 (asked 27) | 30 (asked 0) | 30 (asked 0) |
+| the `judge` tool | 29 (asked 1) | 29 (asked 1) | not run |
 
 Claude was given all 30 cases in one prompt; the local models decided them one at a time.
 
-- **Small local models need the tool, not the text.** @S
-- **For a frontier model the tool is not more accurate than pasting the log**, at least for a habit this simple. What it adds there is different: you read and approve what your agent will rely on, it asks instead of guessing when a number is missing or unusual, the same rules serve every session and every model, and the log does not fill the context.
+- **Whether a local model can use rules as text depends on the model; the tool worked with both.** The 2B model asked a human almost every time it was given the text, and the 8B model applied the same text without a mistake. Given the pasted log, the 8B model missed all 10 stops. It skipped the tool call twice, and one of those answers was its only miss.
+- **For a frontier model the tool is not more accurate than pasting the log**, at least for a habit this simple. What it adds there is different: you read and approve what your agent will rely on, it asks instead of guessing when a number is missing or unusual, the same rules serve every session and every model, and the log does not fill the context. With `judge`, the agent's model also sees only the answer, the rule and that run's previous check, not your whole log.
 
 ## What this leaves open
 
