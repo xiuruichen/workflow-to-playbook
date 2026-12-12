@@ -157,15 +157,34 @@ def _act(words: list[str]) -> dict | None:
     return {"tool": "bash", "cmd": cmd, "flags": sorted(set(flags))[:12], "args": args}
 
 
-def _acts(command: str, depth: int = 0) -> list[dict]:
+def _written(words: list[str], act: dict | None) -> list[str]:
+    """Files a command changes: `> f`, `tee f`, `sed -i f`, `cp a f`, `rm f`. A rule about a file means these too, not only the agent's own edit tool."""
+    files = []
+    for k, w in enumerate(words):
+        if not isinstance(w, Quoted) and (m := re.match(r"^(\d|&)?>>?(.*)$", w)):
+            files.append(m[2] or (words[k + 1] if k + 1 < len(words) else ""))
+    args, cmd, flags = (act or {}).get("args", []), (act or {}).get("cmd"), (act or {}).get("flags", [])
+    if cmd in ("tee", "out-file", "set-content", "add-content", "rm", "del", "remove-item", "truncate", "touch", "git rm"):
+        files += args
+    elif cmd in ("cp", "mv", "copy", "move", "copy-item", "move-item", "git mv", "rsync", "ln"):
+        files += args if "m" in cmd.split()[-1][:1] else args[-1:]
+    elif cmd in ("sed", "perl") and any(f.startswith(("-i", "-pi", "--in-place")) for f in flags):
+        files += args
+    elif cmd in ("git checkout", "git restore") and "--" in words:
+        files += [w for w in words[words.index("--") + 1:] if not isinstance(w, Quoted)]
+    return [f for f in files if f and SAFE_WORD.match(f.replace("\\", "/")) and f not in ("/dev/null", "NUL", "$null") and not f.startswith("&")][:MAX_ARGS]
+
+
+def _acts(command: str, depth: int = 0, cwd: str = "") -> list[dict]:
     out = []
     for words in _words(command):
         act = _act(words)
         if act:
             out.append(act)
+        out += [{"tool": "edit", "path": _rel(f, cwd), "new": False} for f in _written(words, act)]
         inner = [w for w in words[1:] if isinstance(w, Quoted)]
         if act and act["cmd"] in INNER and inner and depth < 3:
-            out += _acts(inner[-1], depth + 1)
+            out += _acts(inner[-1], depth + 1, cwd)
         if not act or depth >= 3:
             continue
         rest: list[str] = []
@@ -199,10 +218,12 @@ def describe(tool: str, tool_input: dict | None, cwd: str = "", branch: str = ""
     low = tool.lower()
     extra = {"branch": branch[:60]} if branch and SAFE_WORD.match(branch) else {}
     if low in SHELLS:
-        acts = _acts(str(given.get("command") or "")[:20000])
+        acts = _acts(str(given.get("command") or "")[:20000], 0, cwd)
         unique: list[dict] = []
         for a in acts:
             a.update(extra)
+            if a.get("cmd") == "git push" and len(a["args"]) > 1 and (to := a["args"][-1].lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/")) not in ("", "HEAD"):
+                a["branch"] = to  # what the push changes, whatever is checked out
             if a not in unique:
                 unique.append(a)
         return unique[:MAX_ACTS]
@@ -234,7 +255,7 @@ def fits(when: dict, act: dict) -> bool:
             if not any(fnmatch(a, want) for a in act.get("args", ())):
                 return False
         elif k == "path":
-            p = str(act.get("path", ""))
+            p, want = str(act.get("path", "")).lower(), want.lower()  # two of the three systems ignore case in file names
             if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], want) or p.startswith(want.rstrip("/*") + "/")):
                 return False
         elif not fnmatch(str(act.get(k, "")), want):
