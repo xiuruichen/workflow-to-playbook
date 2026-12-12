@@ -6,7 +6,6 @@ import pytest
 
 from playbook.models import Playbook, Step
 from playbook.security import redact, redact_data
-from playbook.skill import skill_files
 
 HASH = "0123456789abcdef0123456789abcdef01234567"
 
@@ -54,6 +53,9 @@ def test_redact_data_cleans_strings_and_free_text_keys_recursively():
 
 
 def test_an_exported_skill_json_still_parses_when_values_hold_quotes_commas_and_secrets():
+    pytest.importorskip("numpy", reason="skill export needs the record extra")
+    from playbook.skill import skill_files
+
     pb = Playbook(title='Fix "login", then token=abcdefgh12345', goal="Type password: hunter2hunter2, then go on", apps=["Terminal"],
                   steps=[Step(index=1, title='Run export WANDB_API_KEY=' + HASH + ', "quoted"', description="Use postgres://u:p4ssw0rd99@h/db; done",
                               action="type", value="password: abcdefghijkl", t_start=0.0, t_end=1.0, model_confidence=0.9, confidence=0.9)],

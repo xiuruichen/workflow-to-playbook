@@ -3,6 +3,8 @@
 import subprocess
 import sys
 
+import pytest
+
 HEAVY = ("cv2", "numpy", "openai", "streamlit", "mcp", "PIL")
 LIGHT_MODULES = ("judgment", "decisions", "frames", "induce", "elicit", "rulelist", "knowledge", "mlfeatures", "mlsim", "security")
 
@@ -17,6 +19,7 @@ def test_the_core_modules_import_without_the_heavy_packages():
 
 
 def test_old_import_places_still_work():
+    pytest.importorskip("numpy", reason="skill.py imports the recording code (the record extra)")
     from playbook import judgment, replay, skill
 
     assert skill.build_judgment is judgment.build_judgment and skill._judgment_md is judgment._judgment_md

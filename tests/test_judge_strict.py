@@ -127,6 +127,7 @@ def test_the_cli_says_what_is_wrong_instead_of_a_traceback(tmp_path, capsys):
 
 
 def test_strict_and_research_agree_on_complete_data_when_the_rules_are_well_supported_and_approved():
+    pytest.importorskip("numpy", reason="study.py needs the record extra")
     from playbook import replay, study
     from playbook.skill import build_judgment
 
@@ -148,6 +149,7 @@ def test_strict_and_research_agree_on_complete_data_when_the_rules_are_well_supp
 
 
 def test_a_fitted_judgment_records_the_range_of_each_ratio_it_uses():
+    pytest.importorskip("numpy", reason="study.py needs the record extra")
     from playbook import study
     from playbook.skill import build_judgment
 
