@@ -6,7 +6,9 @@ Kept free of OpenCV, numpy, openai and streamlit (and of `skill.py` / `replay.py
 
 from __future__ import annotations
 
+import math
 import re
+from numbers import Real
 
 from . import induce
 from .decisions import Decision, slug
@@ -18,6 +20,18 @@ _COND = re.compile(r"^(?P<f>\S+) (?P<op><=|>) (?P<v>-?[\d.e+-]+)$")
 
 
 THIN_SUPPORT = 5  # a rule backed by fewer decisions than this is a hint, not a habit
+
+
+def _ratio_ranges(decisions: list[Decision], tree) -> dict[str, list[float]]:
+    """The range seen of each quotient `a/b` the rules use. The parts keep their own ranges (the research reader checks those);
+    the strict reader checks the quotient, because the parts can drift (a loss falls) while the ratio stays where the rule was fitted."""
+    out: dict[str, list[float]] = {}
+    for f in sorted(f for f in induce.features_used(tree) if "/" in f):
+        a, b = f.split("/", 1)
+        vals = [d.readouts[a] / d.readouts[b] for d in decisions if a in d.readouts and d.readouts.get(b, 0) > 0]
+        if vals:
+            out[f] = [min(vals), max(vals)]
+    return out
 
 
 def build_judgment(decisions: list[Decision], answers: list[Answer] | None = None, lookahead: bool | None = None) -> dict | None:
@@ -42,7 +56,7 @@ def build_judgment(decisions: list[Decision], answers: list[Answer] | None = Non
             "fits_observed_decisions": round(induce.accuracy(tree, decisions), 3),
             "accuracy_on_later_decisions": round(test, 3) if len(decisions) >= 10 else None,
             "observed_ranges": {n: [min(d.readouts[n] for d in decisions if n in d.readouts),
-                                    max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names},
+                                    max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names} | _ratio_ranges(decisions, tree),
         },
         "rules": [{"when": list(conds) or ["always"], "then": leaf.label, "support": f"{leaf.correct}/{leaf.n}",
                    "thin_evidence": leaf.n < THIN_SUPPORT} for conds, leaf in induce.leaves(tree)],
@@ -148,6 +162,178 @@ def situation_features(judgment: dict, readouts: dict[str, float], cats: dict[st
     return feats
 
 
-def judge(judgment: dict, readouts: dict[str, float], cats: dict[str, str] | None = None, previous: dict[str, float] | None = None) -> dict:
-    """What the exported rules say about a situation. `judgment` is the "judgment" part of a skill.json."""
-    return evaluate_rules(judgment, situation_features(judgment, readouts, cats, previous), readouts)
+class InputError(ValueError):
+    """The caller passed something that is not a readout, word or fact (a string where a number belongs, say). A plain message, not a guess."""
+
+
+POLICIES = ("strict", "research")
+MIN_FIT = 0.8  # a rule that explained fewer of its own examples than this is not trusted to act alone
+
+
+def _numbers(what: str, given, *, flags: bool = False) -> dict[str, float]:
+    """{slug(name): number}. Strings, null, NaN, infinity and (unless `flags`) booleans are refused: `"3"` or `true` read as a readout would be a guess."""
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise InputError(f"{what} must be a JSON object of names to numbers, not {type(given).__name__}")
+    out: dict[str, float] = {}
+    for name, v in given.items():
+        ok = isinstance(v, Real) and math.isfinite(v) and (flags or not isinstance(v, bool))
+        if flags and not isinstance(v, bool):
+            ok = ok and v in (0, 1)
+        if not ok:
+            raise InputError(f"{what}: {name!r} must be {'true, false, 0 or 1' if flags else 'a finite number'}, not {v!r}")
+        key = slug(str(name))
+        if key in out and out[key] != float(v):
+            raise InputError(f"{what}: {name!r} is given twice with different values")
+        out[key] = float(v)
+    return out
+
+
+def _words(given) -> dict[str, str]:
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise InputError(f"words on screen must be a JSON object of labels to words, not {type(given).__name__}")
+    bad = {k: v for k, v in given.items() if not isinstance(v, str) or not v.strip()}
+    if bad:
+        raise InputError(f"words on screen: {next(iter(bad))!r} must be a non-empty word, not {next(iter(bad.values()))!r}")
+    return {slug(str(k)): v.strip().lower() for k, v in given.items()}
+
+
+def _answer(outcome: str, reason: str, *, suggested=None, rule=None, missing=(), unrecognised=(), reviewed=None) -> dict:
+    return {"outcome": outcome, "suggested": suggested, "rule": rule, "reason": reason, "missing": list(dict.fromkeys(missing)),
+            "unrecognised": list(unrecognised), "reviewed": reviewed}
+
+
+def _feature(f: str, readouts, previous, cats, facts, fact_names, first_check) -> tuple[float | None, list[str]]:
+    """The value of one feature a rule talks about, or (None, what is needed to know it). Never a stand-in value."""
+    if f.startswith(("changed_", "delta_")):
+        kind, x = f.split("_", 1)
+        if first_check:
+            return 0.0, []  # nothing came before, which is how training saw the first check of a run
+        need = [f"readout {x}"] * (x not in readouts) + [f"previous value of {x}"] * (x not in previous)
+        if need:
+            return None, need
+        return (float(readouts[x] != previous[x]) if kind == "changed" else readouts[x] - previous[x]), []
+    if "=" in f:
+        label, word = f.split("=", 1)
+        return (float(cats[label] == word), []) if label in cats else (None, [f"word shown for {label}"])
+    if "/" in f:
+        a, b = f.split("/", 1)
+        need = [f"readout {n}" for n in (a, b) if n not in readouts]
+        if need:
+            return None, need
+        if readouts[b] <= 0:
+            return None, [f"readout {b} above zero (it is {readouts[b]:g}, so {f} is undefined)"]
+        return readouts[a] / readouts[b], []
+    if f in facts:
+        return facts[f], []
+    if f in readouts:
+        return readouts[f], []
+    return None, [f"fact {f} (true or false)" if f in fact_names else f"readout {f}"]
+
+
+def _out_of_range(judgment: dict, rules_feats: list[str], readouts: dict[str, float]) -> str | None:
+    """The first feature a rule uses whose value lies outside the range the rules were fitted on. A quotient is checked as a quotient when its
+    range was recorded; an older export only has ranges for the parts, so those are checked instead."""
+    ranges = judgment.get("basis", {}).get("observed_ranges", {})
+    for f in rules_feats:
+        if f.startswith(("changed_", "delta_")):
+            checks = {f.split("_", 1)[1]: None}
+        elif "=" in f:
+            continue
+        elif "/" in f:
+            a, b = f.split("/", 1)
+            if f in ranges:
+                checks = {f: readouts[a] / readouts[b] if a in readouts and readouts.get(b, 0) > 0 else None}
+            else:
+                checks = {a: None, b: None}
+        else:
+            checks = {f: None}
+        for name, value in checks.items():
+            value = readouts.get(name) if value is None else value
+            if name in ranges and value is not None:
+                lo, hi = ranges[name]
+                if not lo <= value <= hi:
+                    return f"{name} = {value:g} is outside the range seen ({lo:g} to {hi:g})"
+    return None
+
+
+def _names_in(feature: str) -> set[str]:
+    """The on-screen names, labels and facts a feature is built from: `a/b` -> a, b; `changed_x` -> x; `label=word` -> label."""
+    if feature.startswith(("changed_", "delta_")):
+        return {feature.split("_", 1)[1]}
+    return set(feature.split("/")) if "/" in feature else {feature.split("=", 1)[0]}
+
+
+def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: bool) -> dict:
+    raw = [r for r in (readouts, previous, cats, facts) if isinstance(r, dict)]
+    readouts, previous = _numbers("readouts", readouts), _numbers("previous readouts", previous)
+    facts, cats = _numbers("facts", facts, flags=True), _words(cats)
+    rules = judgment.get("rules", [])
+    parsed = [[(c, _COND.match(c)) for c in r["when"] if c != "always"] for r in rules]
+    used = list(dict.fromkeys(m["f"] for conds in parsed for _, m in conds if m))
+    fact_names = {slug(s["fact"]) for s in judgment.get("stated_by_person", []) if s.get("fact")}
+    known = fact_names | {p for n in judgment.get("basis", {}).get("observed_ranges", {}) for p in n.split("/")}
+    for f in used:
+        known |= _names_in(f)
+    unrecognised = list(dict.fromkeys(str(k) for r in raw for k in r if slug(str(k)) not in known))
+    if (far := _out_of_range(judgment, used, readouts)):
+        return _answer(ASK, far, unrecognised=unrecognised)
+    for rule, conds in zip(rules, parsed):
+        text = " and ".join(rule["when"])
+        unknown: list[str] = []
+        fires = True
+        for cond, m in conds:
+            if m is None:
+                unknown.append(f"a condition this version cannot read: {cond}")
+                continue
+            value, need = _feature(m["f"], readouts, previous, cats, facts, fact_names, first_check)
+            if value is None:
+                unknown += need
+            elif not ((value <= float(m["v"])) if m["op"] == "<=" else (value > float(m["v"]))):
+                fires = False
+                break
+        if not fires:
+            continue  # one false condition settles it, whatever else is unknown
+        if unknown:
+            return _answer(ASK, f"cannot tell whether `{text}` applies: it needs {', '.join(unknown)}", rule=text, missing=unknown, unrecognised=unrecognised)
+        status = rule.get("status")
+        why = []
+        if status is not None and status != "approved":
+            why.append(f"the rule is {status}: only a rule the person approved may drive an answer")
+        support = re.match(r"^(\d+)/(\d+)$", str(rule.get("support", "")))
+        correct, n = (int(support[1]), int(support[2])) if support else (0, 0)
+        if rule.get("thin_evidence", n < THIN_SUPPORT):
+            why.append(f"few examples behind it (seen {rule.get('support')})")
+        elif n and correct / n < MIN_FIT:
+            why.append(f"it fits only {correct}/{n} of its own examples")
+        if why:
+            return _answer(ASK, f"`{text}` applies, but " + "; ".join(why), suggested=rule["then"], rule=text, unrecognised=unrecognised, reviewed=status == "approved")
+        note = "" if status is not None else " (from an export with no review status: unreviewed)"
+        return _answer(rule["then"], f"matches: {text} (seen {rule['support']}){note}", rule=text, unrecognised=unrecognised, reviewed=status == "approved")
+    return _answer(ASK, "no rule matches", unrecognised=unrecognised)
+
+
+def judge(judgment: dict, readouts: dict[str, float], cats: dict[str, str] | None = None, previous: dict[str, float] | None = None, *,
+          facts: dict[str, bool] | None = None, first_check: bool = False, policy: str = "strict") -> dict:
+    """What the exported rules say about a situation. `judgment` is the "judgment" part of a skill.json.
+
+    `policy="strict"` (the default, for anything that acts on the answer): every condition is true, false or unknown. A rule with a false
+    condition is skipped; a rule whose conditions are all true fires; any other rule is unknown, and the search stops there with "ask a human"
+    and `missing` saying what to supply (a readout, the previous value of a readout, a stated fact, a word). It never skips an unknown rule,
+    which would fall through to a later rule and answer confidently on missing data. A rule that fires is answered only if it is approved
+    (a rule with no `status` at all comes from an old export and is applied, with "reviewed": False), has at least THIN_SUPPORT examples and
+    fits 80% of them; otherwise the answer is "ask a human" with the rule's action as `suggested`. Names are normalised (`Spikes` is `spikes`),
+    names that match nothing are returned in `unrecognised`. `facts` are things a person stated that the screen does not show (a fact not
+    given is unknown, not false). `first_check=True` means no check came before: changed_x and delta_x are 0. Input of the wrong type raises
+    InputError. Returns outcome, suggested, rule, reason, missing, unrecognised, reviewed.
+
+    `policy="research"` is the convention fitting uses (a missing value is minus infinity, so a `<=` always matches) and the one the published
+    numbers were produced with; it returns only outcome, rule and reason and ignores `facts` and `first_check`."""
+    if policy not in POLICIES:
+        raise InputError(f"policy must be one of {', '.join(POLICIES)}, not {policy!r}")
+    if policy == "research":
+        return evaluate_rules(judgment, situation_features(judgment, readouts, cats, previous), readouts)
+    return _judge_strict(judgment, readouts, cats, previous, facts, first_check)

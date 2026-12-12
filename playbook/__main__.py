@@ -159,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
     jd.add_argument("--readouts", required=True, help='numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')
     jd.add_argument("--cats", default="{}", help='words on screen now, as JSON, e.g. \'{"vendor": "known"}\'')
     jd.add_argument("--previous", default=None, help="the readouts at the previous check, as JSON, for the rules about change")
+    jd.add_argument("--facts", default="{}", help='things you state that the screen does not show, as JSON, e.g. \'{"warmup": false}\' (a fact not given is unknown, not false)')
+    jd.add_argument("--first-check", action="store_true", help="no check came before this one: changes count as 0")
+    jd.add_argument("--policy", choices=["strict", "research"], default="strict",
+                    help="strict (default): ask a human when something needed is missing, thin, unreviewed or out of range; research: the convention the published numbers used")
     pl = sub.add_parser("pilot", help="a pilot with a real person: make the case page, then turn their log into a report")
     pl.add_argument("action", choices=["make", "report", "elicit"], help="make: write the offline page; report: read the downloaded log; elicit: answer the questions about the choices the rule cannot explain")
     pl.add_argument("path", nargs="?", type=Path, help="report: the pilot_log.json the page downloaded")
@@ -181,14 +185,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "judge":
         import json as _json
 
-        from . import replay
+        from .judgment import InputError, judge
 
-        raw = _json.loads(args.rules.read_text(encoding="utf-8"))
-        judgment = raw.get("judgment", raw)
-        if "rules" not in judgment:
-            print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)
+        def _load(text: str, what: str):
+            try:
+                return _json.loads(text)
+            except ValueError as exc:
+                raise InputError(f"{what} is not valid JSON ({exc}); in a shell, wrap it in single quotes") from None
+
+        try:
+            try:
+                raw = _json.loads(args.rules.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise InputError(f"cannot read the rules file {args.rules}: {exc}") from None
+            judgment = raw.get("judgment", raw) if isinstance(raw, dict) else {}
+            if not isinstance(judgment, dict) or "rules" not in judgment:
+                print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)
+                return 1
+            out = judge(judgment, _load(args.readouts, "--readouts"), _load(args.cats, "--cats"), _load(args.previous, "--previous") if args.previous else None,
+                        facts=_load(args.facts, "--facts"), first_check=args.first_check, policy=args.policy)
+        except InputError as exc:
+            print(f"judge: {exc}", file=sys.stderr)
             return 1
-        out = replay.judge(judgment, _json.loads(args.readouts), _json.loads(args.cats), _json.loads(args.previous) if args.previous else None)
+        except (KeyError, TypeError, AttributeError) as exc:
+            print(f"judge: the rules file is not a well-formed judgment ({type(exc).__name__}: {exc}).", file=sys.stderr)
+            return 1
         print(_json.dumps(out))
         return 0
     try:
