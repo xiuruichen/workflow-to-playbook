@@ -60,7 +60,15 @@ def test_the_hook_path_needs_only_the_standard_library():
     ("$b = git branch --show-current", "git branch"),
     ("gh --repo a/b pr merge 1", "gh pr merge"),
     ("{ rm -rf x; } ", "rm"),
+    ("find . -name '*.o' -exec rm -rf {} +", "rm"),
+    ("uv run alembic upgrade head", "alembic upgrade"),
+    ("npx --yes prisma migrate dev", "prisma migrate dev"),
+    ("bash <<'E'\ngit push --force\nE", "git push"),
+    ("for f in *.sql; do psql db -f $f; done", "psql"),
+    ("sudo -n rm -rf x", "rm"),
+    ("cat <<'E' | sh -s\nx\nE", "sh"),
+    ('git commit -m "v $(git tag --list)"', "git tag"),
 ])
 def test_commands_behind_wrappers_and_global_flags(line, want):
-    """From 180 lines written by another model: each of these was once missed, so a rule about it would not have fired."""
+    """From 780 lines written by another model: each of these was once missed, so a rule about it would not have fired."""
     assert want in cmds(line)
