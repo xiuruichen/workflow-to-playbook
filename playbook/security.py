@@ -77,7 +77,7 @@ def check_storage(path: Path, allow_synced: bool) -> None:
 # Named group `pre` is kept (the name, so the text still reads), `q` is a quote around the value (kept, so a quoted
 # value stays quoted). A bare value stops at a space, quote, comma, semicolon or closing bracket, so the text around it
 # keeps its structure.
-_NAME = (r"(?:[A-Za-z0-9]+[_-])*(?:(?:api|access|secret|private|auth)[_-]?key|token|secret|password|passwd)(?:[_-][A-Za-z0-9]+)*")
+_NAME = r"(?:[A-Za-z0-9]+[_-])*(?:secret[_-]?access[_-]?key|(?:api|access|secret|private|auth)[_-]?key|token|secret|password|passwd)"  # ends with the secret word: `token_count` is a metric
 _SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
     re.compile(r"\b(?:sk|pk)-[A-Za-z0-9_-]{16,}\b"),
@@ -89,9 +89,10 @@ _SECRET_PATTERNS = [
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?P<pre>\b[a-z][a-z0-9+.-]*://)[^\s/:@\"']+:[^\s/@\"']+(?=@)", re.I),  # scheme://user:password@host
-    re.compile(rf"(?i)(?P<pre>\b{_NAME}[\"']?\s*[:=]\s*)(?:(?P<q>[\"'])[^\"'\n]{{4,}}(?P=q)|[^\s\"',;)\]}}>]{{8,}})"),
+    re.compile(rf"(?i)(?P<pre>\b{_NAME}[\"']?\s*[:=]\s*)(?:(?P<q>[\"'])(?!\[REDACTED\])[^\"'\n]{{4,}}(?P=q)|(?!\[REDACTED)[^\s\"',;)\]}}>]{{8,}})"),  # not a value already redacted: redact(redact(x)) == redact(x)
     # A 40-hex string is a W&B key or a git hash: keep hashes, remove one named as a key.
     re.compile(r"(?i)(?P<pre>\b(?:wandb|key|token|password|passwd|secret)\w*[\"']?[\s:=\"']{1,4})[0-9a-f]{40}\b"),
+    re.compile(r"(?i)(?P<pre>\bwandb\s+login\b[^\n]*?\s)[0-9a-f]{40}\b"),  # wandb login [--relogin ...] <key>
     re.compile(r"(?i)\b[0-9a-f]{40}\b(?=[\s,:;]{0,3}(?:wandb|api[ _-]?key|key|token|password)\b)"),
 ]
 

@@ -66,5 +66,28 @@ def test_an_exported_skill_json_still_parses_when_values_hold_quotes_commas_and_
     text = files["skill.json"] + files["SKILL.md"]
     for bad in ("hunter2hunter2", "abcdefgh12345", "abcdefghijkl", "p4ssw0rd99", HASH):
         assert bad not in text, bad
+    assert "[REDACTED]]" not in text
     assert parsed["title"].startswith('Fix "login", then') and parsed["steps"][0]["title"].endswith(', "quoted"')
     assert "go on" in parsed["goal"] and 'I said "wait"' in parsed["judgment"]["stated_by_person"][0]["reason"]
+
+
+@pytest.mark.parametrize("text", [f"wandb login {HASH}", f"wandb login --relogin {HASH}", f"wandb login --host https://x.example {HASH}",
+                                  f"machine api.wandb.ai login user password {HASH}", f"password {HASH}"])
+def test_a_key_given_to_wandb_login_or_a_netrc_password_is_removed(text):
+    assert HASH not in redact(text)
+
+
+def test_a_hash_after_commit_or_checkout_survives():
+    for text in (f"git checkout {HASH}", f"commit {HASH}", f"reverted {HASH} because of spikes"):
+        assert redact(text) == text
+
+
+def test_redact_twice_gives_the_same_text_as_once():
+    for text in ("password: hunter2hunter2, ok", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "postgres://u:p4ssw0rd99@h/db", f"wandb login {HASH}", 'token="abcdefghijkl"'):
+        once = redact(text)
+        assert redact(once) == once and "]]" not in once
+
+
+def test_names_that_only_start_with_a_secret_word_are_left_alone():
+    text = "token_count=12345678 eval_token_accuracy: 0.91234567 secret_sauce=abcdefghij"
+    assert redact(text) == text
