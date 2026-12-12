@@ -40,6 +40,7 @@ def add_parsers(sub) -> None:
     da = sub.add_parser("data", help="show everything stored (where, sizes, counts); --delete removes it, --delete-sample removes only the simulated sample")
     da.add_argument("--delete", action="store_true", help="delete the store's own files (asks you to type a word first)")
     da.add_argument("--delete-sample", action="store_true", help="delete the simulated sample checks and the rules learned while they were stored")
+    da.add_argument("--delete-check", metavar="ID", help="delete one check, for example one logged by mistake (`log` prints its id)")
     da.add_argument("--yes", action="store_true", help="do not ask")
     mc = sub.add_parser("mcp", help="run the MCP server (stdio) so a coding agent can call judge and log_decision; --install prints the line that registers it with Claude Code")
     mc.add_argument("--install", action="store_true", help="only print the `claude mcp add` command; nothing is registered or changed")
@@ -202,6 +203,10 @@ def _judge(args, say) -> int:
 def _data(args, ask, say) -> int:
     from . import store
 
+    if args.delete_check:
+        c = store.delete_check(args.delete_check)
+        say(f"Deleted check {c['id']} of run {c['run']} ({c['outcome']}). The rules still count it until you run `playbook learn`.")
+        return 0
     if args.delete_sample:
         n = store.delete_sample()
         say(f"Removed {n} simulated sample check(s) and the rules learned from them. Your own checks, if any, are untouched; run `playbook learn` again to learn from them." if n

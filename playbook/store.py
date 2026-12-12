@@ -266,7 +266,7 @@ def read_checks() -> list[dict]:
     return out
 
 
-def _check_names(records: list[dict], stored: list[dict]) -> None:
+def check_names(records: list[dict], stored: list[dict]) -> None:
     """Refuse a name that would mean two things: a number on one check and a stated fact on another (the rules could not tell them apart), or a readout
     called changed_x or delta_x, which are the names of computed features. A report by an agent that you have not confirmed cannot reserve a name."""
     from . import elicit
@@ -284,8 +284,9 @@ def _check_names(records: list[dict], stored: list[dict]) -> None:
                 raise StoreError(f"The fact {f!r} has the same name as a value you log, so one would replace the other. Give the fact another name; nothing was stored.")
         for n in sorted(facts & set(rec["readouts"])):
             if not any(n in c["readouts"] for c in trusted):  # else the name is a readout, and `learn` says the old fact was not used
+                said = next((c["id"] for c in trusted if n in c.get("facts", {})), None)
                 raise StoreError(f"{n!r} is already the name of a fact you state (true or false), so it cannot also be a number. Use --fact {n}, or give the number "
-                                 "another name; nothing was stored.")
+                                 "another name; nothing was stored." + (f" If that fact was a mistake, delete the check that has it: playbook data --delete-check {said}" if said else ""))
 
 
 def _is_number(v) -> bool:
@@ -316,7 +317,7 @@ def add_checks(records: list[dict]) -> int:
         have = {c["id"] for c in stored}
         new = [r for r in records if r["id"] not in have]
         if new:
-            _check_names(new, stored)
+            check_names(new, stored)
             _append_lines(path, [json.dumps(r, ensure_ascii=False) for r in new])
     return len(new)
 
@@ -329,6 +330,18 @@ def update_checks(change) -> None:
         records = read_checks()
         change(records)
         _write_unlocked(path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+
+
+def delete_check(check_id: str) -> dict:
+    """Remove one check for good and return it."""
+    found = next((c for c in read_checks() if c["id"] == check_id.strip()), None)
+    if found is None:
+        raise StoreError(f"No check has the id {check_id!r}. The id is printed when a check is logged and is in {checks_path()}. Nothing was deleted.")
+
+    def change(records):
+        records[:] = [c for c in records if c["id"] != found["id"]]
+    update_checks(change)
+    return found
 
 
 def last_check(run: str | None = None) -> dict | None:
@@ -444,7 +457,11 @@ def relabel(old: str, new: str) -> tuple[int, str]:
     if not old or not new:
         raise StoreError('Give both labels, for example: playbook relabel "Killed it" "Stop run"')
     new = NONE if new.casefold() in LEFT_ALONE else known_outcome(new) if new.casefold() != old.casefold() else new
-    was = NONE if old.casefold() in LEFT_ALONE else old
+    if new.casefold() == "ask a human":
+        raise StoreError(f"{new!r} is what judge says when it cannot tell, so it cannot be the name of an action.")
+    if old.casefold() in LEFT_ALONE:
+        raise StoreError("That would turn every check where you left the run alone into an action. To correct one check, delete it (playbook data --delete-check ID) and log it again.")
+    was = old
     if not any(c["outcome"].casefold() == was.casefold() for c in read_checks()):
         raise StoreError(f"No check has the label {old!r}. Labels in use: {', '.join(repr(k) for k in known_labels()) or 'none'}. Nothing was changed.")
     done = []
@@ -452,6 +469,7 @@ def relabel(old: str, new: str) -> tuple[int, str]:
     def change(records):
         for c in records:
             if c["outcome"].casefold() == was.casefold():
+                c.setdefault("logged_as", c["outcome"])  # what was written first, so that a merge can be traced
                 c["outcome"] = new
                 done.append(c["id"])
     update_checks(change)
@@ -473,7 +491,7 @@ def new_label_note(label: str) -> str | None:
 def known_outcome(label: str) -> str:
     """The label as already stored if it differs only in case ("stop run" -> "Stop run"), so one action is not two labels."""
     for c in read_checks():
-        if c["outcome"].casefold() == label.strip().casefold():
+        if c["outcome"].casefold() == label.strip().casefold() and (c.get("source") != "agent-reported" or c.get("confirmed")):
             return c["outcome"]
     return label
 

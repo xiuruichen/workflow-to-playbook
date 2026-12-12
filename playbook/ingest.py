@@ -127,7 +127,7 @@ _POINT_GROUPED = re.compile(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$")
 def _number_style(path: Path, rows: list[dict], sep: str, text_cols: set, notes: list[str]) -> None:
     """Look at the whole file before reading any number. `1.234` is 1234 to someone who writes 0,5 and 1.234 to everyone else: refuse it in a file that
     also has decimal commas, and where a comma or point could have meant the other thing, say in the summary how it was read."""
-    cells = [(n, c, v.strip()) for n, row in enumerate(rows, 2) for c, v in row.items() if c and c not in text_cols and isinstance(v, str)]
+    cells = [(n, c, v.strip().removesuffix("%").rstrip()) for n, row in enumerate(rows, 2) for c, v in row.items() if c and c not in text_cols and isinstance(v, str)]
     if sep == ",":
         if hit := next((v for _, _, v in cells if _COMMA_GROUPED.match(v)), None):
             notes.append(f"{path.name}: commas inside numbers were read as thousands separators ({hit} is {hit.replace(',', '')}).")
@@ -174,7 +174,7 @@ def _time(row: dict, col: str, decimal_comma: bool) -> float | None:
         raise store.UserError(f"column {col!r}: {exc}") from None
 
 
-def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_comma: bool = False, not_finite: dict | None = None) -> dict[str, float]:
+def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_comma: bool = False, not_finite: dict | None = None, percent: set | None = None) -> dict[str, float]:
     out = {}
     for c, raw in row.items():
         if c in skip or not c:
@@ -185,6 +185,8 @@ def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_com
             raise store.UserError(f"column {c!r}: {exc}") from None
         if v is not None:
             out[slug(c)] = v
+            if percent is not None and raw.strip().endswith("%"):
+                percent.add(slug(c))
         elif ignored is not None and isinstance(raw, str) and (text := raw.strip()):
             if text.lstrip("+-").casefold() in ("nan", "inf", "infinity"):
                 if not_finite is not None:
@@ -194,7 +196,9 @@ def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_com
     return out
 
 
-def _check_id(run: str, t: float, outcome: str, readouts: dict) -> str:
+def _check_id(run: str, t: float, outcome: str, readouts: dict, percent: set) -> str:
+    """Percent cells do not count: v0.2.0b1 skipped them, and a file imported then must not be added a second time now."""
+    readouts = {k: v for k, v in readouts.items() if k not in percent}
     return "i" + hashlib.sha1(json.dumps([run, t, outcome, sorted(readouts.items())]).encode()).hexdigest()[:12]
 
 
@@ -225,17 +229,18 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         _check_columns(cols, meta, path)
         for n, row in enumerate(rows, 2):  # file line numbers: the header is line 1
             out.read += 1
+            pct: set[str] = set()
             try:
                 t, outcome = _time(row, tcol, dc), _action(row.get(acol))
                 if outcome is None:
                     out.skip("blank action (nobody looked)")
                 elif t is None:
                     out.skip("time is not a number or an ISO date")
-                elif not (readouts := _readouts(row, meta, out.ignored, dc, out.not_finite)):
+                elif not (readouts := _readouts(row, meta, out.ignored, dc, out.not_finite, pct)):
                     out.skip("no numeric readouts")
                 else:
                     r = (row.get(rcol) or "").strip() if rcol else ""
-                    records.append((r or default_run, t, outcome, readouts))
+                    records.append((r or default_run, t, outcome, readouts, pct))
             except store.UserError as exc:
                 raise store.UserError(f"{path.name} line {n}, {exc} Nothing was imported.") from None
     else:
@@ -245,7 +250,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         if ct is None or ca is None:
             raise store.UserError(f"{Path(checks).name} needs a time column and an action column (action or did).")
         cdc = csep != ","
-        metrics: dict[str, list[tuple[float, dict]]] = {}
+        metrics: dict[str, list[tuple[float, dict, set]]] = {}
         meta = {tcol, acol, rcol, *book}
         _check_columns(mcols, meta, path)
         cbook = {c for c in ccols if c.lower() in BOOKKEEPING and c != ct}
@@ -255,15 +260,19 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         _check_columns(ccols, cmeta, Path(checks))
         for n, row in enumerate(mrows, 2):
             try:
-                t = _time(row, tcol, dc)
-                if t is not None and (readouts := _readouts(row, meta, out.ignored, dc, out.not_finite)):
-                    metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
+                t, mpct, nan = _time(row, tcol, dc), set(), {}
+                readouts = _readouts(row, meta, out.ignored, dc, nan, mpct) if t is not None else {}
+                for c, k in nan.items():
+                    out.not_finite[c] = out.not_finite.get(c, 0) + k
+                if readouts or nan:  # a row that says only nan is still the latest: an older number must not stand in for it
+                    metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts, mpct))
             except store.UserError as exc:
                 raise store.UserError(f"{path.name} line {n}, {exc} Nothing was imported.") from None
         for series in metrics.values():
             series.sort(key=lambda p: p[0])
         for n, row in enumerate(crows, 2):
             out.read += 1
+            pct: set[str] = set()
             try:
                 t, outcome = _time(row, ct, cdc), _action(row.get(ca))
                 r = ((row.get(cr) or "").strip() if cr else "") or default_run
@@ -273,11 +282,11 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                     out.skip("time is not a number or an ISO date")
                 else:
                     before = [m for m in metrics.get(r, []) if m[0] <= t]
-                    readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc, out.not_finite)}
+                    readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc, out.not_finite, pct)}
                     if not readouts:
-                        out.skip(f"no metrics for run {r} at or before that time")
+                        out.skip(f"the latest metrics of run {r} at that time say only nan" if before else f"no metrics for run {r} at or before that time")
                     else:
-                        records.append((r, t, outcome, readouts))
+                        records.append((r, t, outcome, readouts, pct | (before[-1][2] if before else set())))
             except store.UserError as exc:
                 raise store.UserError(f"{Path(checks).name} line {n}, {exc} Nothing was imported.") from None
     # A run name may not hold a slash (it is the separator in a check's session name), so `a/b` is stored as `a-b`. If the file also has a run `a-b`,
@@ -288,7 +297,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         if stored_as.setdefault(short, r) != r:
             raise store.UserError(f"The runs {stored_as[short]!r} and {r!r} would both be stored as {short!r} (a slash is not allowed in a run name), which would merge two runs. "
                                   "Rename one of them in the file.")
-    made = [store.make_check(r.replace("/", "-"), readouts, outcome, source="import", at=t, id=_check_id(r, t, outcome, readouts)) for r, t, outcome, readouts in records]
+    made = [store.make_check(r.replace("/", "-"), readouts, outcome, source="import", at=t, id=_check_id(r, t, outcome, readouts, pct)) for r, t, outcome, readouts, pct in records]
     unique = list({c["id"]: c for c in made}.values())
     out.duplicates = len(made) - len(unique)
     out.used, out.left_alone = len(unique), sum(c["outcome"] == NONE for c in unique)

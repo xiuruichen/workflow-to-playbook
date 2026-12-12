@@ -20,6 +20,12 @@ from .decisions import Decision
 DERIVED_PENALTY = 0.05  # as in induce.py: changed_x, delta_x and ratios must beat a plain readout by this much
 
 
+def cut_text(t: float, below: float, above: float) -> str:
+    """The threshold `t` between two neighbouring values, with as few digits (six or more) as still keep them apart. `judge` reads rules as text: at six
+    digits a cut between 1234564 and 1234565 became 1.23456e+06, which puts both on the same side."""
+    return next((s for p in range(6, 17) if below <= float(s := f"{t:.{p}g}") < above), repr(t))
+
+
 @dataclass
 class Leaf:
     label: str
@@ -33,12 +39,13 @@ class Rule:
     label: str
     n: int
     correct: int
+    shown: tuple[str, ...] = ()  # the thresholds as text, with enough digits (see cut_text)
 
     def matches(self, d: Decision) -> bool:
         return all((d.features.get(f, float("-inf")) <= t) if op == "<=" else (d.features.get(f, float("-inf")) > t) for f, op, t in self.conds)
 
     def texts(self) -> tuple[str, ...]:
-        return tuple(f"{f} {op} {t:g}" for f, op, t in self.conds)
+        return tuple(f"{f} {op} {s}" for (f, op, _), s in zip(self.conds, self.shown or [f"{t:g}" for _, _, t in self.conds]))
 
 
 @dataclass
@@ -122,10 +129,11 @@ def fit_rulelist(decisions: list[Decision], max_rules: int = 6, min_precision: f
     if not decisions:
         raise ValueError("no decisions to fit")
     features = sorted({k for d in decisions for k in d.features})
-    thresholds = {}
+    thresholds, texts = {}, {}
     for f in features:
         vals = sorted({d.features.get(f, float("-inf")) for d in decisions})
         thresholds[f] = [(a + b) / 2 if a != float("-inf") else b - 1.0 for a, b in zip(vals, vals[1:])]
+        texts.update({(f, t): cut_text(t, a, b) for t, a, b in zip(thresholds[f], vals, vals[1:])})
     remaining, rules = list(decisions), []
     default = Counter(d.outcome for d in decisions).most_common(1)[0][0]
     for _ in range(max_rules):
@@ -138,6 +146,7 @@ def fit_rulelist(decisions: list[Decision], max_rules: int = 6, min_precision: f
         if not candidates:
             break
         rule = max(candidates, key=lambda r: (r.correct, r.correct / r.n, -len(r.conds)))
+        rule.shown = tuple(texts[f, t] for f, _, t in rule.conds)
         rules.append(rule)
         remaining = [d for d in remaining if not rule.matches(d)]
         if not remaining:

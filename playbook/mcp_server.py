@@ -65,6 +65,9 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
     if data["judgment"]["basis"].get("includes_sample"):
         note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
     relied = {slug(str(k)): v for k, v in facts.items() if any(slug(str(k)) == _COND.match(c)["f"] for r in data["judgment"]["rules"] for c in r["when"] if _COND.match(c))} if isinstance(facts, dict) else {}
+    if relied:  # only if the answer would have been another without them
+        bare = apply_rules(data["judgment"], readouts, words, previous, first_check=first_check)
+        relied = relied if (bare["outcome"], bare["rule"]) != (out["outcome"], out["rule"]) else {}
     if relied:  # a small model was seen to pass a fact nobody had stated
         said = ", ".join(f"{k} = {'true' if v else 'false'}" for k, v in relied.items())
         note = ((note + " ") if note else "") + f"This answer relies on what you passed as a fact ({said}). If the engineer did not say so about this run, call again without it."

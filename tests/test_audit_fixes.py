@@ -264,7 +264,7 @@ def test_the_judge_description_gives_no_fact_to_copy_and_the_answer_names_the_fa
     store.write_json(store.judgment_path(), data)
     out = mcp_server.advise({"spikes": 3, "batch_size": 256}, facts={"warmup": False}, first_check=True)
     assert "warmup = false" in out["note"] and "call again without it" in out["note"]
-    assert "warmup" not in (mcp_server.advise({"spikes": 0, "batch_size": 256}, first_check=True)["note"] or "")
+    assert "warmup" not in (mcp_server.advise({"spikes": 0, "batch_size": 256}, facts={"warmup": True}, first_check=True)["note"] or "")
 
 
 # ------------------------------------------------------------------ real logs are messy: one action under several names, percents, NaN cells
@@ -298,3 +298,69 @@ def test_percent_cells_are_numbers_and_nan_cells_are_reported_not_called_text(ho
     out = ingest.ingest(f)
     assert [c["readouts"] for c in store.read_checks()] == [{"gpu": 96.0, "loss": 0.5}, {"gpu": 12.0}, {"gpu": 97.0}]
     assert out.ignored == {"note"} and out.not_finite == {"loss": 1} and "--fact loss_is_nan" in out.summary()
+
+
+# ------------------------------------------------------------------ found by the last check before v0.2.0b2
+
+@pytest.mark.parametrize("fit", [induce.fit, __import__("playbook.rulelist", fromlist=["x"]).fit_rulelist])
+def test_a_rule_about_large_numbers_keeps_enough_digits(fit):
+    ds = [Decision(f"s{i}", 0, 0, "", {}, "Stop" if i % 10 >= 5 else "none", features={"tokens": 1234560.0 + i % 10}) for i in range(60)]
+    conds = [c for cs, _ in induce.leaves(fit(ds)) for c in cs]
+    assert conds and all(1234564 <= float(c.split()[-1]) < 1234565 for c in conds)
+
+
+def test_large_numbers_are_judged_on_the_right_side(home):
+    store.add_checks([store.make_check(f"r{i}", {"tokens": 1234560 + i % 10}, "Stop run" if i % 10 >= 5 else "none", at=i) for i in range(60)])
+    learn.learn(lambda *_: None)
+    review.approve_all(lambda *_: None)
+    assert [mcp_server.advise({"tokens": 1234560 + k})["outcome"] for k in range(10)] == ["none"] * 5 + ["Stop run"] * 5
+
+
+def test_a_file_with_percents_imported_by_the_first_beta_is_not_added_twice(home, tmp_path):
+    f = tmp_path / "c.csv"
+    f.write_text("run,time,action,loss,gpu\na,1,none,0.5,96%\n", encoding="utf-8")
+    old = "i" + __import__("hashlib").sha1(json.dumps(["a", 1.0, "none", [("loss", 0.5)]]).encode()).hexdigest()[:12]
+    store.add_checks([store.make_check("a", {"loss": 0.5}, "none", source="import", at=1, id=old)])
+    assert ingest.ingest(f).added == 0
+
+
+def test_a_fact_logged_by_mistake_can_be_deleted(home, capsys):
+    bad = store.log_check("a", {"loss": 1}, "nothing", facts={"spikes": True})
+    with pytest.raises(store.StoreError, match=bad["id"]):
+        store.log_check("a", {"loss": 1, "spikes": 3}, "Stop run")
+    assert _cli("data", "--delete-check", bad["id"]) == 0 and not store.read_checks()
+    store.log_check("a", {"loss": 1, "spikes": 3}, "Stop run")
+    assert _cli("data", "--delete-check", "nope") == 1
+
+
+def test_confirming_an_agent_report_may_not_give_a_name_two_meanings(home):
+    store.log_check("a", {"loss": 1, "warmup": 1}, "Stop run", source="agent-reported", confirmed=False)
+    store.log_check("b", {"loss": 1}, "nothing", facts={"warmup": True})
+    said = []
+    review.confirm_agent_checks(lambda q: "y" if "my decision" in q else "", said.append)
+    assert any("was not confirmed" in s for s in said) and not next(c for c in store.read_checks() if c["run"] == "a")["confirmed"]
+
+
+def test_nan_is_not_replaced_by_an_older_number(home, tmp_path):
+    m, c = tmp_path / "m.csv", tmp_path / "c.csv"
+    m.write_text("run,time,loss\na,1,0.5\na,2,nan\n", encoding="utf-8")
+    c.write_text("run,time,action\na,1,none\na,2,Stop run\n", encoding="utf-8")
+    out = ingest.ingest(m, c)
+    assert out.used == 1 and "say only nan" in out.summary() and out.not_finite == {"loss": 1}
+
+
+def test_a_percent_sign_does_not_hide_an_ambiguous_number(home, tmp_path):
+    f = tmp_path / "c.csv"
+    f.write_text("run;time;action;tokens;gpu\na;1;none;1.234;0,5%\n", encoding="utf-8")
+    with pytest.raises(store.UserError, match="1.234"):
+        ingest.ingest(f)
+
+
+def test_relabel_refuses_what_would_lose_information_and_keeps_the_first_label(home):
+    store.log_check("z", {"a": 1}, "STOP RUN", source="agent-reported", confirmed=False)
+    store.log_check("a", {"a": 1}, "Killed it")
+    for old, new in (("nothing", "Stop run"), ("Killed it", "ask a human")):
+        with pytest.raises(store.StoreError):
+            store.relabel(old, new)
+    assert store.relabel("killed it", "Stop run") == (1, "Stop run")
+    assert store.read_checks()[-1]["logged_as"] == "Killed it"

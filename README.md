@@ -4,6 +4,14 @@ This tool learns, from your own past decisions, when you stop, restart or leave 
 
 **Status: beta.** When v0.2.0b2 was released, no one outside the project had used it, and every result so far came from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
 
+## Is it worth your time?
+
+Probably, if you watch runs often, use a coding agent, and act on numbers you could name. Probably not if you decide from the shape of a curve, or if every decision is different. In tests with made-up engineers ([what was measured](docs/does-it-help.md)):
+
+- A one-number habit was learned from about 20 logged checks, and one with an exception from about 100. Rules were scored on later runs they had not seen.
+- When the decisions followed no pattern, it asked a human instead of inventing a rule.
+- A small local model went from 1 of 30 decisions right with the rules as text to 29 of 30 with the `judge` tool. Claude Sonnet got 30 of 30 from the pasted log alone, so with a strong model the gain is not accuracy: it is that you approve what the agent relies on, and that it asks when something is missing.
+
 ## Install (about 2 minutes)
 
 You need Python 3.10 or newer. The install is one file from a GitHub release (the package is not on PyPI, so `pip install workflow-to-playbook` will not find it, and you should not install a package of that name from there). It needs no GPU, no API key and no screen recording.
@@ -52,7 +60,7 @@ playbook agents-md          # in your project folder: adds to CLAUDE.md the inst
 
 The printed line registers the server for every project (`--scope user`). To remove it later: `claude mcp remove playbook -s user`. The block in `CLAUDE.md` lists no rules, so it cannot go out of date; the rules live in the tool and are read on every call.
 
-Claude Code then has two tools. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
+Claude Code then has two tools. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, it failed on checks left out when the rules were fitted, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
 
 With the sample still stored, try this in Claude Code (any folder):
 
@@ -84,6 +92,8 @@ Files separated by semicolons, tabs or bars are read as such, and a decimal comm
 
 Write numbers plainly (`0.5`, `1234`). Files with decimal commas or thousands separators are read when the meaning is certain and refused when it is not; the import summary says how they were read, so check it. Write a time zone in ISO times (`2026-01-05T10:00Z`) or leave it out everywhere; without one your computer's local time is assumed.
 
+The summary lists the actions it found. `kill`, `Killed it` and `terminated` are three different actions to the rules, so merge the ones that mean the same: `playbook relabel "Killed it" kill`, or `playbook relabel "left it" nothing`. A cell that says `NaN` is left out; if a NaN loss is why you stopped, record it as a fact (`--fact loss_is_nan`).
+
 A blank `action` means nobody looked and the row is skipped; only `none` or `nothing` is a decision to leave the run alone. A metrics export with thousands of rows nobody looked at cannot be used on its own, because it would teach false rules.
 
 Then `playbook learn`, `playbook review` (approve, edit, reject or skip each rule, then answer questions about checks no rule explains), and `playbook learn` again after you log corrections. A rule that changes after learning goes back to unreviewed, and unreviewed or rejected rules only ever make `judge` ask.
@@ -111,6 +121,7 @@ Everything stays on your computer. Checks, answers and rules are plain text file
 
 ## More
 
+- [Does it help?](docs/does-it-help.md): tests on simulated engineers and what they leave open.
 - [Research write-up](docs/research.md): the method, the experiments and what failed. [Results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
 - The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"`.
 - MIT license ([LICENSE](LICENSE)).

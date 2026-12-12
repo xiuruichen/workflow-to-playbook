@@ -139,7 +139,7 @@ def majority_accuracy(decisions: list[Decision]) -> float | None:
 
 
 def _record_tested(judgment: dict, decisions: list[Decision]) -> None:
-    """Per rule, `tested`: of the checks it decides, how many the same kind of fit predicts right when that check is left out. A rule's support is counted on
+    """Per rule, `tested`: of the checks it decides, how many have its outcome and are also predicted right by the same kind of fit when left out of it. A rule's support is counted on
     the checks it was fitted to, and enough readouts can fit any noise; this count cannot be flattered that way, so `judge` relies on it."""
     missed = {u["session"] for u in judgment["unexplained"]}
     left = list(decisions)
@@ -147,7 +147,7 @@ def _record_tested(judgment: dict, decisions: list[Decision]) -> None:
         fired = [d for d in left if matches(rule["when"], d)]
         gone = {id(d) for d in fired}
         left = [d for d in left if id(d) not in gone]
-        rule["tested"] = f"{sum(d.session not in missed for d in fired)}/{len(fired)}"
+        rule["tested"] = f"{sum(d.outcome == rule["then"] and d.session not in missed for d in fired)}/{len(fired)}"
 
 
 def rule_key(when: list[str], then: str) -> str:

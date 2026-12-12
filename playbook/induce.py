@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 
 from .decisions import NONE, Decision, add_ratio_pairs, ratio_pairs
-from .rulelist import RuleList, fit_rulelist  # noqa: F401  (a rule list is accepted wherever a tree is)
+from .rulelist import RuleList, cut_text, fit_rulelist  # noqa: F401  (a rule list is accepted wherever a tree is)
 
 MAX_DEPTH = 3
 MIN_LEAF = 2
@@ -40,6 +40,7 @@ class Node:
     threshold: float | None = None
     low: "Node | None" = None  # feature <= threshold
     high: "Node | None" = None
+    cut: str = ""  # the threshold as text, with enough digits (see rulelist.cut_text)
 
     @property
     def leaf(self) -> bool:
@@ -131,6 +132,7 @@ def _build(rows: list[Decision], depth: int, max_depth: int, min_leaf: int, look
     lo_rows = [d for d in rows if d.features.get(f, float("-inf")) <= thr]
     hi_rows = [d for d in rows if d.features.get(f, float("-inf")) > thr]
     node.feature, node.threshold = f, thr
+    node.cut = cut_text(thr, max(d.features.get(f, float("-inf")) for d in lo_rows), min(d.features.get(f, float("-inf")) for d in hi_rows))
     node.low = _build(lo_rows, depth + 1, max_depth, min_leaf, lookahead)
     node.high = _build(hi_rows, depth + 1, max_depth, min_leaf, lookahead)
     return node
@@ -157,8 +159,8 @@ def leaves(tree: Node, conds: tuple[str, ...] = ()) -> list[tuple[tuple[str, ...
         return tree.leaves()
     if tree.leaf:
         return [(conds, tree)]
-    return (leaves(tree.low, (*conds, f"{tree.feature} <= {tree.threshold:g}"))
-            + leaves(tree.high, (*conds, f"{tree.feature} > {tree.threshold:g}")))
+    return (leaves(tree.low, (*conds, f"{tree.feature} <= {tree.cut or format(tree.threshold, 'g')}"))
+            + leaves(tree.high, (*conds, f"{tree.feature} > {tree.cut or format(tree.threshold, 'g')}")))
 
 
 def predict(tree: Node, d: Decision) -> str:
@@ -199,8 +201,8 @@ def rules(tree: Node, prefix: str = "") -> list[str]:
     if tree.leaf:
         return [f"{prefix or 'always'} -> {tree.label} ({tree.correct}/{tree.n})"]
     glue = f"{prefix} and " if prefix else ""
-    return (rules(tree.low, f"{glue}{tree.feature} <= {tree.threshold:g}")
-            + rules(tree.high, f"{glue}{tree.feature} > {tree.threshold:g}"))
+    return (rules(tree.low, f"{glue}{tree.feature} <= {tree.cut or format(tree.threshold, 'g')}")
+            + rules(tree.high, f"{glue}{tree.feature} > {tree.cut or format(tree.threshold, 'g')}"))
 
 
 def disagreements(decisions: list[Decision], max_depth: int = MAX_DEPTH, min_leaf: int = MIN_LEAF,
