@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import elicit, learn, store
 from .decisions import NONE, Decision, add_ratio_pairs
+from .judgment import holds_up
 from .security import redact
 
 STATUSES = ("approved", "rejected", "unreviewed")
@@ -34,7 +35,9 @@ def _then(r: dict) -> str:
 def describe(rule: dict) -> str:
     """One rule in plain words."""
     when = " and ".join(rule["when"]).replace("always", "in any other case")
-    return f"If {when}: {_then(rule)}.   (seen {rule['support']}{', few examples' if rule['thin_evidence'] else ''})"
+    tested = rule.get("tested")
+    note = ", few examples" if rule["thin_evidence"] else "" if holds_up(rule) else f", weak: right on only {tested} it had not seen, so judge will ask even if you approve it"
+    return f"If {when}: {_then(rule)}.   (seen {rule['support']}{note})"
 
 
 def evaluation_decisions(judgment: dict) -> list[Decision]:

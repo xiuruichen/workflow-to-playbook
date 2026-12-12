@@ -234,6 +234,20 @@ def _words(given) -> dict[str, str]:
     return {slug(str(k)): v.strip().lower() for k, v in given.items()}
 
 
+def holds_up(rule: dict) -> bool:
+    """False if the rule was tested on checks left out of the fit and was right on fewer than MIN_FIT of them. An edited rule is the engineer's own
+    statement, so the test of the fitted one does not apply; a file written before v0.2.0b2 has no test and is not judged by it."""
+    m = re.match(r"^(\d+)/(\d+)$", str(rule.get("tested", "")))
+    return bool(rule.get("edited")) or m is None or int(m[2]) == 0 or int(m[1]) / int(m[2]) >= MIN_FIT
+
+
+def beats_guessing(judgment: dict) -> bool:
+    """False if, on the later checks kept aside, the rules did worse than always giving the most common answer."""
+    b = judgment.get("basis", {})
+    base, got = b.get("always_most_common_on_later"), b.get("accuracy_on_later_decisions")
+    return base is None or got is None or got >= base - 1e-3  # `got` is stored rounded
+
+
 def _answer(outcome: str, reason: str, *, suggested=None, rule=None, missing=(), unrecognised=(), reviewed=None) -> dict:
     return {"outcome": outcome, "suggested": suggested, "rule": rule, "reason": reason, "missing": list(dict.fromkeys(missing)),
             "unrecognised": list(unrecognised), "reviewed": reviewed}
@@ -366,6 +380,10 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
             why.append(f"few examples behind it (seen {rule.get('support')})")
         elif n and correct / n < MIN_FIT:
             why.append(f"it fits only {correct}/{n} of its own examples")
+        elif not holds_up(rule):
+            why.append(f"it was right on only {rule['tested']} checks it had not seen, so it may be chance")
+        elif not rule.get("edited") and not beats_guessing(judgment):
+            why.append("on later checks these rules did worse than always giving the most common answer, so they may be chance")
         if why:
             return _answer(ASK, f"`{text}` applies, but " + "; ".join(why), suggested=rule["then"], rule=text, unrecognised=unrecognised, reviewed=status == "approved")
         note = "" if status is not None else " (from an export with no review status: unreviewed)"
@@ -381,8 +399,8 @@ def judge(judgment: dict, readouts: dict[str, float], cats: dict[str, str] | Non
     condition is skipped; a rule whose conditions are all true fires; any other rule is unknown, and the search stops there with "ask a human"
     and `missing` saying what to supply (a readout, the previous value of a readout, a stated fact, a word). It never skips an unknown rule,
     which would fall through to a later rule and answer confidently on missing data. A rule that fires is answered only if it is approved
-    (a rule with no `status` at all comes from an old export and is applied, with "reviewed": False), has at least THIN_SUPPORT examples and
-    fits 80% of them; otherwise the answer is "ask a human" with the rule's action as `suggested`. Names are normalised (`Spikes` is `spikes`),
+    (a rule with no `status` at all comes from an old export and is applied, with "reviewed": False), has at least THIN_SUPPORT examples,
+    fits 80% of them and predicts 80% of them when they are left out of the fit (`tested`); otherwise the answer is "ask a human" with the rule's action as `suggested`. Names are normalised (`Spikes` is `spikes`),
     names that match nothing are returned in `unrecognised`. `facts` are things a person stated that the screen does not show (a fact not
     given is unknown, not false). `first_check=True` means no check came before: changed_x and delta_x are 0. Input of the wrong type raises
     InputError. Returns outcome, suggested, rule, reason, missing, unrecognised, reviewed.

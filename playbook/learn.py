@@ -11,7 +11,7 @@ The pipeline, in order:
    when fitting, and stays unknown when judging.
 3. Measure drift **within runs** (loss falls inside a run; pooling all checks in one list hides that) and drop the raw value of a drifting readout,
    keeping its `changed_x` flag. When scoring, drift is measured on the earliest 70% only, so the held-out 30% never decides which features are used.
-4. Fit with `induce.fit_auto` (the plain tree, or ratio features / lookahead / a rule list if cross-validation says they are clearly better).
+4. Fit with `induce.fit_auto` (the plain tree, or ratio features / a rule list if cross-validation says they are clearly better).
    Every feature a rule uses is one `judge` can compute: a readout, `changed_x`, `delta_x`, `label=word`, `a/b`, or a stated fact.
 5. Write `judgment.json` (schema version, rule version, review status per rule), keeping the previous version. Reviews are re-applied only to rules
    whose text and outcome are unchanged; a rule that changed goes back to unreviewed.
@@ -21,15 +21,19 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime
 
 from . import elicit, induce, mlfeatures, store
 from .decisions import NONE, Decision, _recurring_categories, slug
-from .judgment import _COND, THIN_SUPPORT, _names_in, build_judgment
+from .judgment import _COND, THIN_SUPPORT, _names_in, beats_guessing, build_judgment, holds_up
 
 MIN_DECISIONS = 6
 THIN_DECISIONS = 40
+# What `learn` chooses from: `induce.AUTO_MENU` without the two lookahead trees. With eight readouts, 70 checks and a person who sometimes slips, they took
+# about a minute; without them the rules answer later runs just as well (scripts/usefulness.py). The published runs use the full menu.
+MENU = tuple(m for m in induce.AUTO_MENU if m[1] != "lookahead")
 COMPOUND_DECISIONS = 100
 TRAIN_FRACTION = 0.7
 SCHEMA_VERSION = 1
@@ -122,7 +126,28 @@ def held_out_accuracy(decisions: list[Decision]) -> float | None:
     train, names = prepare(decisions[:cut])
     test = _copies(decisions[cut:])
     _drop(test, names)
-    return induce.fit_auto(train).accuracy(test)
+    return induce.fit_auto(train, menu=MENU).accuracy(test)
+
+
+def majority_accuracy(decisions: list[Decision]) -> float | None:
+    """What always giving the most common outcome of the earliest 70% scores on the rest: rules that do not beat it have found nothing."""
+    if len(decisions) < 10:
+        return None
+    cut = max(1, int(len(decisions) * TRAIN_FRACTION))
+    common = Counter(d.outcome for d in decisions[:cut]).most_common(1)[0][0]
+    return sum(d.outcome == common for d in decisions[cut:]) / (len(decisions) - cut)
+
+
+def _record_tested(judgment: dict, decisions: list[Decision]) -> None:
+    """Per rule, `tested`: of the checks it decides, how many the same kind of fit predicts right when that check is left out. A rule's support is counted on
+    the checks it was fitted to, and enough readouts can fit any noise; this count cannot be flattered that way, so `judge` relies on it."""
+    missed = {u["session"] for u in judgment["unexplained"]}
+    left = list(decisions)
+    for rule in judgment["rules"]:
+        fired = [d for d in left if matches(rule["when"], d)]
+        gone = {id(d) for d in fired}
+        left = [d for d in left if id(d) not in gone]
+        rule["tested"] = f"{sum(d.session not in missed for d in fired)}/{len(fired)}"
 
 
 def rule_key(when: list[str], then: str) -> str:
@@ -249,11 +274,13 @@ def build(checks: list[dict], answers: list[elicit.Answer]) -> tuple[dict, list[
                          "Add checks where you did something different, including times you looked and left the run alone.")
     held = held_out_accuracy(decisions)
     fitted, dropped = prepare(decisions)
-    auto = induce.fit_auto(fitted)
+    auto = induce.fit_auto(fitted, menu=MENU)
     unusable = unusable_facts(checks, answers)
     answers = [replace(a, fact=None) if a.fact and (not slug(a.fact) or slug(a.fact) in unusable) else a for a in answers]  # the words are kept, the name is not a fact
     stated = {f: sum(bool(c.get("facts", {}).get(f)) for c in checks) for f in sorted({slug(k) for c in checks for k in c.get("facts", {})}) if f not in unusable}
     judgment = build_judgment(fitted, answers, auto=auto, held_out=held, runs=len({run_of(d) for d in fitted}), stated_facts=stated)
+    _record_tested(judgment, auto.prepare(decisions))
+    judgment["basis"]["always_most_common_on_later"] = majority_accuracy(decisions)
     judgment["basis"]["dropped_drifting"] = sorted(dropped)
     judgment["basis"]["fitted_with"] = auto.choice
     judgment["basis"]["includes_sample"] = any(store.is_sample(c) for c in checks)  # simulated checks from `playbook sample` are in these rules
@@ -283,13 +310,18 @@ def learn(say=print) -> dict:
             + ". To learn only from your own, run: playbook data --delete-sample, then playbook learn.")
     say(f"Fitted with {b['fitted_with']}. Fits {b['fits_observed_decisions']:.0%} of your checks"
         + (f"; on the latest 30% it had not seen: {b['accuracy_on_later_decisions']:.0%}." if b["accuracy_on_later_decisions"] is not None else "."))
+    base = b["always_most_common_on_later"]
+    if not beats_guessing(judgment):
+        say(f"Warning: always giving your most common answer would get {base:.0%} of those, so these rules have not shown that they predict you, and `judge` "
+            "will ask instead of answering. Log more checks, and log the numbers you really look at (a few that matter, not every metric).")
     if notes["dropped"]:
         say(f"Ignored values that only drift within a run: {', '.join(sorted(notes['dropped']))}.")
     for name, where in notes["unusable"].items():
         say(f"The fact {name!r} ({where}) was not used: that is already the name of a value you log, so it would have replaced the number. State it again under another name.")
     say("Rules (nothing drives an answer until you approve it with `playbook review`):")
     for i, r in enumerate(judgment["rules"], 1):
-        thin = "  [few examples]" if r["thin_evidence"] else ""
+        tested = r.get("tested")
+        thin = "  [few examples]" if r["thin_evidence"] else "" if holds_up(r) else f"  [weak: right on only {tested} checks it had not seen, so judge will ask]"
         say(f"  {i}. if {' and '.join(r['when'])}: {'leave it alone' if r['then'] == NONE else r['then']}  (seen {r['support']}, {r['status']}){thin}")
     if judgment["unexplained"]:
         say(f"{len(judgment['unexplained'])} of your checks no rule explains; `playbook review` asks about them.")

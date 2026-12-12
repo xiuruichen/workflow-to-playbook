@@ -74,24 +74,38 @@ def _penalty(f: str) -> float:
 
 def _grow(rows: list[Decision], target: str, features: list[str], thresholds: dict[str, list[float]], min_cover: int,
           min_precision: float, max_conds: int) -> Rule | None:
-    """One rule for `target`: add the threshold condition that makes the covered rows purest, until precise enough."""
-    covered, conds = rows, []
-    best_prec = sum(r.outcome == target for r in rows) / len(rows)
+    """One rule for `target`: add the threshold condition that makes the covered rows purest, until precise enough.
+    A set of rows is an integer with one bit per row, so that counting what a condition covers is one AND and a bit count."""
+    everyone = covered = (1 << len(rows)) - 1
+    hits = sum(1 << i for i, r in enumerate(rows) if r.outcome == target)
+    below: dict[str, list[int]] = {}  # feature -> for each threshold, the rows at or under it
+    for f in features:
+        order = sorted((r.features.get(f, float("-inf")), i) for i, r in enumerate(rows))
+        at, mask, masks = 0, 0, []
+        for t in thresholds[f]:
+            while at < len(order) and order[at][0] <= t:
+                mask |= 1 << order[at][1]
+                at += 1
+            masks.append(mask)
+        below[f] = masks
+    conds: list[tuple[str, str, float]] = []
+    best_prec = hits.bit_count() / len(rows)
     for _ in range(max_conds):
-        pick = None
+        pick, size = None, covered.bit_count()
         for f in features:
-            for t in thresholds[f]:
+            cost = _penalty(f)
+            for t, mask in zip(thresholds[f], below[f]):
                 for op in ("<=", ">"):
-                    sub = [r for r in covered if ((r.features.get(f, float("-inf")) <= t) if op == "<=" else (r.features.get(f, float("-inf")) > t))]
-                    if len(sub) < min_cover or len(sub) == len(covered):
+                    sub = covered & (mask if op == "<=" else everyone ^ mask)
+                    n = sub.bit_count()
+                    if n < min_cover or n == size:
                         continue
-                    pos = sum(r.outcome == target for r in sub)
+                    pos = (sub & hits).bit_count()
                     if pos < min_cover:
                         continue
-                    score = (pos + 0.5) / (len(sub) + 1) - _penalty(f)  # smoothed precision
-                    key = (score, pos, -len(conds))
+                    key = ((pos + 0.5) / (n + 1) - cost, pos)  # smoothed precision
                     if pick is None or key > pick[0]:
-                        pick = (key, f, op, t, sub, pos / len(sub))
+                        pick = (key, f, op, t, sub, pos / n)
         if pick is None or pick[5] <= best_prec - 1e-9 and conds:
             break
         _, f, op, t, covered, best_prec = pick
@@ -100,8 +114,8 @@ def _grow(rows: list[Decision], target: str, features: list[str], thresholds: di
             break
     if not conds:
         return None
-    pos = sum(r.outcome == target for r in covered)
-    return Rule(tuple(conds), target, len(covered), pos) if pos / len(covered) >= min_precision and pos >= min_cover else None
+    n, pos = covered.bit_count(), (covered & hits).bit_count()
+    return Rule(tuple(conds), target, n, pos) if pos / n >= min_precision and pos >= min_cover else None
 
 
 def fit_rulelist(decisions: list[Decision], max_rules: int = 6, min_precision: float = 0.9, min_cover: int = 2, max_conds: int = 3) -> RuleList:

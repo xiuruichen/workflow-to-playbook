@@ -206,3 +206,50 @@ def test_an_unreadable_env_file_falls_back_to_the_defaults(monkeypatch, capsys):
         assert ".env" in capsys.readouterr().err
     finally:
         config.get_settings.cache_clear()
+
+
+# ------------------------------------------------------------------ rules that fit noise (found with scripts/usefulness.py)
+
+def _bench():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("usefulness", Path(__file__).resolve().parent.parent / "scripts" / "usefulness.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_an_engineer_who_acts_at_random_gets_questions_not_answers(monkeypatch):
+    """Rules fitted to noise look right on the checks they were fitted to. Before this was tested, 70% of later checks got an answer, 64% of them right."""
+    monkeypatch.setenv("PLAYBOOK_HOME", "unused")  # restored afterwards; each trial uses its own folder
+    u = _bench()
+    rows = [u.trial(u.no_habit, 40, s) for s in range(3)]
+    assert sum(r["answered"] for r in rows) / 3 < 0.2
+
+
+def test_a_real_habit_is_answered_and_right_on_runs_never_seen(monkeypatch):
+    monkeypatch.setenv("PLAYBOOK_HOME", "unused")
+    u = _bench()
+    rows = [u.trial(u.spikes_unless_changed, 100, s) for s in range(3)]
+    assert sum(r["answered"] for r in rows) / 3 > 0.8 and min(r["right"] for r in rows) > 0.9
+
+
+def test_a_rule_that_fails_on_checks_left_out_only_suggests(sample):
+    data = store.read_judgment()
+    rule = data["judgment"]["rules"][1]
+    assert rule["tested"] and mcp_server.advise({"spikes": 3, "batch_size": 256}, first_check=True)["outcome"] == "Stop run"
+    rule["tested"] = "20/31"
+    store.write_json(store.judgment_path(), data)
+    out = mcp_server.advise({"spikes": 3, "batch_size": 256}, first_check=True)
+    assert out["outcome"] == "ask a human" and out["suggested"] == "Stop run" and "20/31" in out["reason"]
+    rule["edited"] = True  # the engineer wrote the rule: their word, not a fit
+    store.write_json(store.judgment_path(), data)
+    assert mcp_server.advise({"spikes": 3, "batch_size": 256}, first_check=True)["outcome"] == "Stop run"
+
+
+def test_the_fast_rule_list_counts_a_missing_value_as_below_every_threshold():
+    from playbook.rulelist import fit_rulelist
+
+    ds = [Decision(f"s{i}", 0, 0, "", {}, "Stop" if i % 3 == 0 else "none", features={"x": 5.0 + i} if i % 3 == 0 else {"y": float(i)}) for i in range(30)]
+    assert [r.texts() for r in fit_rulelist(ds).rules] == [("x > 4",)]
