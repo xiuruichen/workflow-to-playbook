@@ -247,6 +247,16 @@ def test_unexplained_cases_come_from_the_kind_of_model_that_was_chosen(home, mon
     assert set(seen) == {"rulelist"}
 
 
+def test_a_logged_readout_no_rule_uses_is_not_called_unrecognised(home):
+    store.add_checks(sim_checks(70))
+    j = learn.build([c for c in store.read_checks()], [])[0]
+    assert "loss" in j["basis"]["readouts_seen"] and "loss" not in j["basis"]["observed_ranges"]
+    for r in j["rules"]:
+        r["status"] = "approved"
+    out = judge(j, {"spikes": 0, "loss": 1.0, "typo_name": 3}, first_check=True)
+    assert out["unrecognised"] == ["typo_name"]
+
+
 def test_a_word_never_seen_in_fitting_makes_judge_ask():
     j = {"basis": {"observed_ranges": {}, "words_seen": {"vendor": ["known", "new"]}},
          "rules": [{"when": ["vendor=known > 0.5"], "then": "Approve", "support": "20/20", "thin_evidence": False, "status": "approved"},

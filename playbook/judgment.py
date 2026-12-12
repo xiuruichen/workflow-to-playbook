@@ -84,6 +84,7 @@ def build_judgment(decisions: list[Decision], answers: list[Answer] | None = Non
             "observed_ranges": {n: [min(d.readouts[n] for d in decisions if n in d.readouts),
                                     max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names},
             "feature_ranges": _ratio_ranges(decisions, tree),  # separate from observed_ranges, which the text for models and the research reader list as on-screen values
+            "readouts_seen": sorted({n for d in decisions for n in d.readouts}),  # names the engineer logs, even those no rule uses (a drifting loss), so they are not reported as unrecognised
             **({"words_seen": words} if words else {}),
         },
         "rules": [{"when": list(conds) or ["always"], "then": leaf.label, "support": f"{leaf.correct}/{leaf.n}",
@@ -303,7 +304,7 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
     parsed = [[(c, _COND.match(c)) for c in r["when"] if c != "always"] for r in rules]
     used = list(dict.fromkeys(m["f"] for conds in parsed for _, m in conds if m))
     fact_names = {slug(s["fact"]) for s in judgment.get("stated_by_person", []) if s.get("fact")}
-    known = fact_names | {p for n in judgment.get("basis", {}).get("observed_ranges", {}) for p in n.split("/")}
+    known = fact_names | set(judgment.get("basis", {}).get("readouts_seen", [])) | {p for n in judgment.get("basis", {}).get("observed_ranges", {}) for p in n.split("/")}
     for f in used:
         known |= _names_in(f)
     unrecognised = list(dict.fromkeys(str(k) for r in raw for k in r if slug(str(k)) not in known))
