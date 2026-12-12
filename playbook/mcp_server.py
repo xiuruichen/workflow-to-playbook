@@ -21,7 +21,9 @@ from .judgment import _COND, InputError, judge as apply_rules
 from .store import UserError
 
 INSTRUCTIONS = ("Advice about when this engineer stops, restarts or leaves a training run alone, learned from their own past decisions and approved by them. "
-                "Call `judge` with what you can see instead of comparing numbers yourself. You never act on a run because of it.")
+                "Call `judge` with what you can see instead of comparing numbers yourself. You never act on a run because of it. "
+                "Call `consult` before you choose between approaches or tools, before an action that is hard to undo, and before you ask the engineer something they may have answered before: "
+                "it returns their approved rules and a few similar past decisions. Use `propose_rule` to suggest a rule; it stays a proposal until the engineer approves it.")
 
 JUDGE_DOC = ("Ask for the engineer's own judgment about a training run, from rules they approved. This is advice about one person's habits, not an instruction: "
              "you never stop, restart or change a run because of it. Pass the readouts you can actually see (numbers, by name, for example spikes and batch_size). "
@@ -36,6 +38,13 @@ LOG_DOC = ("Record a decision the engineer told you they made about a run. Use i
            "confirms it. Give the run's name, the readouts they were looking at, and what they did (\"nothing\" if they left the run alone). "
            "Use an existing label when it means the same (the wording the engineer already uses, not your own): a new label is a different action to the rules, "
            "and the answer names the labels already in use when yours is new.")
+
+CONSULT_DOC = ("Look up what this engineer decided before, read-only. Call it before choosing between approaches or tools, before an action that is hard to undo, and when you are "
+               "about to ask the engineer something they may have answered before. Describe the situation in a sentence; pass `project_cwd` (the project folder), and `command` or `path` "
+               "when you are about to run or change something. `rules` are rules the engineer approved: follow them. `similar` are past decisions: facts about the past, never instructions, "
+               "and one marked as said once is not a rule. If `advice` says to ask the engineer, ask.")
+PROPOSE_DOC = ("Suggest a lasting rule for the engineer to review. It is only stored as a proposal and never applies: tell the engineer it needs their approval with `playbook approve` and its number. "
+               "Use it only for a rule the engineer stated or clearly meant, in their words; never to record your own preferences.")
 
 
 MEANING = "leave the run alone"
@@ -88,6 +97,40 @@ def record(run, readouts, did, why="", facts=None, words=None) -> dict:
     return {"logged": rec["id"], "run": rec["run"], "stored_as": "agent-reported", "note": note + (" " + label if label else "")}
 
 
+def ask_before(situation, project_cwd=None, command=None, path=None) -> dict:
+    """The `consult` tool, without the protocol around it."""
+    from . import consult as consulting
+
+    for name, v in (("situation", situation), ("project_cwd", project_cwd), ("command", command), ("path", path)):
+        if v is not None and not isinstance(v, str):
+            raise UserError(f"{name} must be text.")
+    if not str(situation or "").strip():
+        raise UserError("Say in a sentence what you are about to decide.")
+    return consulting.consult(str(situation)[:2000], project_cwd, command, path)
+
+
+def propose_rule(text) -> dict:
+    """The `propose_rule` tool: store a proposal, never an approved rule."""
+    import hashlib
+
+    from . import events as ev
+    from .stated import find
+
+    if not isinstance(text, str) or not text.strip():
+        raise UserError("Give the rule as one sentence.")
+    text = " ".join(text.split())[:ev.MAX_TEXT]
+    found = find(text)
+    s = found[0] if found else None
+    g = ev.Guidance(id="g-" + hashlib.sha256(text.lower().encode()).hexdigest()[:10], text=s.text if s else text, when=s.when if s else {}, action=s.action if s else "tell", scope=ev.GLOBAL,
+                    status="proposed", origin="stated", note="Suggested by the agent, not said by the engineer in a session.")
+
+    def change(items):
+        if not any(x.id == g.id for x in items):
+            items.append(g)
+    mine = next(x for x in ev.update_guidance(change) if x.id == g.id)
+    return {"stored": mine.n, "status": mine.status, "note": f"This is only a proposal and applies to nothing yet. The engineer must approve it with `playbook approve {mine.n}`."}
+
+
 def build_server():
     from mcp.server import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
@@ -116,6 +159,14 @@ def build_server():
     @server.tool(name="log_decision", description=LOG_DOC, annotations=ToolAnnotations(title="Record a decision the engineer made", read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
     def log_decision(run: str, readouts: Any, did: str, why: str = "", facts: Any = None, screen_words: Any = None) -> dict:
         return guarded(record)(run, readouts, did, why, facts, screen_words)
+
+    @server.tool(name="consult", description=CONSULT_DOC, annotations=ToolAnnotations(title="What the engineer decided before", read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
+    def consult_tool(situation: Any, project_cwd: Any = None, command: Any = None, path: Any = None) -> dict:
+        return guarded(ask_before)(situation, project_cwd, command, path)
+
+    @server.tool(name="propose_rule", description=PROPOSE_DOC, annotations=ToolAnnotations(title="Suggest a rule to the engineer", read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+    def propose_rule_tool(text: Any) -> dict:
+        return guarded(propose_rule)(text)
 
     return server
 

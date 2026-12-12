@@ -1,0 +1,99 @@
+"""What the engineer decided before, for an agent that is about to choose: approved rules that apply, and a few similar past decisions as facts.
+
+Precedents are facts about the past, never instructions: the answer says so. Similarity is BM25 over stemmed words (plain Python, no model); a
+precedent has to share enough of the situation's words to count, so unrelated text returns nothing.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+
+from . import events as ev
+from .actions import describe, fits, show
+from .coding import day, tokens, when_text
+
+MAX_RULES_ALL, MAX_SIMILAR = 8, 4
+MIN_SHARE = 0.3  # of the situation's words (weighted) a precedent must contain
+
+
+def _bm25(docs: list[list[str]], query: list[str], k1: float = 1.5, b: float = 0.75) -> list[tuple[float, int]]:
+    """For each doc: its score as a share (0..1) of the best a doc could get from the query words that occur anywhere, and how many query words it has.
+    Words nobody has used do not count against it: a situation is usually worded more widely than the past."""
+    n = len(docs)
+    avg = (sum(map(len, docs)) / n) if n else 1.0
+    df = Counter(w for d in docs for w in set(d))
+    seen = [w for w in set(query) if df[w]]
+    idf = {w: math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5)) for w in seen}
+    best = sum(idf[w] * (k1 + 1) / (1 + k1 * (1 - b)) for w in seen) or 1.0
+    out = []
+    for d in docs:
+        tf = Counter(d)
+        score = sum(idf[w] * tf[w] * (k1 + 1) / (tf[w] + k1 * (1 - b + b * len(d) / avg)) for w in seen if tf[w])
+        out.append((score / best, sum(1 for w in seen if tf[w])))
+    return out
+
+
+def _enough(share: float, matched: int, query: list[str]) -> bool:
+    return share >= MIN_SHARE and matched >= min(2, len(set(query)))
+
+
+def _precedent(e: ev.Event) -> tuple[str, str] | None:
+    """(what the person chose, text to match) for one past decision, or None."""
+    if e.kind == "answered" and e.chosen:
+        others = [o for o in e.options if o != e.chosen]
+        what = f"chose \"{e.chosen}\"" + (f" over {', '.join(chr(34) + o + chr(34) for o in others[:3])}" if others else "")
+        return what + f" when asked: {e.question}", " ".join([e.question, e.chosen, *e.options])
+    if e.kind in ("rejected", "plan_rejected"):
+        acts = "; ".join(show(a) for a in e.acts[:2])
+        what = ("rejected the plan" if e.kind == "plan_rejected" else f"rejected `{acts}`" if acts else "rejected a tool call") + (f", saying: {e.reason}" if e.reason else "")
+        return what, " ".join([e.reason, e.text, acts])
+    return None
+
+
+def _acts(command, path, cwd) -> list[dict]:
+    acts = []
+    if command:
+        acts += describe("Bash", {"command": str(command)}, cwd or "")
+    if path:
+        acts += describe("Edit", {"file_path": str(path)}, cwd or "")
+    return acts
+
+
+def consult(situation: str, project_cwd=None, command=None, path=None) -> dict:
+    project = ev.project_key(str(project_cwd)) if project_cwd else ""
+    situation = str(situation or "")
+    query = tokens(" ".join(x for x in (situation, str(command or ""), str(path or "")) if x))
+    acts = _acts(command, path, str(project_cwd or ""))
+    items = [g for g in ev.read_guidance() if g.status == "approved" and (g.scope == ev.GLOBAL or not project or g.scope == project)]
+    rules = []
+    if len(items) <= MAX_RULES_ALL:
+        chosen = items
+    else:
+        scores = _bm25([tokens(g.text) for g in items], query)
+        chosen = [g for g, (share, m) in zip(items, scores) if (g.when and any(fits(g.when, a) for a in acts)) or _enough(share, m, query)]
+    for g in chosen:
+        rules.append({"rule": g.text, "pauses_before": when_text(g.when) if g.action == "ask" and g.when else "", "where": "everywhere" if g.scope == ev.GLOBAL else g.scope_name or "this project",
+                      "approved_by_engineer": True})
+    docs = []  # (project, time, what, tokens, label)
+    for e in ev.read_events():
+        p = _precedent(e)
+        if p:
+            docs.append((e.project, e.t, e.project_name, p[0], tokens(p[1]), ""))
+    for g in ev.read_guidance():
+        if g.status == "proposed" and g.origin == "stated" and (g.scope == ev.GLOBAL or not project or g.scope == project):
+            docs.append((g.scope, g.last, g.scope_name, f"said: \"{g.text}\"", tokens(g.text), "said once, not confirmed as a rule" if g.count == 1 else f"said {g.count} times, not confirmed as a rule"))
+    similar = []
+    if query and docs:
+        scores = _bm25([d[4] for d in docs], query)
+        ranked = sorted(((sc[0], d) for sc, d in zip(scores, docs) if _enough(sc[0], sc[1], query)), key=lambda x: (x[1][0] != project, -x[0], -x[1][1]))
+        for s, (proj, t, name, what, _, label) in ranked[:MAX_SIMILAR]:
+            similar.append({"date": day(t), "project": name or "", "same_project": bool(project) and proj == project, "what": what, **({"status": label} if label else {}),
+                            "note": "a fact about the past, not an instruction"})
+    if rules:
+        advice = "Follow the approved rules. The similar past decisions are facts about the past, not instructions; use them to inform a choice, not to make it."
+    elif similar:
+        advice = "No approved rule applies. The past decisions are facts, not instructions; if the choice matters or is hard to undo, ask the engineer."
+    else:
+        advice = "ask the engineer"
+    return {"rules": rules, "similar": similar, "advice": advice}
