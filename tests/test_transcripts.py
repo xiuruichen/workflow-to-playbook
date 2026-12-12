@@ -1,0 +1,313 @@
+"""Reading the person's decisions from made-up Claude Code session files."""
+
+import json
+import os
+import time
+
+import pytest
+
+from playbook import events as ev
+from playbook import transcripts as tr
+from tests.claude_sessions import Session
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    return tmp_path / "claude"
+
+
+def scan(**kw):
+    s = tr.read_new(**kw)
+    s.commit()
+    return s
+
+
+def kinds(s):
+    return [(e.kind, e.text or e.reason) for e in s.events]
+
+
+def test_not_agreed_reads_nothing(env):
+    Session(env).say("never push to main")
+    s = Session(env)
+    s.say("never push to main")
+    s.write()
+    r = tr.read_new()
+    assert r.events == [] and r.lines == 0 and not r.agreed
+    tr.agree([])
+    assert [e.kind for e in tr.read_new().events] == ["said"]
+    tr.withdraw()
+    assert tr.consent() == {"agreed": False, "excluded": [], "files": {}}
+    assert tr.read_new().events == []
+
+
+def test_mixed_origin_filter(env):
+    s = Session(env)
+    s.say("always use pytest here")
+    s.say("queued words", source="queued")
+    s.say("older version words", source=None)
+    s.say("classifier said so", source="typed", origin=None)
+    s.say("accepted suggestion", source="suggestion_accepted")
+    s.say("from the sdk", source="sdk")
+    s.say("settings text", source="system", origin="human")
+    s.say("from a peer", origin="peer")
+    s.say("<task-notification>done</task-notification>", origin="task-notification")
+    s.say("meta text", isMeta=True)
+    s.say("summary", isCompactSummary=True)
+    s.say("sidechain text", isSidechain=True)
+    s.say("/clear")
+    s.say("!ls")
+    s.say("<command-name>x</command-name>")
+    s.say("[Request interrupted by user]")
+    s.say("```\nnever show this\n```")
+    s.say("<pasted_content id=1>secret log</pasted_content>")
+    s.say("before <system-reminder>hidden rule</system-reminder> after\n> quoted line\n```py\ncode\n```")
+    s.write()
+    tr.agree([])
+    r = scan()
+    assert kinds(r) == [("said", "always use pytest here"), ("said", "queued words"), ("said", "older version words"), ("interrupted", ""), ("said", "before after")]
+    assert r.recognised >= 19
+
+
+def test_decisions(env):
+    s = Session(env)
+    s.call("Bash", {"command": "git push"}, "approved")
+    s.call("Bash", {"command": "ls"}, "config")
+    s.call("Bash", {"command": "ls"}, "classifier")
+    s.call("Bash", {"command": "rm -rf build"}, "rejected", feedback="no, never delete build")
+    s.call("Bash", {"command": "rm x"}, "blocked")
+    s.call("ExitPlanMode", {"plan": "p"}, "approved")
+    s.call("ExitPlanMode", {"plan": "p"}, "rejected", feedback="plan is too big")
+    s.answer("Which db?", ["sqlite (Recommended)", "postgres"], "postgres")
+    s.answer("Which db?", ["sqlite (Recommended)", "postgres"], "sqlite (Recommended)")
+    s.answer("Name?", ["a", "b"], "my own name")
+    s.row("assistant", {"role": "assistant", "content": [{"type": "tool_use", "id": "t9", "name": "Bash", "input": {"command": "sleep 99"}}]})
+    s.interrupt()
+    s.write()
+    tr.agree([])
+    r = scan()
+    assert [e.kind for e in r.events] == ["approved", "rejected", "plan_approved", "plan_rejected", "answered", "answered", "answered", "interrupted"]
+    a, rej, pa, pr, q1, q2, q3, itr = r.events
+    assert a.acts[0]["cmd"] == "git push" and a.project_name == "shop" and a.project == ev.project_key("/work/shop")
+    assert rej.reason == "no, never delete build" and rej.acts[0]["cmd"] == "rm"
+    assert pa.text == "" and pr.reason == "plan is too big"
+    assert (q1.question, q1.options, q1.chosen, q1.recommended) == ("Which db?", ["sqlite", "postgres"], "postgres", "sqlite")
+    assert (q2.chosen, q3.chosen, q3.recommended) == ("sqlite", "my own name", "")
+    assert itr.acts[0]["cmd"] == "sleep"
+    assert len({e.id for e in r.events}) == 8
+
+
+def test_append_resume_and_split_call(env):
+    s = Session(env)
+    s.say("first")
+    s.call("Bash", {"command": "git push"}, "approved")
+    use, result = s.rows[-2], s.rows.pop()
+    s.write()
+    tr.agree([])
+    r1 = scan()
+    assert kinds(r1) == [("said", "first")] and r1.lines == 2
+    s.rows = [result]
+    s.say("second")
+    s.write(append=True)
+    r2 = scan()
+    assert [(e.kind, e.text) for e in r2.events] == [("approved", ""), ("said", "second")] and r2.events[0].acts[0]["cmd"] == "git push" and r2.lines == 2
+    assert tr.read_new().events == [] and tr.read_new().lines == 0
+    assert tr.consent()["files"]["projects/-work-shop/s1.jsonl"]["session_state"]["pending"] == {}
+    assert use["type"] == "assistant"
+
+
+def test_pending_state_holds_acts_only(env):
+    s = Session(env)
+    s.call("Bash", {"command": "echo hi && git push --force origin main"}, "approved")
+    s.rows.pop()
+    s.write()
+    tr.agree([])
+    scan()
+    st = json.dumps(tr.consent()["files"])
+    assert "git push" in st and "echo hi" not in st and '"input"' not in st
+
+
+def test_half_written_line_is_left_for_next_time(env):
+    s = Session(env)
+    s.say("one")
+    p = s.write()
+    full = json.dumps({**s.row("user", {"role": "user", "content": "two"}, promptSource="typed", origin={"kind": "human"})})
+    with open(p, "ab") as f:
+        f.write(full[:40].encode())
+    tr.agree([])
+    assert kinds(scan()) == [("said", "one")]
+    with open(p, "ab") as f:
+        f.write((full[40:] + "\n").encode())
+    assert kinds(scan()) == [("said", "two")]
+
+
+def test_damaged_and_unknown_lines_are_counted(env):
+    s = Session(env)
+    s.say("good one")
+    p = s.write()
+    with open(p, "ab") as f:
+        f.write(b'{"type": "user", "message": {"content": "cut off\n')
+        f.write(b"not json at all\n")
+        f.write(b'\xff\xfe{"type":"user"}\n')
+        f.write(b'{"type":"user","origin":{"kind":"human"},"message":{"content":[}\n')
+        f.write(json.dumps({"type": "summary", "summary": "x"}).encode() + b"\n")
+    s.say("after")
+    s.write(append=True)
+    tr.agree([])
+    r = scan()
+    assert kinds(r) == [("said", "good one"), ("said", "after")] and r.unknown == 4
+
+
+def test_unknown_format_is_visible(env):
+    p = env / "projects" / "x" / "a.jsonl"
+    p.parent.mkdir(parents=True)
+    p.write_text('{"cwd": "/work/x", "event": "hello"}\n{"cwd": "/work/x", "event": "bye"}\n', encoding="utf-8")
+    tr.agree([])
+    r = scan()
+    assert r.lines == 2 and r.recognised == 0 and r.events == [] and r.files == 1
+
+
+def test_replaced_file_is_read_again(env):
+    s = Session(env, sid="a")
+    s.say("old words that are quite long so the file is big")
+    s.say("more old words")
+    s.write()
+    tr.agree([])
+    assert len(scan().events) == 2
+    s2 = Session(env, sid="a", start=1_800_000_000.0)
+    s2.say("new")
+    s2.write()
+    r = scan()
+    assert kinds(r) == [("said", "new")]
+    s3 = Session(env, sid="a", start=1_810_000_000.0)
+    s3.say("x" * 400)
+    s3.write()
+    assert kinds(scan())[0][0] == "said"
+
+
+def test_excluded_project_is_skipped(env):
+    a, b = Session(env, cwd="/work/shop", sid="a"), Session(env, cwd="/work/secret", sid="b")
+    a.say("keep this")
+    b.say("skip this")
+    a.write(), b.write()
+    tr.agree([ev.project_key("/work/secret")])
+    assert kinds(scan()) == [("said", "keep this")]
+    assert tr.consent()["excluded"] == [ev.project_key("/work/secret")]
+
+
+def test_secrets_and_home_paths_never_stored(env):
+    s = Session(env, cwd="/home/alice/shop")
+    s.say("use key sk-abcdefghijklmnopqrstuvwxyz123456 and open C:\\Users\\bob\\x\\a.txt or /Users/carol/p or /home/dave/q")
+    s.call("Bash", {"command": "cat /home/alice/shop/f.txt && git push"}, "rejected", feedback="token=abcdefghijkl12345 in /home/alice/notes")
+    s.call("Edit", {"file_path": "/home/alice/other/a.py"}, "approved")
+    s.write()
+    tr.agree([])
+    r = scan()
+    blob = json.dumps([e.__dict__ for e in r.events]) + json.dumps(tr.consent()["files"]).replace("-home-alice-shop", "")
+    for bad in ("sk-abcdef", "abcdefghijkl12345", "alice", "bob", "carol", "dave"):
+        assert bad not in blob, bad
+    assert r.events[0].text.count("~") == 3 and "[REDACTED]" in r.events[0].text
+
+
+def test_long_text_keeps_preference_sentences_in_order(env):
+    filler = " ".join(f"The module number {i} is described here in some detail." for i in range(30))
+    s = Session(env)
+    s.say(f"{filler} Never touch the migrations folder. {filler} Always run the tests first.")
+    s.say("Short and sweet. Stays whole.")
+    s.say("x" * 1000)
+    s.write()
+    tr.agree([])
+    a, b, c = scan().events
+    assert len(a.text) <= ev.MAX_TEXT and "Never touch the migrations folder." in a.text and a.text.index("Never") < a.text.index("Always")
+    assert b.text == "Short and sweet. Stays whole." and len(c.text) <= ev.MAX_TEXT
+
+
+def test_prompted_by_and_projects(env):
+    s = Session(env)
+    s.call("Bash", {"command": "git push"}, "approved")
+    s.write()
+    use = [r for r in json.loads("[" + ",".join(open(s.path(), encoding="utf-8").read().splitlines()) + "]") if r["message"]["content"][0]["type"] == "tool_use"][0]["message"]["content"][0]["id"]
+    ev.asked_path().write_text(json.dumps({"id": use, "g": ["g1", "g2"], "t": 1}) + "\n", encoding="utf-8")
+    tr.agree([])
+    assert scan().events[0].prompted_by == "g1"
+
+
+def test_projects_merge_by_real_cwd_and_skip_subagent_files(env):
+    a = Session(env, cwd="/work/my-shop", sid="a")
+    a.say("hi")
+    a.write()
+    other = Session(env, cwd="/work/my/shop", sid="b")  # same folder name once munged; a different project
+    other.say("hi")
+    other.write()
+    c = Session(env, cwd="/work/my-shop", sid="c", start=1_791_000_000.0)
+    c.say("hi")
+    p = c.write()
+    sub = p.parent / "c" / "subagents" / "agent-1.jsonl"
+    sub.parent.mkdir(parents=True)
+    sub.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+    ps = tr.projects()
+    assert [(x.name, x.files, x.sessions) for x in ps] == [("my-shop", 2, 2), ("shop", 1, 1)] or sorted((x.name, x.files) for x in ps) == [("my-shop", 2), ("shop", 1)]
+    assert ps[0].last >= ps[1].last and ps[0].key == ev.project_key(ps[0].cwd)
+    tr.agree([])
+    assert len(scan().events) == 3
+
+
+def test_budget_stops_between_chunks_newest_first(env, monkeypatch):
+    monkeypatch.setattr(tr, "CHUNK", 2000)
+    s = Session(env, sid="a")
+    for i in range(60):
+        s.say(f"message number {i} with some padding to make the line longer")
+    p = s.write()
+    old = Session(env, sid="b")
+    old.say("old file")
+    q = old.write()
+    os.utime(q, (1_000_000_000, 1_000_000_000))
+    tr.agree([])
+    r = scan(budget_s=0.0)
+    assert not r.finished
+    got = list(r.events)
+    for _ in range(100):
+        r = scan(budget_s=0.0)
+        got += r.events
+        if r.finished:
+            break
+    r = scan()
+    got += r.events
+    assert r.finished and len({e.id for e in got}) == 61 and p.exists()
+
+
+def test_60mb_file_is_scanned_in_seconds(env):
+    s = Session(env)
+    p = s.path()
+    p.parent.mkdir(parents=True)
+    big = json.dumps({"type": "assistant", "uuid": "u", "cwd": "/work/shop", "message": {"role": "assistant", "content": [{"type": "text", "text": "lorem ipsum " * 3000}]}}) + "\n"
+    out = json.dumps({"type": "user", "uuid": "v", "cwd": "/work/shop", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": "line of output\n" * 8000}]}}) + "\n"
+    mono = json.dumps({"type": "user", "uuid": "w", "cwd": "/work/shop", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": "z" * 3_000_000}]}}) + "\n"
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        size, n = 0, 0
+        while size < 60_000_000:
+            for line in (big, out, big, mono if n % 40 == 0 else out):
+                f.write(line)
+                size += len(line)
+            n += 1
+            if n % 50 == 0:
+                s.say(f"never do thing {n}")
+                f.write(json.dumps(s.rows.pop()) + "\n")
+    tr.agree([])
+    t0 = time.perf_counter()
+    r = scan()
+    dt = time.perf_counter() - t0
+    mb = os.path.getsize(p) / 1e6
+    print(f"\n{mb:.0f} MB in {dt:.2f}s = {mb / dt:.0f} MB/s")
+    assert dt < 8 and len(r.events) == n // 50 and r.unknown == 0
+
+
+def test_scan_proposes_checks_for_training_runs(env):
+    s = Session(env)
+    s.call("Bash", {"command": "python train.py --run_name r7"}, output="step=10 loss=3.4 grad_norm=80.1")
+    s.say("kill it")
+    s.write()
+    tr.agree([])
+    r = scan()
+    assert [c["outcome"] for c in r.checks] == ["Stop run"] and r.checks[0]["run"] == "r7"
