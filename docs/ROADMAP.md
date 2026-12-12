@@ -68,7 +68,7 @@ The classes O1–O6 ([tacit-knowledge.md](tacit-knowledge.md#observability-class
 - Real people are inconsistent and drift; the noise studies show compound rules degrade quickly, and a disagreement with a poorly learned rule is weak evidence of a hidden reason.
 - A pause is a noisy proxy for attention.
 - Capture assumes `Label: value` text and needs `--dwell` and `--navigation` for long recordings.
-- A cross-session decision log is more sensitive than one recording; keep the egress guard and archive encryption, and add redaction.
+- A cross-session decision log is more sensitive than one recording; keep the egress guard and archive encryption, and redaction (`security.redact`: well-known token shapes, `name=value` secrets, `scheme://user:pass@host`, W&B keys; git commit hashes are kept; exports redact the strings and keys before writing JSON, so the file always parses). Redaction reduces leaks, it does not prove there are none.
 - Small local models follow exported rules worse than a mechanical reader does.
 - Seeds and criteria were fixed in advance, but some choices (the domains' base rates, which options to test) were made by the people who read the results; the protocol's amendments list them.
 

@@ -37,7 +37,7 @@ from .generator import review_reasons
 from .judgment import THIN_SUPPORT, _judgment_md, build_judgment, render_agents_md  # noqa: F401  (they live in judgment.py, which needs no OpenCV; re-exported for older callers)
 from .knowledge import annotate_playbook
 from .models import InputVariable, Playbook, Step
-from .security import redact
+from .security import redact, redact_data
 
 MAX_NAME = 64  # Agent Skills frontmatter limits
 MAX_DESCRIPTION = 1024
@@ -151,7 +151,7 @@ def build_skill(pb: Playbook, judgment: dict | None = None) -> dict:
     for st in steps:  # a step needs the step whose value it types
         st["depends_on"] = [st["value_from"]["step"]] if st["value_from"] else []
     return {
-        "name": skill_name(pb.title),
+        "name": skill_name(redact(pb.title)),  # a slug of a title holding a secret would carry it past redact()
         "title": pb.title,
         "description": _description(pb, gated),
         "goal": pb.goal,
@@ -271,9 +271,9 @@ def render_skill_md(pb: Playbook, skill: dict | None = None) -> str:
 
 def skill_files(pb: Playbook, judgment: dict | None = None) -> dict[str, str]:
     """{filename: text}, e.g. for a download, without touching the disk."""
-    sk = build_skill(pb, judgment)
+    sk = redact_data(build_skill(pb, judgment))  # the strings and keys, before json.dumps: redacting serialised JSON can eat a closing quote and break the file
     return {"SKILL.md": redact(render_skill_md(pb, sk)),
-            "skill.json": redact(json.dumps(sk, indent=2, ensure_ascii=False) + "\n")}
+            "skill.json": json.dumps(sk, indent=2, ensure_ascii=False) + "\n"}
 
 
 def write_skill(pb: Playbook, out_dir: Path, judgment: dict | None = None) -> Path:

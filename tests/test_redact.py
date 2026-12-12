@@ -1,0 +1,70 @@
+"""redact removes likely secrets without breaking the structure around them."""
+
+import json
+
+import pytest
+
+from playbook.models import Playbook, Step
+from playbook.security import redact, redact_data
+from playbook.skill import skill_files
+
+HASH = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.mark.parametrize("secret_text, secret", [
+    ("github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOP", "11ABCDEFG0abcdefghijkl"),
+    ("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "wJalrXUtn"),
+    ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "wJalrXUtn"),
+    ("HF_TOKEN: abcdefghijklmnop", "abcdefghijklmnop"),
+    ("postgres://trainer:s3cretPass9@db.internal:5432/runs", "s3cretPass9"),
+    ("wandb_v1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "AbCdEfGhIjKlMnOpQrSt"),
+    (f"WANDB_API_KEY={HASH}", HASH),
+    (f"my wandb key {HASH}", HASH),
+    (f"token: {HASH}", HASH),
+    ('password: "correct horse battery"', "correct horse"),
+])
+def test_known_secret_shapes_are_removed(secret_text, secret):
+    out = redact(f"before {secret_text} after")
+    assert secret not in out and "[REDACTED]" in out and out.startswith("before ") and out.endswith(" after") is not None
+
+
+def test_a_git_commit_hash_survives():
+    text = f"restarted from commit {HASH} after run 7"
+    assert redact(text) == text
+
+
+def test_a_generic_secret_stops_at_quotes_commas_and_brackets():
+    assert redact("login(password: hunter2hunter2, retries=3)") == "login(password: [REDACTED], retries=3)"
+    assert redact("[token=abcdefgh12345]") == "[token=[REDACTED]]"
+    assert redact("{'secret': 'abcdefghijkl'}") == "{'secret': '[REDACTED]'}"  # a quoted value stays quoted
+
+
+def test_ordinary_training_text_is_left_alone():
+    text = "tokens_per_sec=1234567 learning_rate: 0.0003 batch_size=512 stop run 7 monkey=bananabread"
+    assert redact(text) == text
+
+
+def test_redact_data_cleans_strings_and_free_text_keys_recursively():
+    data = {"saw": {"note password: abcdefghijkl": 3.0, "spikes": 2}, "did": ["token=abcdefgh12345", {"x": 'say "hi", ok'}], "n": 4, "ok": None}
+    out = redact_data(data)
+    assert out["saw"] == {"note password: [REDACTED]": 3.0, "spikes": 2}
+    assert out["did"] == ["token=[REDACTED]", {"x": 'say "hi", ok'}] and out["n"] == 4 and out["ok"] is None
+    assert redact_data({"a password: abcdefghijkl": 1, "a password: zzzzzzzzzzzz": 2}).keys() == {"a password: [REDACTED]", "a password: [REDACTED] (2)"}
+    json.dumps(out)
+
+
+def test_an_exported_skill_json_still_parses_when_values_hold_quotes_commas_and_secrets():
+    pb = Playbook(title='Fix "login", then token=abcdefgh12345', goal="Type password: hunter2hunter2, then go on", apps=["Terminal"],
+                  steps=[Step(index=1, title='Run export WANDB_API_KEY=' + HASH + ', "quoted"', description="Use postgres://u:p4ssw0rd99@h/db; done",
+                              action="type", value="password: abcdefghijkl", t_start=0.0, t_end=1.0, model_confidence=0.9, confidence=0.9)],
+                  session_id="s", source="live", duration=3.0, model="m", threshold=0.7, generated_at="2026-01-01T00:00:00")
+    judgment = {"basis": {"decisions": 6, "sessions": 1, "fits_observed_decisions": 1.0, "accuracy_on_later_decisions": None,
+                          "observed_ranges": {"spikes": [0, 3]}}, "rules": [], "stated_by_person": [{"fact": "warmup", "reason": 'I said "wait", password: abcdefghijkl, ok', "decisions_tagged": 1, "asked_at": None}],
+                "unexplained": []}
+    files = skill_files(pb, judgment)
+    parsed = json.loads(files["skill.json"])  # raised before: the generic pattern swallowed the closing quote and comma
+    text = files["skill.json"] + files["SKILL.md"]
+    for bad in ("hunter2hunter2", "abcdefgh12345", "abcdefghijkl", "p4ssw0rd99", HASH):
+        assert bad not in text, bad
+    assert parsed["title"].startswith('Fix "login", then') and parsed["steps"][0]["title"].endswith(', "quoted"')
+    assert "go on" in parsed["goal"] and 'I said "wait"' in parsed["judgment"]["stated_by_person"][0]["reason"]
