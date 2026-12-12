@@ -15,52 +15,94 @@ from .events import project_name
 from .security import redact
 from .store import make_check
 
-HINTS = (b"loss", b"epoch", b"grad_norm", b"accuracy", b"throughput", b"gpu_util")  # a line without any of these cannot show training metrics
-SIGNALS = {"loss": "loss", "train_loss": "loss", "training_loss": "loss", "val_loss": "val_loss", "valid_loss": "val_loss", "eval_loss": "val_loss", "grad_norm": "grad_norm",
-           "gradnorm": "grad_norm", "gnorm": "grad_norm", "spikes": "spikes", "accuracy": "accuracy", "acc": "accuracy", "val_acc": "val_accuracy", "val_accuracy": "val_accuracy",
-           "gpu_util": "gpu_util", "gpu_utilization": "gpu_util", "throughput": "throughput", "perplexity": "perplexity", "ppl": "perplexity"}
-COUNTERS = {"step": "step", "global_step": "step", "epoch": "epoch", "lr": "lr", "learning_rate": "lr"}
-NAMES = {**SIGNALS, **COUNTERS}
-VALUE = re.compile(r"(?<![\w.])[\"']?(" + "|".join(sorted(NAMES, key=len, reverse=True)) + r")[\"']?\s*[=:]\s*[\"']?(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)(?![\w.])", re.I)
+HINTS = (b"loss", b"epoch", b"grad_norm", b"accuracy", b"throughput", b"gpu_util", b"reward", b"mAP", b"perplexity", b"psnr")  # a line without any of these cannot show training metrics
+SIGNAL = re.compile(r"^(?:[a-z0-9]+_)*(?:loss|reward|accuracy|acc|ppl|perplexity|psnr|ssim|dice|iou|miou|map\d*(?:_\d+)?|f1|auc|entropy|success(?:_rate)?|kl|grad_?norm|gnorm|throughput|gpu_util\w*|spikes|return)$")
+COUNTER = {"step": "step", "global_step": "step", "timestep": "step", "iter": "step", "epoch": "epoch", "lr": "lr", "learning_rate": "lr"}
+STRICT = {"acc", "f1", "auc", "kl", "return", "spikes", "map"}  # words that are common outside training: only `name=1.2`, `name: 1.2`, `name | 1.2`
+TOKEN = r"[A-Za-z][A-Za-z0-9_/.-]{0,40}"
+SEP = r"(?P<sep>\s*[=:|]\s*|\s+(?:(?:is|was|at|of|to|fell|rose|from|jumped|dropped|climbed|reached|now|about|around)\s+){0,3}|\s*)"
+VALUE = re.compile(r"(?<![\w.])[\"']?(?P<name>" + TOKEN + r")[\"']?" + SEP + r"[\"']?(?P<num>-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|nan|inf|null|NaN|Inf)(?![\w.])", re.I)
+PROSE = re.compile(r"\b(loss|reward|accuracy|perplexity)\b[^\n\d=:|]{0,40}?(?<![\w.])(-?\d+\.\d+)\b", re.I)
 RUN_NAME = re.compile(r"(?:--?(?:run|exp(?:eriment)?)[_-]?name[ =]|\brun_name\s*[=:]\s*|\bRun name:\s*)[\"']?([A-Za-z0-9][\w.-]{1,40})", re.I)
 WINDOW_S, WINDOW_ROWS, MAX_WORDS = 3600, 60, 300
-NOT = r"(?<!don't )(?<!do not )(?<!never )(?<!not )(?<!no need to )(?<!dont )(?<!without )(?<!shouldn't )"
-STOP = re.compile(NOT + r"\b(?:stop|kill|cancel|abort|halt|terminate)\s+(?:(?:the|this|that|it)\s+)?(?:(?:current|whole|entire|training)\s+)?(?:run|runs|training|job|experiment|it|this|that|them|everything)\b", re.I)
-RESTART = re.compile(NOT + r"\b(?:restart|relaunch|re-?run|start\s+(?:it\s+)?over|start\s+(?:it\s+)?again|run\s+it\s+again)\s*(?:(?:the|this)\s+)?(?:training|run|job|experiment|it|from|with|again|over)?\b", re.I)
-LOWER = re.compile(r"\b(?:lower|reduce|decrease|drop|halve|cut|decay)\b[^.!?\n]{0,25}\b(?:lr|learning[ -]?rate)\b|\b(?:lr|learning[ -]?rate)\b[^.!?\n]{0,20}\b(?:too (?:high|big|large)|lower|smaller|halve)\b", re.I)
-LEAVE = re.compile(r"\b(?:keep (?:it |this |the (?:run|training) )?(?:running|going|training)|let it (?:run|go|keep (?:running|going))|leave it(?: alone| running| be| going)?|carry on|"
-                   r"(?:don't|do not|no need to|never) (?:stop|kill|touch|restart|interrupt) (?:it|the run|the training|this))\b", re.I)
-NOUN = re.compile(r"\b(?:tests?|build|lint|linter|server|migration|script|container|docker|npm|port|app)\b", re.I)
+GAP = r"(?=\s*(?:$|[.,;:!?)\u2014-]|\b(?:now|right|immediately|please|then|before|since|because|so|asap|again|from|with|at|to|first|too|already|for|until|as|once|completely|entirely|and\s+(?:restart|rerun|start))\b))"
+THE = r"(?:(?:the|this|that|my|our|current|whole|entire|same|whole)\s+)*"
+RUNWORD = r"(?:(?:training|training\s+run|run|job|experiment|session)|it|this|that|them|this\s+one|that\s+one|everything)"
+NOT = r"(?<!don't )(?<!do not )(?<!never )(?<!not )(?<!need to )(?<!dont )(?<!without )(?<!shouldn't )(?<!no )"
+STOP = re.compile(NOT + r"\b(?:stop|kill|cancel|abort|halt|terminate|shut\s+down|interrupt|end)\s+" + THE + RUNWORD + r"\b" + GAP + r"|" + NOT + r"\b(?:stop|kill|abort|halt)\s*(?:$|[.!,]|now\b|immediately\b)", re.I)
+RESTART = re.compile(NOT + r"\b(?:restart|relaunch|re-?run|re-?train|start\s+over|start\s+again|run\s+it\s+again)\b(?:\s+" + THE + RUNWORD + r"\b" + GAP + r"|\s+(?:from|with|using|over|again|fresh)\b|\s*(?:$|[.!,]))", re.I)
+LOWER = re.compile(r"\b(?:lower|reduce|decrease|halve|cut)\b\s+(?:the\s+|your\s+|its\s+)?(?:lr|learning[ -]?rate)\b", re.I)
+CHANGE = re.compile(r"\b(?:change|switch|increase|raise|add|swap|use|bump|set|also|and (?:stop|restart|kill|lower\b.*\band))\b|\bbut\b", re.I)
+KEEP = r"(?:running|right there|where it is|going|training|alone|be|as is|as it is|untouched|to (?:finish|complete|run|cook|continue)|for now|until|till|its course|that way|there|continue|finish|run|go|cook)"
+LEAVE = re.compile(NOT + r"\b(?:leave|let|keep)\s+" + THE + r"(?:it|this|that|them|one|run|job|training|experiment|this\s+one|that\s+one)\s+(?:run\s+|one\s+)?(?:" + KEEP + r"\b|keep\s+" + KEEP + r"\b)"
+                   r"|\bleave\s+" + THE + r"(?:it|this|this\s+one|that\s+one|run|training|the\s+run)\s*(?=$|[.,;!?\u2014-])"
+                   r"|\b(?:keep\s+going|carry\s+on|keep\s+training)\s*(?=$|[.,;!?\u2014-])|\bkeep\s+it\s+(?:running|going|training)\b|\blet\s+it\s+(?:run|go|cook|continue|finish)\b"
+                   r"|\b(?:don't|do not|no need to|never)\s+(?:stop|kill|touch|restart|interrupt)\s+(?:it|the\s+run|the\s+training|this)\b", re.I)
+ASK = re.compile(r"\?|\b(?:if|unless|in case|whenever|once|when|should|could|would|can you|why|what|how)\b", re.I)
+
+
+def _table(text: str) -> dict:
+    """`step | loss | grad_norm` then rows of numbers: the last row, by column."""
+    out: dict = {}
+    lines = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in text.splitlines() if ln.count("|") >= 1]
+    for i, head in enumerate(lines[:-1]):
+        names = [_name(c) for c in head]
+        if sum(1 for n in names if n) < 2:
+            continue
+        for row in lines[i + 1:]:
+            if len(row) == len(head) and all(re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|nan|inf", c, re.I) for c in row):
+                out.update({n: _num(c) for n, c in zip(names, row) if n})
+    return out
+
+
+def _name(token: str) -> str:
+    """The stored name of a metric word, or '' when it is not one."""
+    low = re.sub(r"[^a-z0-9]+", "_", token.lower()).strip("_")
+    return COUNTER.get(low) and low or (low if SIGNAL.match(low) else "")
+
+
+def _num(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        return float("nan")
 
 
 def readouts(text: str) -> dict:
-    """{metric: latest value} when the text shows at least two named training metrics, at least one of them a signal; else {}."""
+    """{metric: latest value} when the text shows at least two named training metrics, at least one of them a signal; else {}. A value that is nan or inf counts as
+    shown but is not stored (a check holds numbers only); nothing is returned if no stored value is left."""
+    text = text[:200000]
     out: dict = {}
-    for m in VALUE.finditer(text[:200000]):
-        try:
-            out[NAMES[m.group(1).lower()]] = float(m.group(2))
-        except (ValueError, KeyError):
+    for m in VALUE.finditer(text):
+        n = _name(m.group("name"))
+        if not n or (n in STRICT or n.rsplit("_", 1)[-1] in STRICT) and not re.search(r"[=:|]", m.group("sep")):
             continue
-    return dict(list(out.items())[:12]) if len(out) >= 2 and any(k in SIGNALS.values() for k in out) else {}
+        out[n] = _num(m.group("num"))
+    for m in PROSE.finditer(text):  # "loss never left 10.8", "Eval loss at step 11000 is 2.2": the first decimal after the word
+        out.setdefault(_name(m.group(1)), _num(m.group(2)))
+    out.pop("", None)
+    out.update(_table(text))
+    if len(out) < 2 or not any(k not in COUNTER.values() and k not in COUNTER for k in out):
+        return {}
+    kept = {k: v for k, v in out.items() if v == v and abs(v) != float("inf")}
+    return dict(list(kept.items())[:12]) if kept else {}
 
 
 def outcome(words: str) -> str:
-    """What the person said to do: 'Stop run', 'Restart run', 'Lower learning rate', 'nothing', or '' when it is not one clear thing."""
-    text = words.replace("’", "'")
-    if len(text) > MAX_WORDS:
+    """What the person said to do: 'Stop run', 'Restart run', 'Lower learning rate', 'nothing', or '' when it is not one clear thing. The thing the verb acts
+    on must be the run itself (or a bare it/this/that): 'restart the file watcher' and 'kill that tab' say nothing about a run."""
+    text = words.replace("\u2019", "'").strip()
+    if len(text) > MAX_WORDS or ASK.search(text):
         return ""
     found = []
     if STOP.search(text):
         found.append("Stop run")
-    if RESTART.search(text) and not NOUN.search(text):
+    if RESTART.search(text):
         found.append("Restart run")
-    if LOWER.search(text):
+    if LOWER.search(text) and not CHANGE.search(text):
         found.append("Lower learning rate")
     if LEAVE.search(text):
         found.append("nothing")
-    if "Stop run" in found and "nothing" in found:
-        found.remove("Stop run")  # "don't stop" is caught by the pattern itself; both present means the sentence is not clear
-        return ""
     return found[0] if len(found) == 1 else ""
 
 

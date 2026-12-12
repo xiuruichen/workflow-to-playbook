@@ -24,6 +24,12 @@ def session(words, output=LOG, command="python train.py --run_name r7", **kw):
     ("restart it from the last checkpoint", "Restart run"),
     ("looks fine, keep it running", "nothing"),
     ("don't stop it, let it run", "nothing"),
+    ("fine, leave it alone", "nothing"),
+    ("keep it going", "nothing"),
+    ("looks fine, let it cook", "nothing"),
+    ("great, leave it", "nothing"),
+    ("abort this run", "Stop run"),
+    ("restart with a fresh seed", "Restart run"),
 ])
 def test_outcome_comes_from_the_persons_words(words, did):
     [c] = runs.propose(session(words))
@@ -33,7 +39,9 @@ def test_outcome_comes_from_the_persons_words(words, did):
 
 @pytest.mark.parametrize("words", [
     "stop the dev server", "kill the server on port 3000", "rerun the tests", "restart the docker container", "thanks, now commit this", "looks good, now write the docs",
-    "lower the batch size", "stop it and restart it with a lower learning rate", "please remember to never stop the run, but stop it", "x " * 200 + "stop it", "",
+    "lower the batch size", "restart the file watcher", "restart the notebook kernel and rerun the plotting cell", "kill that extra terminal tab", "restart the image viewer after the update",
+    "restart my editor's spell checker", "kill the docs preview job", "stop the training script from printing so much", "keep that function name but add a docstring", "should I stop it?",
+    "if it spikes again, kill it", "change the lr to 0.0003", "leave it for the next sprint", "stop it and restart it with a lower learning rate", "please remember to never stop the run, but stop it", "x " * 200 + "stop it", "",
 ])
 def test_unclear_or_unrelated_makes_none(words):
     assert runs.propose(session(words)) == []
@@ -83,3 +91,16 @@ def test_id_is_stable_and_secrets_are_redacted():
     a = runs.propose(session("looks fine, keep it running, key sk-abcdefghijklmnopqrstuvwxyz123456"))
     b = runs.propose(session("looks fine, keep it running, key sk-abcdefghijklmnopqrstuvwxyz123456"))
     assert a[0]["id"] == b[0]["id"] and "sk-abcdef" not in str(a)
+
+
+@pytest.mark.parametrize("shown", [
+    "step | loss | grad_norm\n3100 | 6.40 | 0.8\n3200 | 6.38 | 0.9", "Epoch 28: val mIoU 0.74, epoch 28 loss 0.3", "| metric | value |\n| grad_norm | 142.6 |\n| loss | 2.0 |",
+    "loss=nan grad_norm=12.4", "At step 9200, train loss is 2.18 and still falling.", "epoch=3 reward=12.5 return=3",
+])
+def test_metric_shapes(shown):
+    assert runs.readouts(shown)
+
+
+@pytest.mark.parametrize("shown", ["return 0", "step=1 epoch=2 lr=0.1", "loss of precision", "loss=nan grad_norm=nan", "let step = 3; return 5"])
+def test_not_metrics(shown):
+    assert runs.readouts(shown) == {}
