@@ -7,13 +7,15 @@ import os
 import sys
 from pathlib import Path
 
+from . import code_cli
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data", "relabel")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data", "relabel", *code_cli.COMMANDS)
 
 
 def add_parsers(sub) -> None:
+    code_cli.add_parsers(sub)
     lg = sub.add_parser("log", help="record one check: what you saw on a run and what you did (or nothing)",
                         description="Record a check. Facts you state (--fact) are things the screen does not show, such as a warmup phase. A fact you do not "
                                     "mention on a check counts as 'no' when rules are fitted, and stays unknown when `judge` is asked.")
@@ -75,6 +77,8 @@ def run(args, ask=input, say=print) -> int:
 
 
 def _dispatch(args, ask, say) -> int:
+    if args.cmd in code_cli.COMMANDS:
+        return code_cli.run(args, ask, say)
     from . import store
 
     if args.cmd == "log":
