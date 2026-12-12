@@ -18,6 +18,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -44,6 +45,7 @@ class Imported:
     bookkeeping: set = field(default_factory=set)  # W&B _step, _runtime, _timestamp left out of the readouts
     duplicates: int = 0  # identical rows inside the file, counted once
     delimiter: str = ","
+    notes: list[str] = field(default_factory=list)  # how numbers that could be read two ways were read
 
     def skip(self, why: str) -> None:
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -52,6 +54,7 @@ class Imported:
         parts = [f"{self.read} rows read, {self.used} used as checks ({self.added} new, {self.already_there} already stored), {sum(self.skipped.values())} skipped"]
         parts += [f"  skipped {n}: {why}" for why, n in self.skipped.items()]
         parts.append(f"{self.left_alone} of the checks are 'left alone'.")
+        parts += self.notes
         if self.delimiter != ",":
             parts.append(f"The file is separated by {'a tab' if self.delimiter == chr(9) else repr(self.delimiter)}; numbers written with a decimal comma were read as such.")
         if self.duplicates:
@@ -106,6 +109,30 @@ def _rows(path: Path) -> tuple[list[str], list[dict], str]:
         raise store.UserError(f"The file {path} does not exist. Check the name and the folder you are in.") from None
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
         raise store.UserError(f"Cannot read {path}: {getattr(exc, 'strerror', None) or exc}.") from None
+
+
+_COMMA_DECIMAL = re.compile(r"^[+-]?\d*,\d+(e[+-]?\d+)?$", re.I)
+_COMMA_GROUPED = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$")
+_POINT_GROUPED = re.compile(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$")
+
+
+def _number_style(path: Path, rows: list[dict], sep: str, text_cols: set, notes: list[str]) -> None:
+    """Look at the whole file before reading any number. `1.234` is 1234 to someone who writes 0,5 and 1.234 to everyone else: refuse it in a file that
+    also has decimal commas, and where a comma or point could have meant the other thing, say in the summary how it was read."""
+    cells = [(n, c, v.strip()) for n, row in enumerate(rows, 2) for c, v in row.items() if c and c not in text_cols and isinstance(v, str)]
+    if sep == ",":
+        if hit := next((v for _, _, v in cells if _COMMA_GROUPED.match(v)), None):
+            notes.append(f"{path.name}: commas inside numbers were read as thousands separators ({hit} is {hit.replace(',', '')}).")
+        return
+    grouped = next(((n, c, v) for n, c, v in cells if _POINT_GROUPED.match(v)), None)
+    if grouped is None:
+        return
+    n, c, v = grouped
+    if any(_COMMA_DECIMAL.match(x) for _, _, x in cells):
+        raise store.UserError(f"{path.name} row {n}, column {c!r}: this file writes decimals with a comma, so {v!r} could mean {v.replace('.', '')} (points as thousands "
+                              "separators) or a decimal. Export the file without thousands separators, then import it again; nothing was imported.")
+    notes.append(f"{path.name}: points were read as decimal points, not thousands separators ({v} is {float(v):g}, not {v.replace('.', '')})." if v.count(".") == 1 else
+                 f"{path.name}: {v} has more than one point and is not read as a number.")
 
 
 def _col(cols: list[str], names: tuple[str, ...]) -> str | None:
@@ -175,6 +202,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
     default_run = run or path.stem
     book = {c for c in cols if c.lower() in BOOKKEEPING and c != tcol}
     out.bookkeeping |= {c for c in book}
+    _number_style(path, rows, sep, {acol, rcol, *book}, out.notes)
     records: list[tuple] = []
     if checks is None:
         if acol is None:
@@ -211,6 +239,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         cbook = {c for c in ccols if c.lower() in BOOKKEEPING and c != ct}
         out.bookkeeping |= cbook
         cmeta = {ct, ca, cr, *cbook}
+        _number_style(Path(checks), crows, csep, {ca, cr, *cbook}, out.notes)
         _check_columns(ccols, cmeta, Path(checks))
         for n, row in enumerate(mrows, 2):
             try:

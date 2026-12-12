@@ -155,7 +155,7 @@ def _append_lines(path: Path, lines: list[str]) -> None:
 
 # --------------------------------------------------------------------------- checks
 
-_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
+_THOUSANDS = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$")  # no leading zero: 0,123 is a decimal comma, not 123
 _NUMBERISH = re.compile(r"^[+-]?[\d.,]+(e[+-]?\d+)?$", re.I)
 
 

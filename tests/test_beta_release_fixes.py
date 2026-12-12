@@ -373,3 +373,39 @@ def test_the_tools_name_on_screen_words_unambiguously(home):
 
     for props in asyncio.run(schemas()).values():
         assert "screen_words" in props and "words" not in props  # `words` was read as "the engineer's words"
+
+
+def _csv(tmp_path, text, name="n.csv"):
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("cell", ["0,123", "0,500", "-0,001", "00,123"])
+def test_a_decimal_comma_with_three_decimals_is_not_read_as_thousands(home, tmp_path, cell):
+    """Found before release: "0,123" in a comma file was stored as 123."""
+    with pytest.raises(store.UserError, match="could be a decimal comma"):
+        ing.ingest(_csv(tmp_path, f'run,time,action,loss\nr,1,none,"{cell}"\n'))
+    assert store.read_checks() == []
+
+
+@pytest.mark.parametrize("rows", ["r;1;none;0,5\nr;2;none;1.000\n", "r;1.000;none;0,5\nr;2.000;Stop;0,6\n"])
+def test_grouped_points_in_a_decimal_comma_file_are_refused(home, tmp_path, rows):
+    """Found before release: 1.000 (one thousand in a decimal-comma file) was stored as 1, readout or time."""
+    with pytest.raises(store.UserError, match="thousands"):
+        ing.ingest(_csv(tmp_path, "run;time;action;loss\n" + rows))
+    assert store.read_checks() == []
+
+
+def test_the_summary_says_how_ambiguous_numbers_were_read(home, tmp_path):
+    tabbed = ing.ingest(_csv(tmp_path, "run\ttime\taction\tloss\na\t1\tnone\t2.314\n", "a.tsv")).summary()
+    grouped = ing.ingest(_csv(tmp_path, 'run,time,action,tokens\nb,1,none,"1,234"\n')).summary()
+    assert [c["readouts"] for c in store.read_checks()] == [{"loss": 2.314}, {"tokens": 1234.0}]
+    assert "2.314" in tabbed and "decimal point" in tabbed
+    assert "1,234" in grouped and "thousands" in grouped
+
+
+def test_a_checks_file_gets_the_same_number_checks_as_the_metrics_file(home, tmp_path):
+    metrics = _csv(tmp_path, "run,time,loss\nr,1,0.5\n", "m.csv")
+    with pytest.raises(store.UserError, match="thousands"):
+        ing.ingest(metrics, _csv(tmp_path, "run;time;action;lr\nr;1.000;none;0,5\n", "c.csv"))
