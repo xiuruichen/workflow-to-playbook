@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     jd.add_argument("--rules", type=Path, default=None, help="a skill.json written by `export --judgment` (or a judgment JSON); default: the rules `playbook learn` wrote")
     jd.add_argument("values", nargs="*", help="what you see, as name=value: spikes=3 batch_size=512 (a word is fine too: vendor=known). Works in every shell, unlike JSON")
     jd.add_argument("--run", help="the run's name: its last logged check is the previous one")
-    jd.add_argument("--previously", nargs="*", default=[], help="the readouts at the previous check, as name=value, instead of looking it up")
+    jd.add_argument("--previous-values", "--previously", action="append", default=[], dest="previously", metavar="NAME=VALUE[,NAME=VALUE]", help="the readouts at the previous check instead of looking it up: --previous-values spikes=1,batch_size=256 (or repeat the flag)")
     jd.add_argument("--fact", action="append", default=[], help="something you state that the screen does not show, for example --fact warmup=no")
     jd.add_argument("--json", action="store_true", help="print the answer as JSON")
     jd.add_argument("--readouts", default=None, help='(older form, used with --rules) numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')

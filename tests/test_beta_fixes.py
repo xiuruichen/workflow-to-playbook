@@ -106,7 +106,10 @@ def test_judge_takes_plain_arguments_that_survive_powershell_quoting(home, capsy
     assert cli.main(["judge", "--run", "r05", "spikes=3", "batch_size=256", "loss=1", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)
     assert got["previous_check"]["run"] == "r05" and got["outcome"]
-    assert cli.main(["judge", "spikes=3", "batch_size=256", "--previously", "batch_size=256", "--fact", "warmup=no", "--json"]) == 0
+    assert cli.main(["judge", "--run", "r05", "spikes=3", "batch_size=256", "loss=1"]) == 0
+    assert "Previous check used: run r05" in capsys.readouterr().out
+    # the flag takes pairs without swallowing the current readouts that follow it
+    assert cli.main(["judge", "--previous-values", "batch_size=256,spikes=1", "spikes=3", "batch_size=256", "--fact", "warmup=no", "--json"]) == 0
     capsys.readouterr()
     assert cli.main(["judge", "spikes=x"]) == 1 and "number" in capsys.readouterr().err
 
@@ -143,3 +146,11 @@ def test_review_questions_name_the_run_and_the_time_not_zero_seconds():
     assert "at 0s" not in q.text() and "r05" in q.text() and "step 4200" in q.text()
     old = Decision(session="s1", t0=0.0, t1=12.0, window=None, readouts={}, outcome="none")
     assert "(at 12s)" in elicit.Question(old, "x", [], []).text()
+
+
+def test_edits_naming_a_change_a_fact_or_a_word_are_accepted(home):
+    _ready(home)
+    from playbook import learn
+    names = learn.known_names(store.read_judgment()["judgment"])
+    assert "spikes" in names and "batch_size" in names
+    assert learn.check_conditions(["changed_batch_size > 0.5", "spikes > 1"], names) == ["changed_batch_size > 0.5", "spikes > 1"]

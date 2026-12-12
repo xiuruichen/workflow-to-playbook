@@ -156,7 +156,7 @@ def _judge(args, say) -> int:
     readouts, words = store.parse_assignments(args.values)
     if not readouts:
         raise UserError("Give what you see as numbers, for example: playbook judge --run r12 spikes=3 batch_size=512")
-    previous = store.parse_assignments(args.previously)[0] if args.previously else None
+    previous = store.parse_assignments([p for a in args.previously for p in a.split(",") if p])[0] if args.previously else None
     out = mcp_server.advise(readouts, args.run, words or None, store.parse_facts(args.fact) or None, previous, args.first_check)
     if args.json:
         say(json.dumps(out))
@@ -165,6 +165,8 @@ def _judge(args, say) -> int:
     if out["suggested"]:
         say(f"The rule says: {out['suggested']} (a suggestion, not an answer)")
     say(f"Why: {out['reason']}")
+    if out.get("previous_check"):
+        say(f"Previous check used: run {out['previous_check'].get('run', args.run)} at {out['previous_check']['at']}")
     if out["missing"]:
         say("Needed: " + "; ".join(out["missing"]))
     if out["unrecognised"]:
