@@ -1,6 +1,7 @@
 openai>=1.40
 mss>=9.0
-opencv-python>=4.9
+# opencv-python 5.1 breaks local OCR on Python 3.12 (rapidocr fails with KeyError: 'batch_size' in the dashboard OCR test); 5.0 works.
+opencv-python>=4.9,<5.1
 imageio-ffmpeg>=0.5
 numpy>=1.26
 Pillow>=10.0
