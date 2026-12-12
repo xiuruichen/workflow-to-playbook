@@ -85,7 +85,8 @@ def test_a_rule_from_an_old_export_has_no_status_and_is_applied_but_marked_unrev
 
 def test_the_range_check_follows_the_feature_the_rule_uses():
     ratio = make([rule(["train_loss/val_loss > 1.2"], "Stop run", **APPROVED), rule(["always"], "none", "20/20", **APPROVED)],
-                 {"train_loss": [0.1, 2], "val_loss": [0.2, 2], "train_loss/val_loss": [0.5, 1.6]})
+                 {"train_loss": [0.1, 2], "val_loss": [0.2, 2]})
+    ratio["basis"]["feature_ranges"] = {"train_loss/val_loss": [0.5, 1.6]}
     assert judge(ratio, {"train_loss": 9, "val_loss": 8})["outcome"] == "none"  # the parts drifted, the ratio did not
     out = judge(ratio, {"train_loss": 1.0, "val_loss": 0.3})
     assert out["outcome"] == ASK and "outside the range" in out["reason"] and "train_loss/val_loss" in out["reason"]
@@ -153,7 +154,8 @@ def test_a_fitted_judgment_records_the_range_of_each_ratio_it_uses():
     ds = study.build(study.domains()["service"], 80, 100, ratios=True).decisions
     j = build_judgment(ds, None)
     ratios = {f for r in j["rules"] for c in r["when"] if "/" in (f := c.split()[0])}
-    assert ratios and all(f in j["basis"]["observed_ranges"] for f in ratios)
+    assert ratios and all(f in j["basis"]["feature_ranges"] for f in ratios)
+    assert not any("/" in n for n in j["basis"]["observed_ranges"])  # the text and research reader only ever saw on-screen names
 
 
 def test_the_judge_module_answers_in_a_fresh_process_without_heavy_imports(tmp_path):

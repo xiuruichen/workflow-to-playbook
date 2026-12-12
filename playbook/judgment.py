@@ -23,7 +23,7 @@ THIN_SUPPORT = 5  # a rule backed by fewer decisions than this is a hint, not a 
 
 
 def _ratio_ranges(decisions: list[Decision], tree) -> dict[str, list[float]]:
-    """The range seen of each quotient `a/b` the rules use. The parts keep their own ranges (the research reader checks those);
+    """The range seen of each quotient `a/b` the rules use. The parts keep their own ranges in `observed_ranges` (the research reader and the text for models use those);
     the strict reader checks the quotient, because the parts can drift (a loss falls) while the ratio stays where the rule was fitted."""
     out: dict[str, list[float]] = {}
     for f in sorted(f for f in induce.features_used(tree) if "/" in f):
@@ -56,7 +56,8 @@ def build_judgment(decisions: list[Decision], answers: list[Answer] | None = Non
             "fits_observed_decisions": round(induce.accuracy(tree, decisions), 3),
             "accuracy_on_later_decisions": round(test, 3) if len(decisions) >= 10 else None,
             "observed_ranges": {n: [min(d.readouts[n] for d in decisions if n in d.readouts),
-                                    max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names} | _ratio_ranges(decisions, tree),
+                                    max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names},
+            "feature_ranges": _ratio_ranges(decisions, tree),  # separate from observed_ranges, which the text for models and the research reader list as on-screen values
         },
         "rules": [{"when": list(conds) or ["always"], "then": leaf.label, "support": f"{leaf.correct}/{leaf.n}",
                    "thin_evidence": leaf.n < THIN_SUPPORT} for conds, leaf in induce.leaves(tree)],
@@ -237,7 +238,8 @@ def _feature(f: str, readouts, previous, cats, facts, fact_names, first_check) -
 def _out_of_range(judgment: dict, rules_feats: list[str], readouts: dict[str, float]) -> str | None:
     """The first feature a rule uses whose value lies outside the range the rules were fitted on. A quotient is checked as a quotient when its
     range was recorded; an older export only has ranges for the parts, so those are checked instead."""
-    ranges = judgment.get("basis", {}).get("observed_ranges", {})
+    basis = judgment.get("basis", {})
+    ranges = basis.get("observed_ranges", {}) | basis.get("feature_ranges", {})
     for f in rules_feats:
         if f.startswith(("changed_", "delta_")):
             checks = {f.split("_", 1)[1]: None}
