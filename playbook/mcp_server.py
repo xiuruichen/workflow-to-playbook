@@ -1,0 +1,133 @@
+"""The MCP server (stdio) that lets a coding agent ask for the engineer's learned judgment. Advice only: no tool acts on a run.
+
+Two tools, both thin wrappers over the functions the command line uses (`judgment.judge`, `store.log_check`):
+
+- `judge`: apply the approved rules to what the agent can see. It reads `judgment.json` on every call, so a `learn` or `review` made a moment ago counts.
+  With `run`, the previous check is the last stored check of that run (and the answer says which); a run with no stored check is not assumed to be new.
+- `log_decision`: record a decision the engineer says they made. It is stored as `agent-reported`, and `learn` ignores it until the engineer confirms it
+  in `review`, so the rules never learn from what an agent did or suggested.
+
+Nothing is printed to stdout except the protocol. Errors are one or two plain sentences.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+from . import learn, store
+from .judgment import InputError, judge as apply_rules
+from .store import UserError
+
+INSTRUCTIONS = ("Advice about when this engineer stops, restarts or leaves a training run alone, learned from their own past decisions and approved by them. "
+                "Call `judge` with what you can see instead of comparing numbers yourself. You never act on a run because of it.")
+
+JUDGE_DOC = ("Ask for the engineer's own judgment about a training run, from rules they approved. This is advice about one person's habits, not an instruction: "
+             "you never stop, restart or change a run because of it. Pass the readouts you can actually see (numbers, by name, for example spikes and batch_size). "
+             "If the outcome is \"ask a human\", stop and ask the engineer; the `reason` and `missing` fields say why. If `missing` lists something, get it (read it from "
+             "the run, or ask the engineer) and call again; do not invent a value to get an answer. Pass `run` (the run's name) so the previous check of that run is "
+             "looked up for rules about change, or pass `previous` (the readouts at the previous check) yourself, or `first_check` true when nothing came before. "
+             "Pass `facts` only for things the engineer told you that the screen does not show, for example {\"warmup\": true}; a fact you leave out is treated as unknown. "
+             "`screen_words` are named words shown on the dashboard, for example {\"vendor\": \"known\"}; leave it out when there are none.")
+LOG_DOC = ("Record a decision the engineer told you they made about a run. Use it only for a decision the engineer made and said out loud: never log your own actions, "
+           "suggestions or guesses, and never log what you think they would do. It is stored as agent-reported and the rules do not learn from it until the engineer "
+           "confirms it. Give the run's name, the readouts they were looking at, and what they did (\"nothing\" if they left the run alone). "
+           "Use an existing label when it means the same (the wording the engineer already uses, not your own): a new label is a different action to the rules, "
+           "and the answer names the labels already in use when yours is new.")
+
+
+MEANING = "leave the run alone"
+
+
+def previous_for(run: str) -> dict | None:
+    """The last stored check of `run` that may be relied on: not an agent's unconfirmed report."""
+    return store.last_check(run)
+
+
+def advise(readouts, run=None, words=None, facts=None, previous=None, first_check=False) -> dict:
+    """The `judge` tool, without the protocol around it."""
+    data = store.read_judgment()
+    if data is None:
+        raise UserError("No rules have been learned yet. Ask the engineer to run `playbook learn` and then `playbook review`.")
+    used, note = None, None
+    if run and previous is None and not first_check:
+        found = previous_for(str(run))
+        if found:
+            previous, used = found["readouts"], {"id": found["id"], "run": found["run"], "source": found["source"],
+                                                 "at": store.when_text(found["time"]), "readouts": found["readouts"]}
+            note = f"Previous check taken from the last stored check of run {run} (id {found['id']}, at {used['at']}); pass `previous` or `first_check` to override."
+        else:
+            note = (f"No check of run {run} is stored, so no previous check was used and none was assumed. If this is the run's first check, call again with "
+                    "first_check true; otherwise pass `previous`.")
+    out = apply_rules(data["judgment"], readouts, words, previous, facts=facts, first_check=first_check)
+    if data["judgment"]["basis"].get("includes_sample"):
+        note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
+    out.update(previous_check=used, note=note, rule_version=data.get("rule_version"))
+    if out["outcome"] == store.NONE:
+        out["meaning"] = MEANING  # `none` is a label; say what it means so a reader does not take it for "no answer"
+    return out
+
+
+def record(run, readouts, did, why="", facts=None, words=None) -> dict:
+    """The `log_decision` tool, without the protocol around it."""
+    label = store.new_label_note(did)  # before storing: afterwards the label is no longer new
+    rec = store.log_check(run, readouts, did, why or "", facts, words, source="agent-reported", confirmed=False)
+    note = "Stored, but the rules do not learn from it until the engineer confirms it with `playbook review`."
+    return {"logged": rec["id"], "run": rec["run"], "stored_as": "agent-reported", "note": note + (" " + label if label else "")}
+
+
+def build_server():
+    from mcp.server import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.types import ToolAnnotations
+
+    server = MCPServer("playbook", instructions=INSTRUCTIONS)
+
+    def guarded(fn):
+        def run_it(*a, **kw):
+            try:
+                return fn(*a, **kw)
+            except (UserError, InputError) as exc:
+                raise ToolError(str(exc)) from None
+            except ToolError:
+                raise
+            except Exception as exc:  # never a raw error to the agent
+                raise ToolError(f"The tool could not answer ({type(exc).__name__}). Tell the engineer; nothing was changed.") from None
+        return run_it
+
+    # Types are `Any` on purpose: a typed signature would let the protocol layer coerce "3" to 3.0 or True to 1.0, and the checks in judgment.judge
+    # (a string or a boolean is not a readout) would never see it.
+    @server.tool(name="judge", description=JUDGE_DOC, annotations=ToolAnnotations(title="Ask the engineer's judgment", read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
+    def judge(readouts: Any, run: str | None = None, screen_words: Any = None, facts: Any = None, previous: Any = None, first_check: bool = False) -> dict:
+        return guarded(advise)(readouts, run, screen_words, facts, previous, first_check)
+
+    @server.tool(name="log_decision", description=LOG_DOC, annotations=ToolAnnotations(title="Record a decision the engineer made", read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+    def log_decision(run: str, readouts: Any, did: str, why: str = "", facts: Any = None, screen_words: Any = None) -> dict:
+        return guarded(record)(run, readouts, did, why, facts, screen_words)
+
+    return server
+
+
+def serve() -> int:
+    build_server().run("stdio")
+    return 0
+
+
+def install_command(python: str | None = None) -> str:
+    """The line that registers this server with Claude Code. The interpreter path is quoted (it may contain spaces) and absolute, so it does not
+    depend on PATH; double quotes work in bash, cmd and PowerShell. The separator is written `"--"` because PowerShell removes a bare `--` when `claude` is a
+    .ps1 script (the usual npm install on Windows), which would leave `-m` to be read as an option of `claude mcp add`; the quoted form reaches it intact in all four
+    cases (bash, cmd, PowerShell with claude.cmd or claude.ps1), checked with stand-in scripts."""
+    python = python or sys.executable
+    if any(ch in python for ch in '"$`'):
+        raise UserError(f"The path of this Python ({python}) contains a quote, $ or backtick, which cannot be quoted safely for every shell. "
+                        "Install playbook in a virtual environment with a plainer path and run this again.")
+    import os
+
+    env = os.environ.get("PLAYBOOK_HOME")
+    if env and any(ch in env for ch in '"$`'):
+        raise UserError("PLAYBOOK_HOME contains a quote, $ or backtick, which cannot be quoted safely for every shell. Choose a plainer folder name.")
+    # `--env` takes several values, so another option must stand between it and the name (else the name is read as one more variable: "Invalid environment
+    # variable format: playbook"). `--scope user` registers the server for every project; the default scope, local, is one folder only.
+    flag = f'--env PLAYBOOK_HOME="{env}" ' if env else ""
+    return f'claude mcp add {flag}--transport stdio --scope user playbook "--" "{python}" -m playbook mcp'

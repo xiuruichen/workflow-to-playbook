@@ -21,6 +21,37 @@ jobs:
       - name: System libraries for OpenCV
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgl1
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -c constraints.txt
       # The vision client is mocked, so no API key is needed.
       - run: python -m pytest -q
+
+  package:
+    # The beta's install path: build the wheel and sdist, check what is inside them, install the wheel with NO extras into a fresh environment outside
+    # the repository, and run the README's sample loop there, including one real stdio MCP call.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install build
+      - run: python -m build --outdir dist
+      - name: Nothing private in the wheel or sdist, and the sample data is there
+        run: python scripts/check_dist.py dist
+      - name: The beta tests on the core install only (no record extra)
+        run: |
+          python -m pip install -e ".[dev]"
+          python -m pytest -q tests/test_light_core.py tests/test_judge_strict.py tests/test_redact.py tests/test_ingest.py tests/test_beta_loop.py tests/test_beta_fixes.py tests/test_beta_e2e.py tests/test_review.py tests/test_mcp_server.py tests/test_sample_data.py
+      - name: Install the wheel in a clean environment and run the quickstart from outside the repository
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          if [ "$RUNNER_OS" = "Windows" ]; then PY="$RUNNER_TEMP/clean/Scripts/python.exe"; else PY="$RUNNER_TEMP/clean/bin/python"; fi
+          "$PY" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/scripts/quickstart_check.py" --python "$PY"

@@ -21,3 +21,28 @@
 - The decision log needs readouts as `Label: value` text; charts and unlabelled numbers are not read.
 - A long recording of many checks needs `--dwell` and `--navigation`; nothing infers which controls only move to the next item (experiment E7).
 - `decisions.add_ratios` is switched on per call site (`--ratios`), not stored with the log.
+
+## Engineer beta: open questions and facts to quote carefully
+
+Carried over from the handoff note written before the beta work (the note itself was deleted once the plan was approved).
+
+Open questions for the owner:
+
+1. Which coding agent and experiment tracker the first engineers use. Decided so far: Claude Code is the supported agent, past runs come in as plain CSV.
+2. Operating systems. Default: Windows, macOS and Linux.
+3. **Consent and ethics** for collecting anything from outside engineers. The advisor is at a university: ask whether review is needed before any data is sent back. Using the tool locally without sharing data is a separate matter. Until this is answered the README asks engineers not to send logs back.
+4. The advisor's GitHub username, if they should be a collaborator. The repository is public, so installing does not need it.
+
+Facts to get right when describing results:
+
+- **Agent test** (`scripts/model_compare.py`, 36 held-out simulated decisions, one run): Opus agreed 39% with one sentence of instructions and 100% when given the rules. Local Qwen3-VL 2B went from 58% to 22%, because it chose "ask a human" 25 times. The engineer was simulated and the rule was planted, so this shows the handoff works, not that real judgment is recovered. Raw outputs were not kept in the repository.
+- This fits the earlier finding that rules given as text make a small model hesitate, while rules called as a tool work. That is the case for `judge` over MCP.
+- **The drift filter** (`mlfeatures.drop_drifting`) had mixed effects. Senior agreement with the true rule rose on T2 (89% to 100%) and T4 (78% to 82%), but **fell on T3 (85% to 76%)**. It also decides which values drift using all decisions, including the held-out ones, so those numbers are slightly optimistic. Fix or disclose before quoting them.
+- Compound rules need about 100 decisions; 40 is thin (`docs/results.md`). Tell engineers this up front.
+- No real person has used any of this yet. All results come from scripted or AI-played people.
+
+Known problems found while preparing the beta (the red CI after `fb6d70e` was dependency drift, not that commit: `opencv-python` 5.1 broke OCR on Python 3.12, and `openai` 3.63 reads fields the old test fixture did not provide):
+
+- `elicit.key` formats time with `:g`, so real timestamps with more than 6 digits collide.
+- `decisions.add_context` compares `changed_x` and `delta_x` with the previous decision of any session, so mixed runs give wrong "just changed" values.
+

@@ -217,7 +217,7 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
     return "\n".join(out) + "\n"
 
 
-def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=None, strategy: str = "v0_open") -> dict:
+def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=None, strategy: str = "v0_open", misfits=None) -> dict:
     """The interview: one question per unexplained choice (as `python -m playbook elicit`, on the pilot log).
 
     The answers (verbatim, with an optional named condition and the other cases it held for) are saved to
@@ -241,7 +241,7 @@ def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=N
         except (EOFError, KeyboardInterrupt):
             say("\nStopped; answers so far are saved.")
         return interview.effect(decisions, saved)
-    questions = elicit.build_questions(decisions)
+    questions = elicit.build_questions(decisions, misfits=misfits)
     say(f"{len(decisions)} cases; the rule cannot explain {len(questions)}. Press Enter to skip a question.\n")
     try:
         for q in questions:

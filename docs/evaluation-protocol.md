@@ -63,7 +63,7 @@ No dwell frames; no cross-session context; no elicitation round; skill without t
 - Report negative results (as with the first replay).
 - State what was tuned and on which seed.
 - Simulated experts and scripted "people" are labelled as such everywhere.
-- Update the README, `docs/results.md` and `docs/ROADMAP.md` with each result.
+- Update `docs/research.md`, `docs/results.md` and `docs/ROADMAP.md` with each result.
 
 ## Amendments
 
@@ -192,7 +192,7 @@ Amendments 8-11 were written together on 2026-11-08, before any code of the fixe
 
 **Baseline:** H5's arms (procedure only, with the judgment text, the rules read mechanically) at tag `freeze-5`, re-run on the same seeds.
 
-**Change under test.** `python -m playbook judge` evaluates the exported rules on given readouts and returns the outcome, the rule that fired and an out-of-range or no-rule flag; in the new arm "skill + evaluator" the 4B model reads the screen text into readouts, calls the evaluator, and asks a human when it says to.
+**Change under test.** `python -m playbook judge` (run with `--policy research`, the convention these runs used; the later default is stricter) evaluates the exported rules on given readouts and returns the outcome, the rule that fired and an out-of-range or no-rule flag; in the new arm "skill + evaluator" the 4B model reads the screen text into readouts, calls the evaluator, and asks a human when it says to.
 
 **Bar (H19).** On all three domains (dashboard, triage, service with ratio features), seeds 11-15, 40 visits, 3 repeats, temperature 0.3: agreement of the evaluator arm is within 0.05 of the mechanical reader, and at least 0.10 above procedure only. Wrong and missed actions and asks are reported.
 

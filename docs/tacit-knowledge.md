@@ -95,8 +95,10 @@ Each also gets a 0–4 tacit score. A playbook step is `O6` only on measured evi
 
 ```bash
 python -m playbook judge --rules skill/skill.json --readouts '{"spikes": 2, "batch_size": 512}' [--cats '{"vendor": "known"}'] [--previous '{"batch_size": 256}']
-# {"outcome": "Stop run", "rule": "spikes > 1.5 and changed_batch_size <= 0.5", "reason": "matches: ..."}
+# {"outcome": "Stop run", "suggested": null, "rule": "spikes > 1.5 and changed_batch_size <= 0.5", "reason": "matches: ...", "missing": [], "unrecognised": [], "reviewed": false}
 ```
+
+By default `judge` is strict: each condition is true, false or unknown, and a rule that cannot be decided stops the search with `"ask a human"` and a `missing` list (a readout, the previous value of a readout, a stated fact) instead of falling through to a later rule. It also asks, with the rule's action as `suggested`, when the rule has few examples (under 5), fits under 80% of them, or has a review `status` other than `approved`; a rule with no `status` (an export from before reviews existed) is applied and the answer carries `"reviewed": false`. State what the person said but the screen does not show with `--facts '{"warmup": false}'` (a fact not given is unknown, not false), and mark a run's first check with `--first-check` (changes count as 0). Names are normalised (`Spikes` is `spikes`) and names that match nothing come back in `unrecognised`. Input of the wrong type (a string, null, NaN or a boolean where a number belongs) is refused with a message. `--policy research` keeps the older convention the published numbers used (a missing value is minus infinity, so a `<=` always matches).
 
 It returns the outcome, the rule that fired, and whether to ask a human instead (a value outside the range seen, or no rule matches); it computes the words, changes and quotients the rules mention. The mechanical reader used in the replay tests is the same function, so the two cannot disagree.
 

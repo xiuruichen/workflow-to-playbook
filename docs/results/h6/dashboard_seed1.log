@@ -1,4 +1,4 @@
-40 live visits (seed 1); recordings in C:\Users\chenf\AppData\Local\Temp\live_dashboard_jjlmap1e. Hands off the mouse. Esc in the window aborts.
+40 live visits (seed 1); recordings in C:\Users\<user>\AppData\Local\Temp\live_dashboard_jjlmap1e. Hands off the mouse. Esc in the window aborts.
 visit 1/40: spikes=3 batch=256 -> stop (button pressed: True)
 visit 2/40: spikes=2 batch=256 -> stop (button pressed: True)
 visit 3/40: spikes=3 batch=256 -> stop (button pressed: True)
@@ -82,4 +82,4 @@ Reading decisions from the real recordings (local OCR)...
   }
 }
 
-Full results: C:\Users\chenf\AppData\Local\Temp\live_dashboard_jjlmap1e\live_results.json
+Full results: C:\Users\<user>\AppData\Local\Temp\live_dashboard_jjlmap1e\live_results.json

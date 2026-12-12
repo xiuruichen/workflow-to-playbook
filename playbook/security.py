@@ -73,23 +73,61 @@ def check_storage(path: Path, allow_synced: bool) -> None:
 
 
 # Secrets that turn up in terminals, run commands and configs. Patterns favour precision on well-known
-# token shapes; the generic `key=value` rule catches the rest. This reduces leaks, it does not prove none.
+# token shapes; the generic `name=value` rule catches the rest. This reduces leaks, it does not prove none.
+# Named group `pre` is kept (the name, so the text still reads), `q` is a quote around the value (kept, so a quoted
+# value stays quoted). A bare value stops at a space, quote, comma, semicolon or closing bracket, so the text around it
+# keeps its structure.
+_NAME = r"(?:[A-Za-z0-9]+[_-])*(?:secret[_-]?access[_-]?key|(?:api|access|secret|private|auth)[_-]?key|token|secret|password|passwd)"  # ends with the secret word: `token_count` is a metric
 _SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
     re.compile(r"\b(?:sk|pk)-[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}\b"),  # Stripe keys
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),  # Google API keys
     re.compile(r"\bhf_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bwandb_v1_[A-Za-z0-9_]{20,}\b"),
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
-    re.compile(r"(?i)(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*\S{8,}"),
-    re.compile(r"(?i)(WANDB_API_KEY\s*=\s*)\S+"),
-    re.compile(r"\b[0-9a-f]{40}\b"),  # W&B keys and git-style hashes: a 40-hex string is never worth keeping
+    re.compile(r"(?P<pre>\b[a-z][a-z0-9+.-]*://)[^\s/:@\"']+:[^\s/@\"']+(?=@)", re.I),  # scheme://user:password@host
+    re.compile(rf"(?i)(?P<pre>\b{_NAME}[\"']?\s*[:=]\s*)(?:(?P<q>[\"'])(?!\[REDACTED\])[^\"'\n]{{4,}}(?P=q)|(?!\[REDACTED)[^\s\"',;)\]}}>]{{8,}})"),  # not a value already redacted: redact(redact(x)) == redact(x)
+    # A 40-hex string is a W&B key or a git hash: keep hashes, remove one named as a key.
+    re.compile(r"(?i)(?P<pre>\b(?:wandb|key|token|password|passwd|secret)\w*[\"']?[\s:=\"']{1,4})[0-9a-f]{40}\b"),
+    re.compile(r"(?i)(?P<pre>\bwandb\s+login\b[^\n]*?\s)[0-9a-f]{40}\b"),  # wandb login [--relogin ...] <key>
+    re.compile(r"(?i)\b[0-9a-f]{40}\b(?=[\s,:;]{0,3}(?:wandb|api[ _-]?key|key|token|password)\b)"),
 ]
+
+
+def _replace(m: re.Match) -> str:
+    groups = m.groupdict()
+    q = groups.get("q") or ""
+    return (groups.get("pre") or "") + q + "[REDACTED]" + q
 
 
 def redact(text: str) -> str:
     """Replace likely secrets in text with [REDACTED]."""
     for pat in _SECRET_PATTERNS:
-        text = pat.sub(lambda m: (m.group(1) if pat.groups else "") + "[REDACTED]", text)
+        text = pat.sub(_replace, text)
     return text
+
+
+def redact_data(data):
+    """`redact` applied to every string in nested dicts and lists, and to dictionary keys (readout names and labels are free text from a
+    screen). Do this before `json.dumps`: a pattern run over serialised JSON can eat a closing quote and break the file. A key that
+    redacts to one already present gets a count so no entry is lost."""
+    if isinstance(data, str):
+        return redact(data)
+    if isinstance(data, dict):
+        out: dict = {}
+        for k, v in data.items():
+            key = redact(k) if isinstance(k, str) else k
+            n = 1
+            while key in out:
+                n += 1
+                key = f"{redact(k)} ({n})"
+            out[key] = redact_data(v)
+        return out
+    if isinstance(data, (list, tuple)):
+        return [redact_data(v) for v in data]
+    return data

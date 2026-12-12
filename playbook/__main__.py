@@ -95,11 +95,28 @@ def _list_line(path: Path) -> str:
     return f"🔒 {path.stem:<28} {status}"
 
 
+WHEEL_URL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"
+BETA_ORDER = ("sample", "log", "ingest", "learn", "review", "judge", "mcp", "agents-md", "data")
+
+
+def _order_help(p: argparse.ArgumentParser, sub) -> None:
+    """The engineer-beta commands first, in the order a first run uses them; the recording tools of the research prototype listed after them in the epilog.
+    (`_choices_actions` is the list argparse prints the commands from; every command still works.)"""
+    by_name = {a.dest: a for a in sub._choices_actions}
+    research = [(name, by_name[name].help or "") for name in sub.choices if name not in BETA_ORDER and name in by_name]
+    sub._choices_actions = [by_name[n] for n in BETA_ORDER if n in by_name]
+    p.epilog = ("research tools (need the record extra, see the README; each has --help):\n"
+                + "\n".join(f"  {name:<12} {text.replace(chr(37) * 2, chr(37))}" for name, text in research))
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    p = argparse.ArgumentParser(prog="python -m playbook", description="Turn screen recordings into Markdown playbooks.")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p = argparse.ArgumentParser(
+        prog="playbook", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Learn when you stop, restart or leave a training run alone from your own past decisions, review the rules, and let a coding agent\n"
+                    "ask for that judgment over MCP. Nothing leaves your machine. Start with: playbook sample")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="command", title="commands")
     sl = sub.add_parser("setup-local", help="pick and download a local vision model that fits this computer")
     sl.add_argument("--model", help="model instead of the automatic choice: an Ollama tag (e.g. qwen3-vl:2b-instruct) or, with --runtime llama, qwen3-vl-2b")
     sl.add_argument("--yes", action="store_true", help="don't ask before downloading")
@@ -154,11 +171,20 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("replay", help="test whether the judgment calls reproduce your later decisions (fit on the earliest 70%%)")
     rp.add_argument("sessions", nargs="*", help="session ids or paths (default: every session with decisions)")
     rp.add_argument("--model", action="store_true", help="also ask the local model to decide with and without the judgment section (slow on a laptop)")
-    jd = sub.add_parser("judge", help="apply an exported skill's decision rules to one situation (what an agent should call instead of applying thresholds itself)")
-    jd.add_argument("--rules", type=Path, required=True, help="a skill.json written by `export --judgment` (or a judgment JSON)")
-    jd.add_argument("--readouts", required=True, help='numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')
+    jd = sub.add_parser("judge", help="ask the learned rules about one situation: playbook judge spikes=3 batch_size=512 (the same answer the agent's tool gives)")
+    jd.add_argument("--rules", type=Path, default=None, help="a skill.json written by `export --judgment` (or a judgment JSON); default: the rules `playbook learn` wrote")
+    jd.add_argument("values", nargs="*", help="what you see, as name=value: spikes=3 batch_size=512 (a word is fine too: vendor=known). Works in every shell, unlike JSON")
+    jd.add_argument("--run", help="the run's name: its last logged check is the previous one")
+    jd.add_argument("--previous-values", "--previously", action="append", default=[], dest="previously", metavar="NAME=VALUE[,NAME=VALUE]", help="the readouts at the previous check instead of looking it up: --previous-values spikes=1,batch_size=256 (or repeat the flag)")
+    jd.add_argument("--fact", action="append", default=[], help="something you state that the screen does not show, for example --fact warmup=no")
+    jd.add_argument("--json", action="store_true", help="print the answer as JSON")
+    jd.add_argument("--readouts", default=None, help='(older form, used with --rules) numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')
     jd.add_argument("--cats", default="{}", help='words on screen now, as JSON, e.g. \'{"vendor": "known"}\'')
     jd.add_argument("--previous", default=None, help="the readouts at the previous check, as JSON, for the rules about change")
+    jd.add_argument("--facts", default="{}", help='things you state that the screen does not show, as JSON, e.g. \'{"warmup": false}\' (a fact not given is unknown, not false)')
+    jd.add_argument("--first-check", action="store_true", help="no check came before this one: changes count as 0")
+    jd.add_argument("--policy", choices=["strict", "research"], default="strict",
+                    help="strict (default): ask a human when something needed is missing, thin, unreviewed or out of range; research: the convention the published numbers used")
     pl = sub.add_parser("pilot", help="a pilot with a real person: make the case page, then turn their log into a report")
     pl.add_argument("action", choices=["make", "report", "elicit"], help="make: write the offline page; report: read the downloaded log; elicit: answer the questions about the choices the rule cannot explain")
     pl.add_argument("path", nargs="?", type=Path, help="report: the pilot_log.json the page downloaded")
@@ -169,7 +195,15 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--questions", default="v0_open", help="elicit --llm: question strategy (see playbook/interview_prompts.py), or 'template'")
     pl.add_argument("--ratios", action="store_true", help="report/elicit: also try ratios of readouts as features")
     pl.add_argument("--out", type=Path, help="make: page path (default pilot.html); report: report path (default pilot_report.md)")
+    from . import beta_cli
+
+    beta_cli.add_parsers(sub)
+    _order_help(p, sub)
     args = p.parse_args(argv)
+    if args.cmd == "judge" and args.rules is None and args.readouts is None:
+        args.cmd = "judge-plain"  # the plain-arguments form, same function as the MCP tool
+    if args.cmd in beta_cli.COMMANDS:  # the engineer beta runs on the core install: dispatched before anything that needs OpenCV
+        return beta_cli.run(args)
 
     if args.cmd == "ml-demo":
         from . import mlsim
@@ -178,7 +212,47 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nWrote {args.out}/report.md, AGENTS.senior.md, AGENTS.junior.md")
         return 0
 
-    from .recorder import import_video, is_archived, list_sessions, record_session, resolve_session
+    if args.cmd == "judge":
+        import json as _json
+
+        from .judgment import InputError, judge
+
+        def _load(text: str, what: str):
+            try:
+                return _json.loads(text)
+            except ValueError as exc:
+                raise InputError(f"{what} is not valid JSON ({exc}); in a shell, wrap it in single quotes") from None
+
+        try:
+            rules_file = args.rules
+            if rules_file is None:
+                from . import store
+
+                rules_file = store.judgment_path()
+            try:
+                raw = _json.loads(rules_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise InputError(f"cannot read the rules file {rules_file}: {exc}. Run `playbook learn` first, or pass --rules.") from None
+            judgment = raw.get("judgment", raw) if isinstance(raw, dict) else {}
+            if not isinstance(judgment, dict) or "rules" not in judgment:
+                print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)
+                return 1
+            out = judge(judgment, _load(args.readouts, "--readouts"), _load(args.cats, "--cats"), _load(args.previous, "--previous") if args.previous else None,
+                        facts=_load(args.facts, "--facts"), first_check=args.first_check, policy=args.policy)
+        except InputError as exc:
+            print(f"judge: {exc}", file=sys.stderr)
+            return 1
+        except (KeyError, TypeError, AttributeError) as exc:
+            print(f"judge: the rules file is not a well-formed judgment ({type(exc).__name__}: {exc}).", file=sys.stderr)
+            return 1
+        print(_json.dumps(out))
+        return 0
+    try:
+        from .recorder import import_video, is_archived, list_sessions, record_session, resolve_session
+    except ImportError as exc:  # the light install has no OpenCV, screen capture or OCR
+        print(f"This command needs the recording tools ({exc.name or exc}), which the light install leaves out. "
+              f"Install them with: pip install \"workflow-to-playbook[record] @ {WHEEL_URL}\" (the package is not on PyPI)", file=sys.stderr)
+        return 1
 
     settings = get_settings()
     if args.cmd == "setup-local":
@@ -254,19 +328,6 @@ def main(argv: list[str] | None = None) -> int:
         for d in found:
             print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}  then: {d.outcome}")
         print(f"{len(found)} decision(s) written to {session / 'decisions.jsonl'}")
-        return 0
-    if args.cmd == "judge":
-        import json as _json
-
-        from . import replay
-
-        raw = _json.loads(args.rules.read_text(encoding="utf-8"))
-        judgment = raw.get("judgment", raw)
-        if "rules" not in judgment:
-            print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)
-            return 1
-        out = replay.judge(judgment, _json.loads(args.readouts), _json.loads(args.cats), _json.loads(args.previous) if args.previous else None)
-        print(_json.dumps(out))
         return 0
     if args.cmd == "pilot":
         from . import pilot

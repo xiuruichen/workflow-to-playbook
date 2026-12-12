@@ -1,0 +1,8 @@
+# Versions of the last green CI run. Dependencies are otherwise unpinned and drift:
+# install with `pip install -r requirements.txt -c constraints.txt` to reproduce a green run.
+openai==3.46.0
+opencv-python==5.0.0.93
+onnxruntime==1.31.1
+numpy==2.5.4
+Pillow==13.0.0
+pydantic==2.14.3

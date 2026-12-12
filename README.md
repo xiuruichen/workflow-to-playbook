@@ -1,131 +1,114 @@
-# Tacit knowledge from screen recordings
+# workflow-to-playbook: let your coding agent ask how you judge a training run
 
-[![tests](https://github.com/xiuruichen/workflow-to-playbook/actions/workflows/tests.yml/badge.svg)](https://github.com/xiuruichen/workflow-to-playbook/actions/workflows/tests.yml)
+This tool learns, from your own past decisions, when you stop, restart or leave a training run alone. You review the rules it finds and approve the ones that are right. Your coding agent (Claude Code) can then ask for your judgment through a tool, and it is told to stop and ask you whenever the rules do not cover the situation.
 
-**Record an expert at work and recover not only *what* they did, but *when* they act, when they deliberately don't, and *why*:** step-by-step playbooks, readable decision rules, and an interview about what the rules cannot explain. Runs on your own machine; nothing is uploaded.
+**Status: beta.** When v0.2.0b1 was released, no one outside the project had used it, and every result so far came from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
 
-> **Status: a research prototype.** Every result so far comes from scripted people, synthetic recordings, and an AI acting as the person (including one end-to-end test on a real window with real clicks). It has **not yet been tried with a human expert**; that pilot is built and ready ([docs/pilot-guide.md](docs/pilot-guide.md)). Repository `workflow-to-playbook`, Python package `playbook`: the playbook generator was the first layer, and the project has grown beyond it.
+## Install (about 2 minutes)
 
-## The problem
+You need Python 3.10 or newer. The install is one file from a GitHub release (the package is not on PyPI, so `pip install workflow-to-playbook` will not find it, and you should not install a package of that name from there). It needs no GPU, no API key and no screen recording.
 
-Much expertise is tacit. People know how to do a task on a computer, and when to act or leave things alone, but rarely write it down, and when they do they skip the "obvious" parts. Watching the work is the most faithful record, but a recording shows only what was done. The interesting knowledge is often in what was *not* done: looking at a chart for twenty seconds and leaving a run alone leaves no click.
+Windows PowerShell (this avoids `Activate.ps1`, which PowerShell often blocks):
 
-## Three layers
-
-| Question | What the project produces | Where |
-|---|---|---|
-| **What** did they do? | a reviewable step-by-step playbook, flagged where intent can't be read from pixels, and an agent skill | [docs/playbooks.md](docs/playbooks.md) |
-| **When** do they act, and when not? | a log of decisions (what was on screen at each pause, and what happened next, including nothing) and a short readable rule fitted to them | [docs/tacit-knowledge.md](docs/tacit-knowledge.md) |
-| **Why**, where the rule fails? | an interview about the choices the rule can't explain; the person's words become features and the rule is refitted | [docs/tacit-knowledge.md](docs/tacit-knowledge.md) |
-
-The uncertainty is the point. A low-confidence step marks where an observer can't recover intent; a choice the fitted rule can't explain marks where the person knew something the screen did not show. Both point at the tacit part, and the exported agent skill turns them into explicit "ask a human first" gates.
-
-## An example
-
-An AI played an experiment-tracking engineer with a hidden rule (written to a file before any case was shown): *kill a run when validation loss is 25% above training loss, or the GPU is idle, except Carol's runs; leave it if it is the same run as the last check.* A real window showed 50 cases, the real recorder captured the screen and the mouse, and the cases were judged by reading them and clicking Kill or Keep. From the one recording the tool read every screen correctly, and fitted:
-
-```
-train_loss/val_loss <= 0.80 and changed_run_id <= 0.5 -> keep   (3/3)
-train_loss/val_loss <= 0.80 and changed_run_id >  0.5 -> kill   (12/12)
-train_loss/val_loss >  0.80                           -> keep   (33/35)
+```powershell
+python -m venv playbook-env
+playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl
+Set-Alias playbook (Resolve-Path playbook-env\Scripts\playbook.exe)   # lasts for this window; repeat it in a new one
+playbook --help
 ```
 
-That is the planted 25% rule, found from a quotient that appears nowhere on screen, plus the same-run exception. It missed the rarely-triggered GPU rule (two examples in fifty). Full write-up with analysis: [docs/smoke-test.md](docs/smoke-test.md).
-
-## How it works
-
-```
- screen + mouse/keyboard + UI element names ──► keyframes (before/after each action) ──► local OCR
-                                                        │                                    │
-                 ┌──────────────────────────────────────┴──────────┐                         │
-                 ▼                                                   ▼                         ▼
-   local vision model ──► playbook (what)               pauses + what was on screen ──► decision log
-   + consistency checks   + agent skill                          (when, including "did nothing")
-                                                                       │
-                                                  readable rule ──► interview on the misfits ──► refit
-                                                        (when)                (why)
-```
-
-Capture is the screen, input events, app and window titles, and (on Windows) the names of the UI elements touched. A local vision model (Qwen3-VL, sized to your machine) writes up the steps; deterministic checks (typed-versus-seen values, rejected input) do the parts a small model gets wrong. A short decision tree over the numbers and words read from screen at each pause is fitted to the person's choices.
-
-## What we found
-
-| Question | Result (scripted or AI person) |
-|---|---|
-| Is a rule recovered from 40 visits? | A single-condition rule, exactly. A rule with several regimes needs about 100 visits (0.87 held-out agreement at 40) |
-| Is the real capture path reliable? | Yes: every readout, word and outcome correct on 40/40 (two domains) and 50/50 (smoke test) |
-| Do rules about rates need help? | Yes: one-readout trees score 0.57–0.72, with ratio features 0.78–0.93; the default now tries ratios, a lookahead tree and a rule list by cross-validation and found the planted ratio on the smoke-test recording without any flag |
-| Does one round of questions help? | A little (+0.03 to +0.12 with a perfect expert). A local 4B model can run the interview: with a gated extraction it read 17 of 20 clear answers and recovered the full (small) structured gain on fresh seeds |
-| Does handing an agent the rules help? | As text, a 4B model mostly asks a human more often and helps clearly on one of three domains. As an executable tool (`python -m playbook judge`) it scores exactly what a mechanical reader of the rules scores, so the limit is now the rules fitted from 28 visits |
-| Where does it break? | Compound rules at 40 visits (0.72 on the invoice domain, with or without the automatic choice), label noise, rare factors, a rule that drifts, fast continuous decisions (needs `--dwell` and `--navigation`) |
-
-Hypotheses and criteria were fixed before the runs, and results that were negative or contradicted a written prediction are reported as such: [docs/results.md](docs/results.md), [docs/evaluation-protocol.md](docs/evaluation-protocol.md).
-
-## Quick start
-
-Python 3.10+; Windows, macOS or Linux. Details: [docs/getting-started.md](docs/getting-started.md).
+macOS or Linux:
 
 ```bash
-python -m venv .venv && .venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python -m playbook setup-local                         # picks and downloads a local vision model (playbooks only)
+python3 -m venv playbook-env
+playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl
+source playbook-env/bin/activate
+playbook --help
 ```
 
-```bash
-# playbook: record a task, analyse it, open the result
-python -m playbook run                                 # Ctrl+Shift+Q stops; or: streamlit run app.py
+If you use `uv`: `uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl` puts `playbook` on your PATH.
 
-# decisions: log the pauses, fit a rule, ask about the misfits
-python -m playbook decisions [--dwell 3 --navigation "Next"]
-python -m playbook induce [--ratios]
-python -m playbook elicit
+## Try it on simulated data (about 3 minutes)
 
-# a pilot with a real person (offline page, report, interview)
-python -m playbook pilot make --theme run --cases 60
-```
-
-No GPU is needed; on a laptop CPU a playbook takes minutes per request, once (responses are cached). The decision tools need only the recording and the local OCR.
-
-## Documentation
-
-| Read this | For |
-|---|---|
-| [docs/tacit-knowledge.md](docs/tacit-knowledge.md) | the decision log, rule fitting, the interview, observability classes, the pilot, the benchmarks |
-| [docs/smoke-test.md](docs/smoke-test.md) | the end-to-end hidden-rule test: setup, results, analysis |
-| [docs/results.md](docs/results.md) | all results, with caveats |
-| [docs/playbooks.md](docs/playbooks.md) | how a recording becomes a playbook; confidence, checks, the agent skill |
-| [docs/getting-started.md](docs/getting-started.md) | install, local models, low-power mode, the UI and CLI |
-| [docs/configuration.md](docs/configuration.md), [docs/privacy-and-archives.md](docs/privacy-and-archives.md) | settings; privacy, encryption, archives |
-| [docs/pilot-guide.md](docs/pilot-guide.md), [docs/interview-guide.md](docs/interview-guide.md) | running the pilot with one real person; designing the interview questions and scoring answers |
-| [docs/ROADMAP.md](docs/ROADMAP.md), [docs/open-questions.md](docs/open-questions.md) | what is done, what is next, what needs a decision |
-| [docs/evaluation-protocol.md](docs/evaluation-protocol.md), [docs/results/](docs/results/README.md) | hypotheses, criteria, amendments; the data and the command for every number |
-| [docs/design-notes.md](docs/design-notes.md), [docs/related-work.md](docs/related-work.md) | why it is built this way; literature and references |
-
-## Repository layout
+The sample is made up by a script: about 100 **simulated** checks over 10 runs, from an imaginary engineer who stops a run at 2 or more grad-norm spikes unless the batch size just changed. It is not anyone's real data.
 
 ```
-playbook/    the package: recorder, analyzer, decisions, induce, elicit, knowledge, pilot, benchmarks, archives
-app.py       the Streamlit UI
-scripts/     live tests (real window, real mouse), experiment runners
-tests/       about 230 tests; no model or key needed (a few need the local OCR; one needs node)
-docs/        the documentation above; docs/results/ holds every result file
-examples/    a generated playbook to open in a browser
+playbook sample                        # writes sample_checks.csv (never overwrites a file)
+playbook ingest sample_checks.csv
+playbook learn
+playbook review --approve-all --yes    # for the sample only; with your own data, run `playbook review` and read every rule
+playbook judge --first-check spikes=3 batch_size=256
+playbook judge --run sample-05 spikes=3 batch_size=512
 ```
 
-```bash
-pytest       # the vision client is mocked; archives use throwaway keys
+`learn` should find three rules: with fewer than 2 spikes leave the run alone; with 2 or more spikes stop it unless the batch size just changed; if it just changed, leave it. `judge` answers `Stop run` for the first command. The second finds the previous check of that run and says which one it used.
+
+## Connect Claude Code, then ask it one question
+
+```
+playbook mcp --install      # prints one line (the path to this Python is quoted); run that line once, then restart Claude Code
+playbook agents-md          # in your project folder: adds to CLAUDE.md the instruction to call the judge tool; the rest of the file is left alone
 ```
 
-The tests also run on GitHub Actions (Ubuntu and Windows) for every push and pull request. Git tags `freeze-1` to `freeze-4` mark the code at each pre-registered point.
+The printed line registers the server for every project (`--scope user`). To remove it later: `claude mcp remove playbook -s user`. The block in `CLAUDE.md` lists no rules, so it cannot go out of date; the rules live in the tool and are read on every call.
 
-## Limits to know about
+Claude Code then has two tools. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
 
-Readouts must be text on screen (`Label: value`); charts are not read. A pause is a rough proxy for attention. Rules are depth-3 trees: they find the dominant conditions and miss rare ones. Window metadata and UI element names are Windows-only. Everything in the decision layer has been checked with scripted or AI people who follow clean rules; real people are inconsistent. The list with fixes in progress is in [docs/open-questions.md](docs/open-questions.md).
+With the sample still stored, try this in Claude Code (any folder):
 
-## Related work
+> Run r12 is new and this is its first check. I see 3 grad-norm spikes and batch size 256. Use the playbook judge tool and tell me what it says.
 
-Wornow et al. (WONDERBREAD) for scoring documentation separately from judgment; Huang et al. (Work2Skill) for skills that carry dependencies and completion checks; Iyamu (Activity Frames) for model-free, evidence-linked episodes; Polanyi and Nonaka and Takeuchi for the tacit-knowledge framing; Zuin et al. and Brennig for interviews that draw tacit knowledge out; Ng and Russell for recovering the rule behind behaviour. Full list, with how far each source was checked: [docs/related-work.md](docs/related-work.md) and [docs/references.bib](docs/references.bib). Inspired by [Screenpipe](https://screenpipe.com/) and [GodHands](https://godhands.ai/).
+You should see it call `judge` with `first_check` set and answer that the rule is to stop the run. (`judge` never assumes a first check on its own: without `first_check`, and with no earlier check of that run stored, it asks for the previous batch size. That is the intended behaviour.) Leave `batch_size` out and it should stop and ask you for it.
 
-## License
+When you are done trying the sample, remove it so it is never mixed with your own checks: `playbook data --delete-sample`. It deletes only the simulated checks and the rules learned while they were stored (including any review you made of them); `playbook data` shows what is stored.
 
-[MIT](LICENSE)
+## Use your own data
+
+Log a check as you make it (a few seconds). Use `--did nothing` for the checks where you looked and left the run alone: those teach the most.
+
+```
+playbook log --run r12 spikes=3 batch_size=512 loss=0.8 --did "Stop run" --why "diverging"
+playbook log --run r12 spikes=0 batch_size=512 loss=0.7 --did nothing --fact warmup     # a fact the screen does not show
+```
+
+Or import past checks from a CSV with columns `run`, `time` and `action`, then your readouts (`time` can be a step number, a timestamp or an ISO date):
+
+```
+playbook ingest my_checks.csv
+playbook ingest metrics.csv --checks my_checks.csv   # metrics.csv has run, time and readouts; each check takes the latest metrics of its run
+```
+
+Files separated by semicolons, tabs or bars are read as such, and a decimal comma (`0,5`) is read as 0.5 there. In a comma-separated file `0,5` is refused rather than guessed, and `1,234.5` is a thousands separator. A Weights & Biases export is fine: `_step` (or `_timestamp`) is the time when there is no plain time column, and `_runtime` and the like are ignored and named. Two columns that become the same readout name (`train/loss` and `train_loss`), a repeated column, or two runs that would be stored under one name (`a/b` and `a-b`) are refused with a message naming them. Identical rows inside one file are counted once.
+
+Write numbers plainly (`0.5`, `1234`). Files with decimal commas or thousands separators are read when the meaning is certain and refused when it is not; the import summary says how they were read, so check it.
+
+A blank `action` means nobody looked and the row is skipped; only `none` or `nothing` is a decision to leave the run alone. A metrics export with thousands of rows nobody looked at cannot be used on its own, because it would teach false rules.
+
+Then `playbook learn`, `playbook review` (approve, edit, reject or skip each rule, then answer questions about checks no rule explains), and `playbook learn` again after you log corrections. A rule that changes after learning goes back to unreviewed, and unreviewed or rejected rules only ever make `judge` ask.
+
+## What it will not do
+
+- It never stops, restarts or changes a run. It gives advice to you and your agent.
+- It does not read your tracker, logs or code. It knows only what you log or import.
+- It does not work from a few decisions: `learn` needs at least 6 checks and says it is thin under 40. Rules that combine several conditions need about 100.
+- It does not read numbers off charts. Readouts are numbers you give it.
+
+## Privacy
+
+Everything stays on your computer. Checks, answers and rules are plain text files in one folder (`playbook data` prints where; set `PLAYBOOK_HOME` to move it). On macOS and Linux they are readable only by you. There is no telemetry and the tool itself makes no network calls; the MCP server talks to your agent over standard input and output. Text you type, such as `--why`, is scanned for key- and password-like strings before it is written; that reduces leaks, it does not prove there are none. `playbook data --delete` removes everything the tool stored.
+
+**Please do not send your logs back yet.** Whether this needs an ethics review is still being decided.
+
+## Troubleshooting
+
+- `playbook` is not found: use the full path (`playbook-env\Scripts\playbook.exe` or `playbook-env/bin/playbook`) or the alias above.
+- `learn` says there are too few checks: log or import more; it names the number it needs.
+- `judge` says "ask a human": read `Why` and `Needed`. Supply the missing value; do not guess it.
+- Windows PowerShell removes double quotes from JSON arguments, so `judge` takes plain `name=value` arguments.
+- Something looks wrong with the stored files: `playbook data` shows them, and a damaged line is reported with its line number.
+
+## More
+
+- [Research write-up](docs/research.md): the method, the experiments and what failed. [Results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
+- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"`.
+- MIT license ([LICENSE](LICENSE)).

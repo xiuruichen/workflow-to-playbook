@@ -14,5 +14,5 @@
     "vendor=known > 0.5 and amount > 4788.5 -> Escalate (3/3)"
   ],
   "disagreements": 8,
-  "sessions": "C:\\Users\\chenf\\AppData\\Local\\Temp\\triage_eval_asc5jbrr"
+  "sessions": "C:\\Users\\<user>\\AppData\\Local\\Temp\\triage_eval_asc5jbrr"
 }

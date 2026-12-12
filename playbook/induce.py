@@ -419,3 +419,18 @@ def fit_auto(decisions: list[Decision], margin: float = AUTO_MARGIN, menu=AUTO_M
     if ratios:
         add_ratio_pairs(train, pairs)
     return Auto(_fit_kind(train, kind), ratios, kind, pairs, {f"{r}/{k}": round(v, 3) for (r, k), v in cv.items()})
+
+
+def disagreements_auto(decisions: list[Decision], auto: Auto) -> list[tuple[Decision, str]]:
+    """Leave-one-out disagreements with the same kind of model `fit_auto` chose (ratio features, lookahead or rule list), not always the plain
+    tree: a decision is unexplained only if the model that produced the rules, fitted on the others, would not predict it."""
+    out = []
+    for i, d in enumerate(decisions):
+        rest = decisions[:i] + decisions[i + 1:]
+        if not rest:
+            continue
+        model = _fit_kind(auto.prepare(rest), auto.kind)
+        guess = predict(model, auto.prepare([d])[0])
+        if guess != d.outcome:
+            out.append((d, guess))
+    return out

@@ -42,7 +42,9 @@ class Question:
     differences: list[tuple[str, float, float]]  # (feature, this value, median over `similar`)
 
     def text(self) -> str:
-        lines = [f"In {self.decision.session} (at {self.decision.t1:.0f}s) you did: {self.decision.outcome}.",
+        d = self.decision
+        where = f"run {d.session.split('/', 1)[0]}, {d.window}" if "/" in d.session and d.t1 == 0 and d.window else f"{d.session} (at {d.t1:.0f}s)"  # a logged check has a time or step, not seconds into a recording
+        lines = [f"In {where} you did: {self.decision.outcome}.",
                  f"The rule fitted to your other decisions expected: {self.expected}.",
                  f"On screen: {self.decision.features}"]
         if self.differences:
@@ -76,12 +78,13 @@ def _distance(a: Decision, b: Decision, scale: dict[str, float]) -> float:
     return sum(abs(a.features[f] - b.features[f]) / scale[f] for f in shared) / len(shared)
 
 
-def build_questions(decisions: list[Decision], max_depth: int = induce.MAX_DEPTH) -> list[Question]:
-    """One question per decision the rule (fitted on the others) would not predict."""
+def build_questions(decisions: list[Decision], max_depth: int = induce.MAX_DEPTH, misfits: list[tuple[Decision, str]] | None = None) -> list[Question]:
+    """One question per decision the rule (fitted on the others) would not predict. `misfits` ((decision, what the rule expected) pairs) replaces
+    that search when the caller already knows them, for example from the kind of model that produced the rules."""
     names = {f for d in decisions for f in d.features}
     scale = {f: (statistics.pstdev([d.features[f] for d in decisions if f in d.features]) or 1.0) for f in names}
     out = []
-    for d, guess in induce.disagreements(decisions, max_depth):
+    for d, guess in (misfits if misfits is not None else induce.disagreements(decisions, max_depth)):
         pool_ = [o for o in decisions if o is not d and o.outcome == guess]
         near = sorted(pool_, key=lambda o: _distance(d, o, scale))[:N_SIMILAR]
         diffs = []
@@ -147,8 +150,17 @@ def vet(decisions: list[Decision], answers: list[Answer]) -> tuple[list[Answer],
 
 
 def save_answers(answers: list[Answer], path: Path) -> None:
+    """Write the answers in one step (a crash leaves the old file or the new). The person's words are passed through `security.redact` first:
+    an answer can mention a key or a password."""
+    import os
+    import uuid
+
+    from .security import redact_data
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(asdict(a), ensure_ascii=False) + "\n" for a in answers), encoding="utf-8")
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    tmp.write_text("".join(json.dumps(redact_data(asdict(a)), ensure_ascii=False) + "\n" for a in answers), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def load_answers(path: Path) -> list[Answer]:
