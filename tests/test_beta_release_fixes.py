@@ -14,7 +14,7 @@ from playbook.decisions import Decision
 from tests.test_beta_fixes import _ready
 from tests.test_beta_loop import home, sim_checks  # noqa: F401
 
-WHEEL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b1/workflow_to_playbook-0.2.0b1-py3-none-any.whl"
+WHEEL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"
 
 
 def say_into(lines):

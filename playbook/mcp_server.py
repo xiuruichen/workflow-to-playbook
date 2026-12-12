@@ -16,7 +16,8 @@ import sys
 from typing import Any
 
 from . import learn, store
-from .judgment import InputError, judge as apply_rules
+from .decisions import slug
+from .judgment import _COND, InputError, judge as apply_rules
 from .store import UserError
 
 INSTRUCTIONS = ("Advice about when this engineer stops, restarts or leaves a training run alone, learned from their own past decisions and approved by them. "
@@ -27,8 +28,9 @@ JUDGE_DOC = ("Ask for the engineer's own judgment about a training run, from rul
              "If the outcome is \"ask a human\", stop and ask the engineer; the `reason` and `missing` fields say why. If `missing` lists something, get it (read it from "
              "the run, or ask the engineer) and call again; do not invent a value to get an answer. Pass `run` (the run's name) so the previous check of that run is "
              "looked up for rules about change, or pass `previous` (the readouts at the previous check) yourself, or `first_check` true when nothing came before. "
-             "Pass `facts` only for things the engineer told you that the screen does not show, for example {\"warmup\": true}; a fact you leave out is treated as unknown. "
-             "`screen_words` are named words shown on the dashboard, for example {\"vendor\": \"known\"}; leave it out when there are none.")
+             "Pass `facts` only for things the engineer told you that the screen does not show, and leave it out otherwise: when a rule "
+             "needs a fact, `missing` names it, and then you ask the engineer. "
+             "`screen_words` are named words shown on the dashboard; leave it out when there are none.")
 LOG_DOC = ("Record a decision the engineer told you they made about a run. Use it only for a decision the engineer made and said out loud: never log your own actions, "
            "suggestions or guesses, and never log what you think they would do. It is stored as agent-reported and the rules do not learn from it until the engineer "
            "confirms it. Give the run's name, the readouts they were looking at, and what they did (\"nothing\" if they left the run alone). "
@@ -60,8 +62,18 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
             note = (f"No check of run {run} is stored, so no previous check was used and none was assumed. If this is the run's first check, call again with "
                     "first_check true; otherwise pass `previous`.")
     out = apply_rules(data["judgment"], readouts, words, previous, facts=facts, first_check=first_check)
+    names = data["judgment"]["basis"].get("readouts_seen")
+    if out["unrecognised"] and names:
+        note = ((note + " ") if note else "") + f"Not recognised: {', '.join(out['unrecognised'])}. The readouts in the engineer's log are called: {', '.join(names)}."
     if data["judgment"]["basis"].get("includes_sample"):
         note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
+    relied = {slug(str(k)): v for k, v in facts.items() if any(slug(str(k)) == _COND.match(c)["f"] for r in data["judgment"]["rules"] for c in r["when"] if _COND.match(c))} if isinstance(facts, dict) else {}
+    if relied:  # only if the answer would have been another without them
+        bare = apply_rules(data["judgment"], readouts, words, previous, first_check=first_check)
+        relied = relied if (bare["outcome"], bare["rule"]) != (out["outcome"], out["rule"]) else {}
+    if relied:  # a small model was seen to pass a fact nobody had stated
+        said = ", ".join(f"{k} = {'true' if v else 'false'}" for k, v in relied.items())
+        note = ((note + " ") if note else "") + f"This answer relies on what you passed as a fact ({said}). If the engineer did not say so about this run, call again without it."
     out.update(previous_check=used, note=note, rule_version=data.get("rule_version"))
     if out["outcome"] == store.NONE:
         out["meaning"] = MEANING  # `none` is a label; say what it means so a reader does not take it for "no answer"

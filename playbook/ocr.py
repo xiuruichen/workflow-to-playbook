@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .files import write_text
 from .keyframes import changed_rect, load_image
 
 _engine = None
@@ -162,5 +163,5 @@ class SessionOCR:
 
     def save(self) -> None:
         if self._dirty:
-            self.path.write_text(json.dumps(self.cache), encoding="utf-8")
+            write_text(self.path, json.dumps(self.cache))
             self._dirty = False

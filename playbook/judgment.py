@@ -12,7 +12,7 @@ from numbers import Real
 
 from . import induce
 from .decisions import Decision, slug
-from .elicit import Answer, apply_answers
+from .elicit import DERIVED, Answer, apply_answers, is_readout_name
 from .security import redact
 
 ASK = "ask a human"
@@ -70,8 +70,11 @@ def build_judgment(decisions: list[Decision], answers: list[Answer] | None = Non
         later = None if held_out is None else round(held_out, 3)
     used = {p for f in induce.features_used(tree) if not f.startswith(("changed_", "delta_")) for p in f.split("/")}
     names = sorted({f for d in decisions for f in d.readouts} & used)  # a value the rules ignore can drift freely
-    tagged = {slug(a.fact): len({a.key, *a.also}) for a in answers if a.fact}
-    stated = [{"fact": a.fact, "reason": a.reason, "decisions_tagged": tagged.get(slug(a.fact), 0), "asked_at": a.asked_at}
+    tagged: dict[str, set[str]] = {}
+    for a in answers:
+        if a.fact:
+            tagged.setdefault(slug(a.fact), set()).update({a.key, *a.also})
+    stated = [{"fact": a.fact, "reason": a.reason, "decisions_tagged": len(tagged[slug(a.fact)]) if a.fact else 0, "asked_at": a.asked_at}
               for a in answers if a.fact or a.reason]
     stated += [{"fact": f, "reason": "stated when the check was logged", "decisions_tagged": n, "asked_at": None}
                for f, n in (stated_facts or {}).items() if f not in tagged]
@@ -224,11 +227,25 @@ def _words(given) -> dict[str, str]:
     if given is None:
         return {}
     if not isinstance(given, dict):
-        raise InputError(f"words on screen must be a JSON object of labels to words, not {type(given).__name__}")
+        raise InputError(f"screen_words must be a JSON object of labels to words, not {type(given).__name__}")
     bad = {k: v for k, v in given.items() if not isinstance(v, str) or not v.strip()}
     if bad:
-        raise InputError(f"words on screen: {next(iter(bad))!r} must be a non-empty word, not {next(iter(bad.values()))!r}")
+        raise InputError(f"screen_words: {next(iter(bad))!r} must be a non-empty word, not {next(iter(bad.values()))!r}")
     return {slug(str(k)): v.strip().lower() for k, v in given.items()}
+
+
+def holds_up(rule: dict) -> bool:
+    """False if the rule was tested on checks left out of the fit and was right on fewer than MIN_FIT of them. An edited rule is the engineer's own
+    statement, so the test of the fitted one does not apply; a file written before v0.2.0b2 has no test and is not judged by it."""
+    m = re.match(r"^(\d+)/(\d+)$", str(rule.get("tested", "")))
+    return bool(rule.get("edited")) or m is None or int(m[2]) == 0 or int(m[1]) / int(m[2]) >= MIN_FIT
+
+
+def beats_guessing(judgment: dict) -> bool:
+    """False if, on the later checks kept aside, the rules did worse than always giving the most common answer."""
+    b = judgment.get("basis", {})
+    base, got = b.get("always_most_common_on_later"), b.get("accuracy_on_later_decisions")
+    return base is None or got is None or got >= base - 1e-3  # `got` is stored rounded
 
 
 def _answer(outcome: str, reason: str, *, suggested=None, rule=None, missing=(), unrecognised=(), reviewed=None) -> dict:
@@ -299,6 +316,20 @@ def _names_in(feature: str) -> set[str]:
     return set(feature.split("/")) if "/" in feature else {feature.split("=", 1)[0]}
 
 
+def _one_meaning(judgment: dict, used: list[str], readouts: dict, facts: dict, fact_names: set[str]) -> None:
+    """Refuse a fact that is really a readout, and a number that is really a fact. `facts={"spikes": true}` would otherwise be read as spikes = 1 and
+    could get a confident answer although no number was given."""
+    numbers = set(judgment.get("basis", {}).get("readouts_seen", [])) | set(judgment.get("basis", {}).get("observed_ranges", {}))
+    for f in used:
+        if f.startswith(DERIVED) or "/" in f:
+            numbers |= _names_in(f)
+    numbers -= {n for n in numbers if "/" in n}
+    if wrong := sorted(f for f in facts if is_readout_name(f, numbers)):
+        raise InputError(f"{', '.join(wrong)} is a readout (a number on screen), not a fact. Pass its value in the readouts; if you cannot see it, leave it out")
+    if wrong := sorted(n for n in readouts if n in fact_names and n not in numbers):
+        raise InputError(f"{', '.join(wrong)} is a fact the engineer states (true or false), not a readout. Pass it in facts; if nobody told you, leave it out")
+
+
 def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: bool) -> dict:
     raw = [r for r in (readouts, previous, cats, facts) if isinstance(r, dict)]
     readouts, previous = _numbers("readouts", readouts), _numbers("previous readouts", previous)
@@ -312,6 +343,7 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
     known = fact_names | set(judgment.get("basis", {}).get("readouts_seen", [])) | {p for n in judgment.get("basis", {}).get("observed_ranges", {}) for p in n.split("/")}
     for f in used:
         known |= _names_in(f)
+    _one_meaning(judgment, used, readouts, facts, fact_names)
     unrecognised = list(dict.fromkeys(str(k) for r in raw for k in r if slug(str(k)) not in known))
     if (far := _out_of_range(judgment, used, readouts)):
         return _answer(ASK, far, unrecognised=unrecognised)
@@ -348,6 +380,10 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
             why.append(f"few examples behind it (seen {rule.get('support')})")
         elif n and correct / n < MIN_FIT:
             why.append(f"it fits only {correct}/{n} of its own examples")
+        elif not holds_up(rule):
+            why.append(f"it was right on only {rule['tested']} checks it had not seen, so it may be chance")
+        elif not rule.get("edited") and not beats_guessing(judgment):
+            why.append("on later checks these rules did worse than always giving the most common answer, so they may be chance")
         if why:
             return _answer(ASK, f"`{text}` applies, but " + "; ".join(why), suggested=rule["then"], rule=text, unrecognised=unrecognised, reviewed=status == "approved")
         note = "" if status is not None else " (from an export with no review status: unreviewed)"
@@ -363,8 +399,8 @@ def judge(judgment: dict, readouts: dict[str, float], cats: dict[str, str] | Non
     condition is skipped; a rule whose conditions are all true fires; any other rule is unknown, and the search stops there with "ask a human"
     and `missing` saying what to supply (a readout, the previous value of a readout, a stated fact, a word). It never skips an unknown rule,
     which would fall through to a later rule and answer confidently on missing data. A rule that fires is answered only if it is approved
-    (a rule with no `status` at all comes from an old export and is applied, with "reviewed": False), has at least THIN_SUPPORT examples and
-    fits 80% of them; otherwise the answer is "ask a human" with the rule's action as `suggested`. Names are normalised (`Spikes` is `spikes`),
+    (a rule with no `status` at all comes from an old export and is applied, with "reviewed": False), has at least THIN_SUPPORT examples,
+    fits 80% of them and predicts 80% of them when they are left out of the fit (`tested`); otherwise the answer is "ask a human" with the rule's action as `suggested`. Names are normalised (`Spikes` is `spikes`),
     names that match nothing are returned in `unrecognised`. `facts` are things a person stated that the screen does not show (a fact not
     given is unknown, not false). `first_check=True` means no check came before: changed_x and delta_x are 0. Input of the wrong type raises
     InputError. Returns outcome, suggested, rule, reason, missing, unrecognised, reviewed.

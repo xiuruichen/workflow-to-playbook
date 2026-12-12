@@ -20,6 +20,12 @@ from .decisions import Decision
 DERIVED_PENALTY = 0.05  # as in induce.py: changed_x, delta_x and ratios must beat a plain readout by this much
 
 
+def cut_text(t: float, below: float, above: float) -> str:
+    """The threshold `t` between two neighbouring values, with as few digits (six or more) as still keep them apart. `judge` reads rules as text: at six
+    digits a cut between 1234564 and 1234565 became 1.23456e+06, which puts both on the same side."""
+    return next((s for p in range(6, 17) if below <= float(s := f"{t:.{p}g}") < above), repr(t))
+
+
 @dataclass
 class Leaf:
     label: str
@@ -33,12 +39,13 @@ class Rule:
     label: str
     n: int
     correct: int
+    shown: tuple[str, ...] = ()  # the thresholds as text, with enough digits (see cut_text)
 
     def matches(self, d: Decision) -> bool:
         return all((d.features.get(f, float("-inf")) <= t) if op == "<=" else (d.features.get(f, float("-inf")) > t) for f, op, t in self.conds)
 
     def texts(self) -> tuple[str, ...]:
-        return tuple(f"{f} {op} {t:g}" for f, op, t in self.conds)
+        return tuple(f"{f} {op} {s}" for (f, op, _), s in zip(self.conds, self.shown or [f"{t:g}" for _, _, t in self.conds]))
 
 
 @dataclass
@@ -74,24 +81,38 @@ def _penalty(f: str) -> float:
 
 def _grow(rows: list[Decision], target: str, features: list[str], thresholds: dict[str, list[float]], min_cover: int,
           min_precision: float, max_conds: int) -> Rule | None:
-    """One rule for `target`: add the threshold condition that makes the covered rows purest, until precise enough."""
-    covered, conds = rows, []
-    best_prec = sum(r.outcome == target for r in rows) / len(rows)
+    """One rule for `target`: add the threshold condition that makes the covered rows purest, until precise enough.
+    A set of rows is an integer with one bit per row, so that counting what a condition covers is one AND and a bit count."""
+    everyone = covered = (1 << len(rows)) - 1
+    hits = sum(1 << i for i, r in enumerate(rows) if r.outcome == target)
+    below: dict[str, list[int]] = {}  # feature -> for each threshold, the rows at or under it
+    for f in features:
+        order = sorted((r.features.get(f, float("-inf")), i) for i, r in enumerate(rows))
+        at, mask, masks = 0, 0, []
+        for t in thresholds[f]:
+            while at < len(order) and order[at][0] <= t:
+                mask |= 1 << order[at][1]
+                at += 1
+            masks.append(mask)
+        below[f] = masks
+    conds: list[tuple[str, str, float]] = []
+    best_prec = hits.bit_count() / len(rows)
     for _ in range(max_conds):
-        pick = None
+        pick, size = None, covered.bit_count()
         for f in features:
-            for t in thresholds[f]:
+            cost = _penalty(f)
+            for t, mask in zip(thresholds[f], below[f]):
                 for op in ("<=", ">"):
-                    sub = [r for r in covered if ((r.features.get(f, float("-inf")) <= t) if op == "<=" else (r.features.get(f, float("-inf")) > t))]
-                    if len(sub) < min_cover or len(sub) == len(covered):
+                    sub = covered & (mask if op == "<=" else everyone ^ mask)
+                    n = sub.bit_count()
+                    if n < min_cover or n == size:
                         continue
-                    pos = sum(r.outcome == target for r in sub)
+                    pos = (sub & hits).bit_count()
                     if pos < min_cover:
                         continue
-                    score = (pos + 0.5) / (len(sub) + 1) - _penalty(f)  # smoothed precision
-                    key = (score, pos, -len(conds))
+                    key = ((pos + 0.5) / (n + 1) - cost, pos)  # smoothed precision
                     if pick is None or key > pick[0]:
-                        pick = (key, f, op, t, sub, pos / len(sub))
+                        pick = (key, f, op, t, sub, pos / n)
         if pick is None or pick[5] <= best_prec - 1e-9 and conds:
             break
         _, f, op, t, covered, best_prec = pick
@@ -100,18 +121,19 @@ def _grow(rows: list[Decision], target: str, features: list[str], thresholds: di
             break
     if not conds:
         return None
-    pos = sum(r.outcome == target for r in covered)
-    return Rule(tuple(conds), target, len(covered), pos) if pos / len(covered) >= min_precision and pos >= min_cover else None
+    n, pos = covered.bit_count(), (covered & hits).bit_count()
+    return Rule(tuple(conds), target, n, pos) if pos / n >= min_precision and pos >= min_cover else None
 
 
 def fit_rulelist(decisions: list[Decision], max_rules: int = 6, min_precision: float = 0.9, min_cover: int = 2, max_conds: int = 3) -> RuleList:
     if not decisions:
         raise ValueError("no decisions to fit")
     features = sorted({k for d in decisions for k in d.features})
-    thresholds = {}
+    thresholds, texts = {}, {}
     for f in features:
         vals = sorted({d.features.get(f, float("-inf")) for d in decisions})
         thresholds[f] = [(a + b) / 2 if a != float("-inf") else b - 1.0 for a, b in zip(vals, vals[1:])]
+        texts.update({(f, t): cut_text(t, a, b) for t, a, b in zip(thresholds[f], vals, vals[1:])})
     remaining, rules = list(decisions), []
     default = Counter(d.outcome for d in decisions).most_common(1)[0][0]
     for _ in range(max_rules):
@@ -124,6 +146,7 @@ def fit_rulelist(decisions: list[Decision], max_rules: int = 6, min_precision: f
         if not candidates:
             break
         rule = max(candidates, key=lambda r: (r.correct, r.correct / r.n, -len(r.conds)))
+        rule.shown = tuple(texts[f, t] for f, _, t in rule.conds)
         rules.append(rule)
         remaining = [d for d in remaining if not rule.matches(d)]
         if not remaining:

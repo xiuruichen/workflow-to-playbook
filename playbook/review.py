@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import elicit, learn, store
 from .decisions import NONE, Decision, add_ratio_pairs
+from .judgment import beats_guessing, holds_up
 from .security import redact
 
 STATUSES = ("approved", "rejected", "unreviewed")
@@ -34,7 +35,9 @@ def _then(r: dict) -> str:
 def describe(rule: dict) -> str:
     """One rule in plain words."""
     when = " and ".join(rule["when"]).replace("always", "in any other case")
-    return f"If {when}: {_then(rule)}.   (seen {rule['support']}{', few examples' if rule['thin_evidence'] else ''})"
+    tested = rule.get("tested")
+    note = ", few examples" if rule["thin_evidence"] else "" if holds_up(rule) else f", weak: right on only {tested} it had not seen, so judge will ask even if you approve it"
+    return f"If {when}: {_then(rule)}.   (seen {rule['support']}{note})"
 
 
 def evaluation_decisions(judgment: dict) -> list[Decision]:
@@ -70,7 +73,7 @@ def shadowed(judgment: dict, decisions: list[Decision]) -> list[str]:
 
 
 def _show(d: Decision) -> str:
-    seen = ", ".join(f"{k}={v:g}" for k, v in d.readouts.items())
+    seen = ", ".join(f"{k}={v:.10g}" for k, v in d.readouts.items())
     return f"{d.session}: saw {seen}; you did {d.outcome}"
 
 
@@ -115,15 +118,27 @@ def listing(say=print) -> None:
         say(f"  {i}. [{r['status']}] {describe(r)}")
 
 
-def approve_all(say=print) -> int:
+def approve(numbers: list[int], say=print) -> int:
+    """Approve rules by the number `--list` shows."""
+    total = len(load()[0]["judgment"]["rules"])
+    if bad := [n for n in numbers if not 1 <= n <= total]:
+        raise store.StoreError(f"There is no rule {bad[0]}; the rules are numbered 1 to {total} (playbook review --list). Nothing was approved.")
+    return approve_all(say, set(numbers))
+
+
+def approve_all(say=print, only: set[int] | None = None) -> int:
     data, decisions = load()
     n = 0
     for i, r in enumerate(data["judgment"]["rules"]):
+        if only is not None and i + 1 not in only:
+            continue
         if r["status"] != "approved":
             set_review(data, decisions, i, "approved", r["when"] if r.get("edited") else None)
             say(f"Approved {i + 1}. {describe(data['judgment']['rules'][i])}")
             n += 1
-    say(f"{n} rule(s) approved." if n else "Every rule is already approved.")
+    say(f"{n} rule(s) approved." if n else "Already approved.")
+    if not beats_guessing(data["judgment"]):
+        say("On later checks these rules did worse than always giving your most common answer, so `judge` will still ask instead of answering. Log more checks and learn again.")
     return n
 
 
@@ -176,7 +191,7 @@ def confirm_agent_checks(ask=input, say=print) -> None:
     relabel: dict[str, str] = {}
     labels = store.known_labels()
     for c in pending:
-        seen = ", ".join(f"{k}={v:g}" for k, v in c["readouts"].items())
+        seen = ", ".join(f"{k}={v:.10g}" for k, v in c["readouts"].items())
         say(f"  {c['run']} ({c['logged_at']}): saw {seen}; the agent says you did {c['outcome']}" + (f" because {c['why']}" if c.get("why") else ""))
         pick = ask("  that was my decision (y), it was not (n), decide later (Enter): ").strip().lower()[:1]
         if pick in ("y", "n"):
@@ -194,12 +209,21 @@ def confirm_agent_checks(ask=input, say=print) -> None:
     def apply(records: list[dict]) -> None:  # under the lock, on what is stored now: a check logged while you were deciding is kept
         for rec in records:
             if rec["id"] in said:
+                if said[rec["id"]]:
+                    try:
+                        store.check_names([rec], [r for r in records if r is not rec])
+                    except store.StoreError as exc:
+                        refused.append(f"The check of run {rec['run']} was not confirmed. {exc}")
+                        continue
                 rec["confirmed"], rec["rejected"] = said[rec["id"]], not said[rec["id"]]
                 if rec["id"] in relabel:
                     rec["outcome"] = relabel[rec["id"]]
 
+    refused: list[str] = []
     if said:
         store.update_checks(apply)
+    for line in refused:
+        say(line)
 
 
 def ask_about_unexplained(ask=input, say=print) -> None:

@@ -10,7 +10,7 @@ from pathlib import Path
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data", "relabel")
 
 
 def add_parsers(sub) -> None:
@@ -26,8 +26,12 @@ def add_parsers(sub) -> None:
     ig.add_argument("path", type=Path, help="a CSV with columns run, time, action and the readouts, or a metrics CSV when --checks is given")
     ig.add_argument("--checks", type=Path, help="a CSV of run, time, action: the moments you looked; each takes the latest metrics of that run at or before it")
     ig.add_argument("--run", help="the run's name when the file has no run column (default: the file name)")
+    rl = sub.add_parser("relabel", help='give two names for one action the same name: playbook relabel "Killed it" "Stop run" (or nothing, for leaving the run alone)')
+    rl.add_argument("old", help="the label to replace, in every stored check")
+    rl.add_argument("new", help="the label to use instead")
     rv = sub.add_parser("review", help="read each learned rule in plain words and approve, edit, reject or skip it (unapproved rules never drive an answer)")
     rv.add_argument("--list", action="store_true", help="only list the rules and their status")
+    rv.add_argument("--approve", type=int, nargs="+", metavar="N", help="approve these rules by the number --list shows, without questions")
     rv.add_argument("--approve-all", action="store_true", help="approve every rule without reading it (prints each one); needs --yes")
     rv.add_argument("--yes", action="store_true", help="with --approve-all: do not ask")
     am = sub.add_parser("agents-md", help="add to CLAUDE.md (or AGENTS.md), between playbook markers, the instruction to call the judge tool; it lists no rules, so it never goes stale")
@@ -37,6 +41,7 @@ def add_parsers(sub) -> None:
     da = sub.add_parser("data", help="show everything stored (where, sizes, counts); --delete removes it, --delete-sample removes only the simulated sample")
     da.add_argument("--delete", action="store_true", help="delete the store's own files (asks you to type a word first)")
     da.add_argument("--delete-sample", action="store_true", help="delete the simulated sample checks and the rules learned while they were stored")
+    da.add_argument("--delete-check", metavar="ID", help="delete one check, for example one logged by mistake (`log` prints its id)")
     da.add_argument("--yes", action="store_true", help="do not ask")
     mc = sub.add_parser("mcp", help="run the MCP server (stdio) so a coding agent can call judge and log_decision; --install prints the line that registers it with Claude Code")
     mc.add_argument("--install", action="store_true", help="only print the `claude mcp add` command; nothing is registered or changed")
@@ -84,6 +89,10 @@ def _dispatch(args, ask, say) -> int:
 
         say(ingest.ingest(args.path, args.checks, args.run).summary())
         return 0
+    if args.cmd == "relabel":
+        n, new = store.relabel(args.old, args.new)
+        say(f"{n} check(s) changed from {args.old!r} to {'nothing (left alone)' if new == store.NONE else repr(new)}. The rules still use the old labels until you run `playbook learn`.")
+        return 0
     if args.cmd == "learn":
         from . import learn
 
@@ -94,6 +103,8 @@ def _dispatch(args, ask, say) -> int:
 
         if args.list:
             review.listing(say)
+        elif args.approve:
+            review.approve(args.approve, say)
         elif args.approve_all:
             if not args.yes:
                 raise UserError("--approve-all approves every rule without you reading it. Add --yes if that is what you want.")
@@ -102,7 +113,7 @@ def _dispatch(args, ask, say) -> int:
             review.review_rules(ask, say)
         else:
             review.listing(say)
-            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or use --approve-all --yes.")
+            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or approve rules you have read by number: playbook review --approve 1 2")
         return 0
     if args.cmd == "sample":
         path = store.write_sample(args.path)
@@ -184,7 +195,7 @@ def _judge(args, say) -> int:
         say(f"Previous check used: run {out['previous_check'].get('run', args.run)} at {out['previous_check']['at']}")
     if out["missing"]:
         say("Needed: " + "; ".join(out["missing"]))
-    if out["unrecognised"]:
+    if out["unrecognised"] and "Not recognised" not in (out["note"] or ""):
         say("Not recognised: " + ", ".join(out["unrecognised"]))
     if out["note"]:
         say(out["note"])
@@ -195,6 +206,10 @@ def _judge(args, say) -> int:
 def _data(args, ask, say) -> int:
     from . import store
 
+    if args.delete_check:
+        c = store.delete_check(args.delete_check)
+        say(f"Deleted check {c['id']} of run {c['run']} ({c['outcome']}). The rules still count it until you run `playbook learn`.")
+        return 0
     if args.delete_sample:
         n = store.delete_sample()
         say(f"Removed {n} simulated sample check(s) and the rules learned from them. Your own checks, if any, are untouched; run `playbook learn` again to learn from them." if n

@@ -20,18 +20,28 @@
 - OCR can drop the space in a label (`Batchsize`). Names that differ only by underscores are merged (`decisions.unify_names`); other variants, two spellings on one screen, and category labels are not.
 - The decision log needs readouts as `Label: value` text; charts and unlabelled numbers are not read.
 - A long recording of many checks needs `--dwell` and `--navigation`; nothing infers which controls only move to the next item (experiment E7).
-- `decisions.add_ratios` is switched on per call site (`--ratios`), not stored with the log.
+- `export --judgment` and `replay` fit the plain tree, not the automatic choice (`fit_auto`), so a rule about a rate appears there only if ratios were added. The agent tests (H5, H19) measured it that way; changing it needs a new amendment and fresh seeds.
+- `decisions.add_ratios` is switched on per call site (`--ratios`), not stored with the log. `fit_auto` ignores ratios added beforehand and tries its own.
+- `judge` checks ranges only for the readouts its rules use. An absurd value in a readout no rule uses does not make it ask, because values such as a run number are always new.
+- In low-power mode the model can list one action twice where two windows meet (no merge pass). Two steps with the same title within a second are probably one.
+- A recording that is killed leaves its events and screenshots but no `manifest.json`, and there is no command to recover it.
+- The password check in the recorder needs the control to say it is a password field or a telling name (Windows only). A terminal prompt is not recognised.
+- `examples/city-population-lookup` is a snapshot made by an older version; its `skill.json` is not the current format.
+- The test that rules must do at least as well as always giving the most common answer sometimes blocks a correct rule: 15 of 472 simulated fits on 20 to 80 checks. `judge` then asks a human and `learn` says why; more checks resolve it.
+- An agent that logs a decision stores its own wording first and is told about your existing labels afterwards (in a live test it logged `killed` where the label in use was `Stop run`). `playbook review` lets you map it before the rules learn from it.
+- When the screen recorder cannot ask Windows about the focused field at all, it cannot tell that the field is a password, and typed text is kept as typed. Do not type passwords while recording.
+- Habits that change over time are averaged: the rules have no notion of "recently".
+- There is no `playbook doctor` to collect versions and settings for a bug report without private content.
 
 ## Engineer beta: open questions and facts to quote carefully
 
 Carried over from the handoff note written before the beta work (the note itself was deleted once the plan was approved).
 
-Open questions for the owner:
+Open questions:
 
 1. Which coding agent and experiment tracker the first engineers use. Decided so far: Claude Code is the supported agent, past runs come in as plain CSV.
 2. Operating systems. Default: Windows, macOS and Linux.
-3. **Consent and ethics** for collecting anything from outside engineers. The advisor is at a university: ask whether review is needed before any data is sent back. Using the tool locally without sharing data is a separate matter. Until this is answered the README asks engineers not to send logs back.
-4. The advisor's GitHub username, if they should be a collaborator. The repository is public, so installing does not need it.
+3. **Consent and ethics** for collecting anything from outside engineers. Find out whether an ethics review is needed before any data is sent back. Using the tool locally without sharing data is a separate matter. Until this is answered the README asks engineers not to send logs back.
 
 Facts to get right when describing results:
 
@@ -43,6 +53,6 @@ Facts to get right when describing results:
 
 Known problems found while preparing the beta (the red CI after `fb6d70e` was dependency drift, not that commit: `opencv-python` 5.1 broke OCR on Python 3.12, and `openai` 3.63 reads fields the old test fixture did not provide):
 
-- `elicit.key` formats time with `:g`, so real timestamps with more than 6 digits collide.
-- `decisions.add_context` compares `changed_x` and `delta_x` with the previous decision of any session, so mixed runs give wrong "just changed" values.
+- (Research tools only; the beta gives every check its own id and compares within a run.) `elicit.key` formats time with `:g`, so real timestamps with more than 6 digits collide.
+- (Research tools only, same reason.) `decisions.add_context` compares `changed_x` and `delta_x` with the previous decision of any session, so mixed runs give wrong "just changed" values.
 

@@ -166,6 +166,8 @@ def parse_number(text, decimal_comma: bool = False) -> float | None:
     t = (text or "").strip() if isinstance(text, str) else ""
     if not t or "_" in t:
         return None
+    if t.endswith("%") and t[:-1].strip()[-1:].isdigit():  # 96% is 96, the number on the screen
+        t = t[:-1].strip()
     if "," in t and _NUMBERISH.match(t):
         if decimal_comma and t.count(",") == 1 and "." not in t and len(t.split(",")[1]) != 3 and t.split(",")[1].isdigit():
             t = t.replace(",", ".")
@@ -207,7 +209,7 @@ def normalise_names(items, what: str, convert=lambda k, v: v) -> dict:
 def make_check(run: str, readouts: dict, outcome: str, *, words: dict | None = None, facts: dict | None = None, why: str = "",
                source: str = "engineer", at: float | None = None, id: str | None = None, confirmed: bool | None = None) -> dict:
     """One check as it is stored. Names are normalised (`Batch size` -> `batch_size`) and text is redacted; a wrong-typed value is an error."""
-    for what, given, example in (("readouts", readouts, '{"spikes": 3}'), ("labels ", words, '{"vendor": "known"}'), ("facts", facts, '{"warmup": true}')):
+    for what, given, example in (("readouts", readouts, '{"spikes": 3}'), ("screen_words", words, '{"vendor": "known"}'), ("facts", facts, '{"warmup": true}')):
         if given is not None and not isinstance(given, dict):  # an agent once passed the engineer's whole sentence as words
             raise StoreError(f"The {what} must be names with values, for example {example}, not {type(given).__name__}. Put the engineer's own explanation in why.")
     run = redact(str(run or "").strip())
@@ -264,6 +266,29 @@ def read_checks() -> list[dict]:
     return out
 
 
+def check_names(records: list[dict], stored: list[dict]) -> None:
+    """Refuse a name that would mean two things: a number on one check and a stated fact on another (the rules could not tell them apart), or a readout
+    called changed_x or delta_x, which are the names of computed features. A report by an agent that you have not confirmed cannot reserve a name."""
+    from . import elicit
+
+    trusted = [c for c in stored if c.get("source") != "agent-reported" or c.get("confirmed")]
+    readouts = {n for c in [*trusted, *records] for n in c["readouts"]}
+    facts = {f for c in [*trusted, *records] for f in c.get("facts", {})} | {slug(a.fact) for a in read_answers() if a.fact}
+    for rec in records:
+        for n in rec["readouts"]:
+            if n.startswith(elicit.DERIVED):
+                raise StoreError(f"The readout {n!r} starts like a value playbook computes itself (changed_x and delta_x compare x with the previous check). "
+                                 "Give it another name, or leave it out and log x; nothing was stored.")
+        for f in rec.get("facts", {}):
+            if elicit.is_readout_name(f, readouts):
+                raise StoreError(f"The fact {f!r} has the same name as a value you log, so one would replace the other. Give the fact another name; nothing was stored.")
+        for n in sorted(facts & set(rec["readouts"])):
+            if not any(n in c["readouts"] for c in trusted):  # else the name is a readout, and `learn` says the old fact was not used
+                said = next((c["id"] for c in trusted if n in c.get("facts", {})), None)
+                raise StoreError(f"{n!r} is already the name of a fact you state (true or false), so it cannot also be a number. Use --fact {n}, or give the number "
+                                 "another name; nothing was stored." + (f" If that fact was a mistake, delete the check that has it: playbook data --delete-check {said}" if said else ""))
+
+
 def _is_number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -288,9 +313,11 @@ def add_checks(records: list[dict]) -> int:
     """Append checks whose id is not stored yet (importing the same file twice adds nothing). Returns how many were added."""
     path = checks_path()
     with _locked(path):  # the read and the append happen under one lock
-        have = {c["id"] for c in read_checks()}
+        stored = read_checks()
+        have = {c["id"] for c in stored}
         new = [r for r in records if r["id"] not in have]
         if new:
+            check_names(new, stored)
             _append_lines(path, [json.dumps(r, ensure_ascii=False) for r in new])
     return len(new)
 
@@ -303,6 +330,18 @@ def update_checks(change) -> None:
         records = read_checks()
         change(records)
         _write_unlocked(path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+
+
+def delete_check(check_id: str) -> dict:
+    """Remove one check for good and return it."""
+    found = next((c for c in read_checks() if c["id"] == check_id.strip()), None)
+    if found is None:
+        raise StoreError(f"No check has the id {check_id!r}. The id is printed when a check is logged and is in {checks_path()}. Nothing was deleted.")
+
+    def change(records):
+        records[:] = [c for c in records if c["id"] != found["id"]]
+    update_checks(change)
+    return found
 
 
 def last_check(run: str | None = None) -> dict | None:
@@ -411,6 +450,32 @@ def known_labels() -> list[str]:
     return sorted(counts, key=lambda k: (-counts[k], k))
 
 
+def relabel(old: str, new: str) -> tuple[int, str]:
+    """Give the checks labelled `old` (in any case) the label `new`; (how many, the label stored). `new` may be "nothing". A check keeps its id, so importing
+    the same file again still adds nothing."""
+    old, new = (old or "").strip(), redact((new or "").strip())
+    if not old or not new:
+        raise StoreError('Give both labels, for example: playbook relabel "Killed it" "Stop run"')
+    new = NONE if new.casefold() in LEFT_ALONE else known_outcome(new) if new.casefold() != old.casefold() else new
+    if new.casefold() == "ask a human":
+        raise StoreError(f"{new!r} is what judge says when it cannot tell, so it cannot be the name of an action.")
+    if old.casefold() in LEFT_ALONE:
+        raise StoreError("That would turn every check where you left the run alone into an action. To correct one check, delete it (playbook data --delete-check ID) and log it again.")
+    was = old
+    if not any(c["outcome"].casefold() == was.casefold() for c in read_checks()):
+        raise StoreError(f"No check has the label {old!r}. Labels in use: {', '.join(repr(k) for k in known_labels()) or 'none'}. Nothing was changed.")
+    done = []
+
+    def change(records):
+        for c in records:
+            if c["outcome"].casefold() == was.casefold():
+                c.setdefault("logged_as", c["outcome"])  # what was written first, so that a merge can be traced
+                c["outcome"] = new
+                done.append(c["id"])
+    update_checks(change)
+    return len(done), new
+
+
 def new_label_note(label: str) -> str | None:
     """A sentence when `label` is a new action label while others are in use (the usual cause is one action written two ways: "Stop run" and "killed run")."""
     label = (label or "").strip()
@@ -426,7 +491,7 @@ def new_label_note(label: str) -> str | None:
 def known_outcome(label: str) -> str:
     """The label as already stored if it differs only in case ("stop run" -> "Stop run"), so one action is not two labels."""
     for c in read_checks():
-        if c["outcome"].casefold() == label.strip().casefold():
+        if c["outcome"].casefold() == label.strip().casefold() and (c.get("source") != "agent-reported" or c.get("confirmed")):
             return c["outcome"]
     return label
 
