@@ -98,7 +98,7 @@ def _list_line(path: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    p = argparse.ArgumentParser(prog="python -m playbook", description="Turn screen recordings into Markdown playbooks.")
+    p = argparse.ArgumentParser(prog="playbook", description="Turn screen recordings into Markdown playbooks.")
     sub = p.add_subparsers(dest="cmd", required=True)
     sl = sub.add_parser("setup-local", help="pick and download a local vision model that fits this computer")
     sl.add_argument("--model", help="model instead of the automatic choice: an Ollama tag (e.g. qwen3-vl:2b-instruct) or, with --runtime llama, qwen3-vl-2b")
@@ -178,7 +178,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nWrote {args.out}/report.md, AGENTS.senior.md, AGENTS.junior.md")
         return 0
 
-    from .recorder import import_video, is_archived, list_sessions, record_session, resolve_session
+    if args.cmd == "judge":
+        import json as _json
+
+        from . import replay
+
+        raw = _json.loads(args.rules.read_text(encoding="utf-8"))
+        judgment = raw.get("judgment", raw)
+        if "rules" not in judgment:
+            print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)
+            return 1
+        out = replay.judge(judgment, _json.loads(args.readouts), _json.loads(args.cats), _json.loads(args.previous) if args.previous else None)
+        print(_json.dumps(out))
+        return 0
+    try:
+        from .recorder import import_video, is_archived, list_sessions, record_session, resolve_session
+    except ImportError as exc:  # the light install has no OpenCV, screen capture or OCR
+        print(f"This command needs the recording tools ({exc.name or exc}), which the light install leaves out. "
+              "Install them with: pip install \"workflow-to-playbook[record]\"", file=sys.stderr)
+        return 1
 
     settings = get_settings()
     if args.cmd == "setup-local":
@@ -254,19 +272,6 @@ def main(argv: list[str] | None = None) -> int:
         for d in found:
             print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}  then: {d.outcome}")
         print(f"{len(found)} decision(s) written to {session / 'decisions.jsonl'}")
-        return 0
-    if args.cmd == "judge":
-        import json as _json
-
-        from . import replay
-
-        raw = _json.loads(args.rules.read_text(encoding="utf-8"))
-        judgment = raw.get("judgment", raw)
-        if "rules" not in judgment:
-            print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)
-            return 1
-        out = replay.judge(judgment, _json.loads(args.readouts), _json.loads(args.cats), _json.loads(args.previous) if args.previous else None)
-        print(_json.dumps(out))
         return 0
     if args.cmd == "pilot":
         from . import pilot

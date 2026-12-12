@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workflow-to-playbook"
+version = "0.2.0b1"
+description = "Learn when an engineer stops, restarts or leaves a training run alone, and let a coding agent ask for that judgment instead of guessing."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+# The light core: fitting, reviewing and applying rules, and the MCP server. Nothing here imports OpenCV, numpy, openai or streamlit.
+dependencies = [
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "mcp>=2.3,<3",
+]
+
+[project.optional-dependencies]
+# Recording a screen, reading it with OCR, the local vision model and the review app.
+record = [
+    "openai>=1.40",
+    "mss>=9.0",
+    # opencv-python 5.1 breaks local OCR on Python 3.12 (KeyError: 'batch_size' in the dashboard OCR test); 5.0 works.
+    "opencv-python>=4.9,<5.1",
+    "imageio-ffmpeg>=0.5",
+    "numpy>=1.26",
+    "Pillow>=10.0",
+    "pynput>=1.7",
+    "python-dotenv>=1.0",
+    "streamlit>=1.37",
+    # On-prem: local OCR, hardware detection, archive compression + encryption, key storage
+    "rapidocr-onnxruntime>=1.3; python_version < '3.13'",
+    "rapidocr>=3.4; python_version >= '3.13'",  # successor package; the old one stops at Python 3.12
+    "onnxruntime>=1.20; python_version >= '3.13'",
+    "psutil>=5.9",
+    "zstandard>=0.22",
+    "cryptography>=42",
+    "keyring>=24",
+    "comtypes>=1.4; sys_platform == 'win32'",
+]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+playbook = "playbook.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["playbook*"]
+
+[tool.setuptools.package-data]
+playbook = ["data/*.csv"]  # the sample checks written by `playbook sample`
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

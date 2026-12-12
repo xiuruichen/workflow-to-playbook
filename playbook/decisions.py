@@ -21,11 +21,13 @@ import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from .frames import DWELL_MIN_S, compile_frames
 from .models import Event, Manifest
-from .ocr import SessionOCR
+
+if TYPE_CHECKING:  # ocr.py needs OpenCV and numpy; only reading a recording does, not judging
+    from .ocr import SessionOCR
 
 NONE = "none"
 READOUT = re.compile(r"([A-Za-z][A-Za-z ./_%-]{1,30}?)\s*[:=]\s*(-?\d[\d,]*(?:\.\d+)?)")
@@ -125,7 +127,10 @@ def build_decisions(session_dir: Path, ocr: SessionOCR | None = None, labeler: L
     """
     session_dir = Path(session_dir)
     m = Manifest.load(session_dir)
-    ocr = ocr if ocr is not None else SessionOCR(session_dir)
+    if ocr is None:
+        from .ocr import SessionOCR
+
+        ocr = SessionOCR(session_dir)
     by_id = {k.id: k for k in m.keyframes}
     out: list[Decision] = []
     for fr in compile_frames(m, dwell_min_s):

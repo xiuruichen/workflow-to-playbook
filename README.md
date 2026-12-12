@@ -65,9 +65,11 @@ Hypotheses and criteria were fixed before the runs, and results that were negati
 
 Python 3.10+; Windows, macOS or Linux. Details: [docs/getting-started.md](docs/getting-started.md).
 
+The package is `workflow-to-playbook` (console command `playbook`). Its core (fitting rules, `judge`, the MCP server) needs only `pydantic`, `pydantic-settings` and `mcp`; recording, OCR and the review app are the `record` extra. `judge` and the other decision tools import without OpenCV, numpy or openai.
+
 ```bash
 python -m venv .venv && .venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt                       # developers: editable install of the package with the recording tools and pytest
 python -m playbook setup-local                         # picks and downloads a local vision model (playbooks only)
 ```
 
