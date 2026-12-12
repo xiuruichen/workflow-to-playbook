@@ -89,4 +89,6 @@ It also comes from asking whether the tool is useful ([does-it-help.md](does-it-
 
 An independent check of v0.2.0b2 found one more source of confident wrong answers, also in v0.2.0b1: rules wrote their thresholds with six digits, so a cut between token or step counts such as 1234564 and 1234565 was rounded and the values next to it were judged on the wrong side. Thresholds now keep as many digits as they need. The same check led to: the count of checks a rule predicts now requires that the rule itself names the outcome, a NaN metrics row is no longer replaced by an older number, confirming an agent's report cannot give a name two meanings, and one check can be deleted (`playbook data --delete-check ID`).
 
+A language model that had only the README then walked through it and imported a messy log. It reached correct answers, and what it stumbled on was changed: the import says which names the readouts have from then on, `judge` lists the known names when one is not recognised, `review --approve 1 2` works without a keyboard, and the CSV details moved to [importing.md](importing.md).
+
 Not done: use by anyone outside the project (the README status line is worded as of the v0.2.0b2 release and must be updated when that changes), a clean-machine timing by someone who has not seen the project, ethics review before any data comes back.

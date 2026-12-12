@@ -74,6 +74,29 @@ def no_habit(r):  # acts at random: there is nothing to learn, so it should most
     return "Stop run" if r["_coin"] else "none"
 
 
+def two_reasons(r):  # two separate reasons to stop, the first with an exception
+    return "Stop run" if (r["grad_spikes"] >= 3 and not r["_changed"]) or r["val_loss"] / r["train_loss"] >= 1.3 else "none"
+
+
+def three_actions(r):  # an order of priority, three actions, an exception and a ratio
+    if r["gpu_util"] < 40:
+        return "Restart"
+    if r["grad_spikes"] >= 3 and not r["_changed"]:
+        return "Stop run"
+    return "Lower LR" if r["val_loss"] / r["train_loss"] >= 1.25 else "none"
+
+
+def stated_warmup(r):  # the reason is not on screen, and the engineer logs it as a fact
+    return warmup(r)
+
+
+def facts(habit, r: dict) -> dict:
+    return {"warmup": r["_warmup"]} if habit is stated_warmup else {}
+
+
+HARD = {"stop on 3+ spikes unless batch size changed, or on a high loss ratio": two_reasons,
+        "restart, else stop (with exception), else lower the learning rate": three_actions,
+        "spikes, unless warming up (logged as a fact)": stated_warmup}
 HABITS = {"spikes": spikes, "spikes, unless batch size just changed": spikes_unless_changed, "val/train loss ratio": overfitting, "restart on idle GPU, stop on spikes": two_actions,
           "spikes, unless a reason not on screen": warmup, "no habit at all (acts at random)": no_habit}
 
@@ -83,7 +106,7 @@ def trial(habit, n: int, seed: int) -> dict:
     quiet = lambda *_: None  # noqa: E731
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["PLAYBOOK_HOME"] = tmp
-        outcomes = ("none", "Stop run", "Restart")
+        outcomes = ("none", "Stop run", "Restart", "Lower LR")
 
         def decide(r):
             right = habit(r)
@@ -92,7 +115,7 @@ def trial(habit, n: int, seed: int) -> dict:
         made, i, recs = 0, 0, []
         while made < n:
             for k, r in enumerate(make_run(rng, i)):
-                recs.append(store.make_check(f"r{i}", {a: b for a, b in r.items() if a[0] != "_"}, decide(r), at=1.7e9 + i * 86400 + k * 3600))
+                recs.append(store.make_check(f"r{i}", {a: b for a, b in r.items() if a[0] != "_"}, decide(r), facts=facts(habit, r), at=1.7e9 + i * 86400 + k * 3600))
                 made += 1
             i += 1
         store.add_checks(recs)
@@ -105,7 +128,7 @@ def trial(habit, n: int, seed: int) -> dict:
         for j in range(i, i + 12):
             for k, r in enumerate(make_run(rng, j)):
                 seen, truth = {a: b for a, b in r.items() if a[0] != "_"}, habit(r)
-                got = mcp_server.advise(seen, run=f"r{j}", first_check=k == 0)
+                got = mcp_server.advise(seen, run=f"r{j}", facts=facts(habit, r) or None, first_check=k == 0)
                 total, none = total + 1, none + (truth == "none")
                 if got["outcome"] not in outcomes:
                     tally["ask"] += 1
@@ -113,7 +136,7 @@ def trial(habit, n: int, seed: int) -> dict:
                     why[reason] = why.get(reason, 0) + 1
                 else:
                     tally["ok" if got["outcome"] == truth else "miss" if got["outcome"] == "none" else "act"] += 1
-                store.add_checks([store.make_check(f"r{j}", seen, decide(r), at=1.7e9 + j * 86400 + k * 3600)])
+                store.add_checks([store.make_check(f"r{j}", seen, decide(r), facts=facts(habit, r), at=1.7e9 + j * 86400 + k * 3600)])
         answered = total - tally["ask"]
         return {"answered": answered / total, "right": tally["ok"] / answered if answered else None, "wrong_act": 100 * tally["act"] / total, "missed": 100 * tally["miss"] / total,
                 "none": none / total, "why": {k: v / total for k, v in why.items()}}
@@ -124,13 +147,15 @@ def main() -> int:
     ap.add_argument("--seeds", type=int, default=8)
     ap.add_argument("--checks", type=int, nargs="+", default=[20, 40, 100, 200])
     ap.add_argument("--extra", type=int, default=0, help="further columns of pure noise, as in a wide tracker export")
+    ap.add_argument("--hard", action="store_true", help="three harder habits: two reasons, three actions, a stated fact")
     a = ap.parse_args()
     global EXTRA
+    habits = HARD if a.hard else HABITS
     EXTRA = a.extra
     keep = os.environ.get("PLAYBOOK_HOME")
     try:
         print("| habit | checks logged | answered | right when answered | wrong stop /100 | missed /100 | always none | why it asked |\n|---|---|---|---|---|---|---|---|")
-        for name, habit in HABITS.items():
+        for name, habit in habits.items():
             for n in a.checks:
                 rows = [trial(habit, n, s) for s in range(a.seeds)]
                 mean = lambda k: (lambda v: sum(v) / len(v) if v else float("nan"))([r[k] for r in rows if r[k] is not None])  # noqa: E731

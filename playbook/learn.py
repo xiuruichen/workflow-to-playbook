@@ -315,7 +315,7 @@ def learn(say=print) -> dict:
         say(f"Warning: always giving your most common answer would get {base:.0%} of those, so these rules have not shown that they predict you, and `judge` "
             "will ask instead of answering. Log more checks, and log the numbers you really look at (a few that matter, not every metric).")
     if notes["dropped"]:
-        say(f"Ignored values that only drift within a run: {', '.join(sorted(notes['dropped']))}.")
+        say(f"Ignored values that only drift within a run (their change since the previous check can still count): {', '.join(sorted(notes['dropped']))}.")
     for name, where in notes["unusable"].items():
         say(f"The fact {name!r} ({where}) was not used: that is already the name of a value you log, so it would have replaced the number. State it again under another name.")
     say("Rules (nothing drives an answer until you approve it with `playbook review`):")

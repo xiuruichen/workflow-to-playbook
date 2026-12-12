@@ -118,15 +118,25 @@ def listing(say=print) -> None:
         say(f"  {i}. [{r['status']}] {describe(r)}")
 
 
-def approve_all(say=print) -> int:
+def approve(numbers: list[int], say=print) -> int:
+    """Approve rules by the number `--list` shows."""
+    total = len(load()[0]["judgment"]["rules"])
+    if bad := [n for n in numbers if not 1 <= n <= total]:
+        raise store.StoreError(f"There is no rule {bad[0]}; the rules are numbered 1 to {total} (playbook review --list). Nothing was approved.")
+    return approve_all(say, set(numbers))
+
+
+def approve_all(say=print, only: set[int] | None = None) -> int:
     data, decisions = load()
     n = 0
     for i, r in enumerate(data["judgment"]["rules"]):
+        if only is not None and i + 1 not in only:
+            continue
         if r["status"] != "approved":
             set_review(data, decisions, i, "approved", r["when"] if r.get("edited") else None)
             say(f"Approved {i + 1}. {describe(data['judgment']['rules'][i])}")
             n += 1
-    say(f"{n} rule(s) approved." if n else "Every rule is already approved.")
+    say(f"{n} rule(s) approved." if n else "Already approved.")
     if not beats_guessing(data["judgment"]):
         say("On later checks these rules did worse than always giving your most common answer, so `judge` will still ask instead of answering. Log more checks and learn again.")
     return n

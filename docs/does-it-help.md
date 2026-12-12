@@ -46,7 +46,55 @@ What to take from it:
 Claude was given all 30 cases in one prompt; the local models decided them one at a time.
 
 - **Whether a local model can use rules as text depends on the model; the tool worked with both.** The 2B model asked a human almost every time it was given the text, and the 8B model applied the same text without a mistake. Given the pasted log, the 8B model missed all 10 stops. It skipped the tool call twice, and one of those answers was its only miss.
-- **For a frontier model the tool is not more accurate than pasting the log**, at least for a habit this simple. What it adds there is different: you read and approve what your agent will rely on, it asks instead of guessing when a number is missing or unusual, the same rules serve every session and every model, and the log does not fill the context. With `judge`, the agent's model also sees only the answer, the rule and that run's previous check, not your whole log.
+- **For a frontier model the tool is not more accurate than pasting the log**, at least for a habit this simple (section 3 has harder ones). What it adds there is different: you read and approve what your agent will rely on, it asks instead of guessing when a number is missing or unusual, the same rules serve every session and every model, and the log does not fill the context. With `judge`, the agent's model also sees only the answer, the rule and that run's previous check, not your whole log.
+
+## 3. Harder habits, and Claude Haiku against Sonnet
+
+Three harder habits: two separate reasons to stop, one with an exception; three actions in an order of priority, with an exception and a ratio; and a reason that is not on screen but is logged as a fact. First the rules alone (`scripts/usefulness.py --hard`, averages over 5 engineers):
+
+| habit | checks logged | answered | right when it answered | wrong action per 100 checks | missed action per 100 checks |
+|---|---|---|---|---|---|
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | 40 | 36% | 98% | 0.8 | 0.0 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | 100 | 92% | 98% | 0.9 | 1.3 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | 200 | 99% | 99% | 0.5 | 0.2 |
+| restart, else stop (with exception), else lower the learning rate | 40 | 79% | 87% | 3.6 | 8.1 |
+| restart, else stop (with exception), else lower the learning rate | 100 | 90% | 97% | 2.7 | 0.2 |
+| restart, else stop (with exception), else lower the learning rate | 200 | 91% | 98% | 1.7 | 0.2 |
+| spikes, unless warming up (logged as a fact) | 40 | 91% | 98% | 0.0 | 2.2 |
+| spikes, unless warming up (logged as a fact) | 100 | 100% | 100% | 0.0 | 0.0 |
+| spikes, unless warming up (logged as a fact) | 200 | 100% | 100% | 0.0 | 0.0 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | no model | judge alone | 29/30 | 0 | 1 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | nothing | 22/30 | 0 | 0 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | log | 28/30 | 0 | 1 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | rules | 29/30 | 0 | 1 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | tool | 29/30 | 0 | 1 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | nothing | 22/30 | 0 | 0 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | log | 29/30 | 0 | 1 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | rules | 29/30 | 0 | 1 |
+| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | tool | 29/30 | 0 | 1 |
+| restart, else stop (with exception), else lower the learning rate | no model | judge alone | 27/30 | 2 | 1 |
+| restart, else stop (with exception), else lower the learning rate | haiku | nothing | 15/30 | 5 | 0 |
+| restart, else stop (with exception), else lower the learning rate | haiku | log | 21/30 | 0 | 3 |
+| restart, else stop (with exception), else lower the learning rate | haiku | rules | 27/30 | 1 | 2 |
+| restart, else stop (with exception), else lower the learning rate | haiku | tool | 27/30 | 2 | 1 |
+
+Then two Claude models on 30 later checks per habit after 100 logged checks (`scripts/claude_agent_check.py`; one engineer per habit, one run). Each cell is right answers out of 30:
+
+| habit | model | nothing | pasted log | rules as text | `judge` tool |
+|---|---|---|---|---|---|
+| two reasons | Haiku | 22 | 28 | 29 | 29 |
+| | Sonnet | 22 | 29 | 29 | 29 |
+| three actions | Haiku | 15 | 21 | 27 | 27 |
+| | Sonnet | 20 | 24 | 27 | 27 |
+| stated fact | Haiku | 15 | 28 | 30 | 30 |
+| | Sonnet | 22 | 30 | 30 | 30 |
+| **all 90** | Haiku | 52 | 77 | 86 | 86 |
+| | Sonnet | 64 | 83 | 86 | 86 |
+
+- With the tool, the smaller model did as well as the larger one. With the tool both models gave exactly as many right answers as `judge` gives by itself: the rules are the limit, not the model.
+- Over the pasted log, the gain was 9 of 90 for Haiku and 3 of 90 for Sonnet, mostly on the habit with three actions. The samples are small: read it as a direction, not a size.
+- For these models the rules as text did as well as the tool. The tool's advantage is that it checks for missing and unusual values the same way every time, and that small local models can use it.
+- The three-action habit still gave 2 to 3 wrong actions per 100 checks at 100 to 200 logged checks. `judge` is advice; do not let an agent act on it alone.
 
 ## What this leaves open
 

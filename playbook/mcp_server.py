@@ -62,6 +62,9 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
             note = (f"No check of run {run} is stored, so no previous check was used and none was assumed. If this is the run's first check, call again with "
                     "first_check true; otherwise pass `previous`.")
     out = apply_rules(data["judgment"], readouts, words, previous, facts=facts, first_check=first_check)
+    names = data["judgment"]["basis"].get("readouts_seen")
+    if out["unrecognised"] and names:
+        note = ((note + " ") if note else "") + f"Not recognised: {', '.join(out['unrecognised'])}. The readouts in the engineer's log are called: {', '.join(names)}."
     if data["judgment"]["basis"].get("includes_sample"):
         note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
     relied = {slug(str(k)): v for k, v in facts.items() if any(slug(str(k)) == _COND.match(c)["f"] for r in data["judgment"]["rules"] for c in r["when"] if _COND.match(c))} if isinstance(facts, dict) else {}

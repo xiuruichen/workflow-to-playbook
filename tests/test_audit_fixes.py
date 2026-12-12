@@ -364,3 +364,18 @@ def test_relabel_refuses_what_would_lose_information_and_keeps_the_first_label(h
             store.relabel(old, new)
     assert store.relabel("killed it", "Stop run") == (1, "Stop run")
     assert store.read_checks()[-1]["logged_as"] == "Killed it"
+
+
+def test_what_a_newcomer_stumbled_on(home, tmp_path, capsys):
+    """From a blind walk through the README: the stored names, the leave-alone trap, and no way to approve a rule without a keyboard."""
+    f = tmp_path / "c.csv"
+    f.write_text("run,time,action,grad spikes\n" + "".join(f"r{i},{i},{'killed' if i % 4 > 1 else 'left it'},{i % 4}\n" for i in range(40)), encoding="utf-8")
+    out = ingest.ingest(f).summary()
+    assert "grad_spikes" in out and "playbook relabel" in out
+    store.relabel("left it", "nothing")
+    learn.learn(lambda *_: None)
+    assert _cli("review", "--approve", "9") == 1 and _cli("review", "--approve", "2") == 0
+    assert [r["status"] for r in store.read_judgment()["judgment"]["rules"]] == ["unreviewed", "approved"]
+    capsys.readouterr()
+    assert _cli("judge", "spikes=3") == 0
+    assert "are called: grad_spikes" in capsys.readouterr().out

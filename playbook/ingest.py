@@ -45,6 +45,7 @@ class Imported:
     bookkeeping: set = field(default_factory=set)  # W&B _step, _runtime, _timestamp left out of the readouts
     duplicates: int = 0  # identical rows inside the file, counted once
     delimiter: str = ","
+    names: list[str] = field(default_factory=list)  # the readouts as stored: these are the names to use with log and judge
     actions: dict[str, int] = field(default_factory=dict)  # each action label and how many checks have it
     not_finite: dict[str, int] = field(default_factory=dict)  # cells that say nan or inf, by column
     notes: list[str] = field(default_factory=list)  # how numbers that could be read two ways were read
@@ -63,6 +64,8 @@ class Imported:
             parts.append(f"{self.duplicates} duplicate row(s) inside the file were counted once.")
         if self.bookkeeping:
             parts.append(f"Ignored bookkeeping columns (not readouts): {', '.join(sorted(self.bookkeeping))}.")
+        if self.names:
+            parts.append(f"Readouts, by the names to use from now on: {', '.join(self.names)}.")
         if self.ignored:
             parts.append(f"Ignored columns (not numbers): {', '.join(sorted(self.ignored))}. Only numbers are readouts.")
         if self.not_finite:
@@ -73,7 +76,8 @@ class Imported:
                          + (' Each label is a different action to the rules. If two mean the same: playbook relabel "old label" "new label" (or nothing, for leaving the run alone).'))
         if not self.left_alone:
             parts.append("Warning: none of these checks is a decision to leave the run alone (action none or nothing). Rules learned from only actions will "
-                         "stop every run. Add the times you looked and did nothing.")
+                         "stop every run. " + (f"If an action above means you left it alone, say so: playbook relabel \"{max(self.actions, key=self.actions.get)}\" nothing (use the right label). Otherwise add" if self.actions else "Add")
+                         + " the times you looked and did nothing.")
         return "\n".join(parts)
 
 
@@ -301,6 +305,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
     unique = list({c["id"]: c for c in made}.values())
     out.duplicates = len(made) - len(unique)
     out.used, out.left_alone = len(unique), sum(c["outcome"] == NONE for c in unique)
+    out.names = sorted({n for c in unique for n in c["readouts"]})
     for c in unique:
         if c["outcome"] != NONE:
             out.actions[c["outcome"]] = out.actions.get(c["outcome"], 0) + 1

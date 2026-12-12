@@ -31,6 +31,7 @@ def add_parsers(sub) -> None:
     rl.add_argument("new", help="the label to use instead")
     rv = sub.add_parser("review", help="read each learned rule in plain words and approve, edit, reject or skip it (unapproved rules never drive an answer)")
     rv.add_argument("--list", action="store_true", help="only list the rules and their status")
+    rv.add_argument("--approve", type=int, nargs="+", metavar="N", help="approve these rules by the number --list shows, without questions")
     rv.add_argument("--approve-all", action="store_true", help="approve every rule without reading it (prints each one); needs --yes")
     rv.add_argument("--yes", action="store_true", help="with --approve-all: do not ask")
     am = sub.add_parser("agents-md", help="add to CLAUDE.md (or AGENTS.md), between playbook markers, the instruction to call the judge tool; it lists no rules, so it never goes stale")
@@ -102,6 +103,8 @@ def _dispatch(args, ask, say) -> int:
 
         if args.list:
             review.listing(say)
+        elif args.approve:
+            review.approve(args.approve, say)
         elif args.approve_all:
             if not args.yes:
                 raise UserError("--approve-all approves every rule without you reading it. Add --yes if that is what you want.")
@@ -110,7 +113,7 @@ def _dispatch(args, ask, say) -> int:
             review.review_rules(ask, say)
         else:
             review.listing(say)
-            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or use --approve-all --yes.")
+            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or approve rules you have read by number: playbook review --approve 1 2")
         return 0
     if args.cmd == "sample":
         path = store.write_sample(args.path)
@@ -192,7 +195,7 @@ def _judge(args, say) -> int:
         say(f"Previous check used: run {out['previous_check'].get('run', args.run)} at {out['previous_check']['at']}")
     if out["missing"]:
         say("Needed: " + "; ".join(out["missing"]))
-    if out["unrecognised"]:
+    if out["unrecognised"] and "Not recognised" not in (out["note"] or ""):
         say("Not recognised: " + ", ".join(out["unrecognised"]))
     if out["note"]:
         say(out["note"])

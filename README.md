@@ -10,7 +10,9 @@ Probably, if you watch runs often, use a coding agent, and act on numbers you co
 
 - A one-number habit was learned from about 20 logged checks, and one with an exception from about 100. Rules were scored on later runs they had not seen.
 - When the decisions followed no pattern, it asked a human instead of inventing a rule.
-- With the `judge` tool, a 2B and an 8B local model each got 29 of 30 decisions right. Without it, the pasted log gave them 7 and 20, and the rules as text gave 1 and 30. Claude Sonnet got 30 of 30 from the pasted log alone, so with a strong model the gain is not accuracy: it is that you approve what the agent relies on, and that it asks when something is missing.
+- With the `judge` tool, a 2B and an 8B local model each got 29 of 30 decisions right. Without it, the pasted log gave them 7 and 20, and the rules as text gave 1 and 30. Claude Sonnet got 30 of 30 from the pasted log alone.
+- On three harder habits, Claude Haiku got 86 of 90 right with the tool against 77 from the pasted log, and Claude Sonnet 86 against 83. With a strong model the main gain is not accuracy: it is that you approve what the agent relies on, and that it asks when something is missing.
+- It is still wrong sometimes: 2 to 3 wrong actions per 100 checks on the hardest habit. Treat it as advice.
 
 ## Install (about 2 minutes)
 
@@ -90,15 +92,13 @@ playbook ingest my_checks.csv
 playbook ingest metrics.csv --checks my_checks.csv   # metrics.csv has run, time and readouts; each check takes the latest metrics of its run
 ```
 
-Files separated by semicolons, tabs or bars are read as such, and a decimal comma (`0,5`) is read as 0.5 there. In a comma-separated file `0,5` is refused rather than guessed, and `1,234.5` is a thousands separator. A Weights & Biases export is fine: `_step` (or `_timestamp`) is the time when there is no plain time column, and `_runtime` and the like are ignored and named. Two columns that become the same readout name (`train/loss` and `train_loss`), a repeated column, or two runs that would be stored under one name (`a/b` and `a-b`) are refused with a message naming them. Identical rows inside one file are counted once.
+Semicolon files, decimal commas, thousands separators, percent signs, time zones and Weights & Biases columns: see [importing CSV files](docs/importing.md). Anything that could be read two ways is refused with a message, never guessed.
 
-Write numbers plainly (`0.5`, `1234`). Files with decimal commas or thousands separators are read when the meaning is certain and refused when it is not; the import summary says how they were read, so check it. Write a time zone in ISO times (`2026-01-05T10:00Z`) or leave it out everywhere; without one your computer's local time is assumed.
-
-The summary lists the actions it found. `kill`, `Killed it` and `terminated` are three different actions to the rules, so merge the ones that mean the same: `playbook relabel "Killed it" kill`, or `playbook relabel "left it" nothing`. A cell that says `NaN` is left out; if a NaN loss is why you stopped, record it as a fact (`--fact loss_is_nan`).
+The summary lists the readout names to use from then on (`grad spikes` becomes `grad_spikes`) and the actions it found. `kill`, `Killed it` and `terminated` are three different actions to the rules, so merge the ones that mean the same: `playbook relabel "Killed it" kill`, or `playbook relabel "left it" nothing` (upper and lower case do not matter). A cell that says `NaN` is left out; if a NaN loss is why you stopped, record it as a fact (`--fact loss_is_nan`).
 
 A blank `action` means nobody looked and the row is skipped; only `none` or `nothing` is a decision to leave the run alone. A metrics export with thousands of rows nobody looked at cannot be used on its own, because it would teach false rules.
 
-Then `playbook learn`, `playbook review` (approve, edit, reject or skip each rule, then answer questions about checks no rule explains), and `playbook learn` again after you log corrections. A rule that changes after learning goes back to unreviewed, and unreviewed or rejected rules only ever make `judge` ask.
+Then `playbook learn`, `playbook review` (approve, edit, reject or skip each rule, then answer questions about checks no rule explains; without a keyboard, `playbook review --list` and then `playbook review --approve 1 2`), and `playbook learn` again after you log corrections. A rule that changes after learning goes back to unreviewed, and unreviewed or rejected rules only ever make `judge` ask.
 
 ## What it will not do
 
