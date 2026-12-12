@@ -1,58 +1,169 @@
-"""Build the decision log from run metrics and an action log instead of a screen recording.
+"""Past checks from CSV files, for engineers who already have their runs on disk.
 
-ML engineers' evidence is mostly numbers already on disk: metrics exports (W&B, TensorBoard,
-MLflow or plain CSV) and what they did (stopped, restarted, resumed). Each metrics row is one
-check, the moment the engineer looked; the outcome is the action logged at that check, or `none`.
-That puts the same `Decision` objects through the same fit / elicit / export path with no capture.
+A *check* is a moment the engineer looked at a run and decided, so a metrics export with thousands of rows nobody looked at must not be
+imported as checks: labelling them "did nothing" would teach rules that are false. Two ways in:
 
-Metrics CSV: a time column (`time`, `step` or `timestamp`) and numeric columns. Optional action
-column in the same file, or a separate actions file (`time,action`), matched to the latest check
-at or before the action time.
+    checks.csv                     columns run, time, action, then the readouts seen at that check
+    metrics.csv --checks checks.csv  metrics.csv has run, time and readouts; checks.csv has run, time, action; each check takes the latest
+                                   metrics of the same run at or before the check time
+
+A **blank action means nobody looked** and the row is skipped. Only an explicit `none` or `nothing` is a decision to leave the run alone.
+A metrics file with no action column and no checks file is refused. Times are numbers or ISO dates; one file may hold several runs
+(without a `run` column the whole file is one run named by `--run` or the file name). Every check gets an id made from its content,
+so importing the same file twice adds nothing.
 """
 
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
-from .decisions import NONE, Decision, add_context
-from .security import redact
+from . import store
+from .decisions import NONE, slug
 
-TIME_COLS = ("time", "step", "timestamp", "t")
+TIME_COLS = ("time", "timestamp", "step", "t")
+ACTION_COLS = ("action", "did")
+RUN_COLS = ("run", "run_id")
 
 
-def _num(s: str) -> float | None:
+@dataclass
+class Imported:
+    read: int = 0
+    used: int = 0  # rows that became checks (new or already stored)
+    added: int = 0
+    already_there: int = 0
+    skipped: dict[str, int] = field(default_factory=dict)
+    left_alone: int = 0
+
+    def skip(self, why: str) -> None:
+        self.skipped[why] = self.skipped.get(why, 0) + 1
+
+    def summary(self) -> str:
+        parts = [f"{self.read} rows read, {self.used} used as checks ({self.added} new, {self.already_there} already stored), {sum(self.skipped.values())} skipped"]
+        parts += [f"  skipped {n}: {why}" for why, n in self.skipped.items()]
+        parts.append(f"{self.left_alone} of the checks are 'left alone'.")
+        if not self.left_alone:
+            parts.append("Warning: none of these checks is a decision to leave the run alone (action none or nothing). Rules learned from only actions will "
+                         "stop every run. Add the times you looked and did nothing.")
+        return "\n".join(parts)
+
+
+def parse_time(text: str) -> float | None:
+    text = (text or "").strip()
     try:
-        return float(s.replace(",", ""))
-    except (ValueError, AttributeError):
+        return float(text.replace(",", ""))
+    except ValueError:
+        pass
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
         return None
 
 
-def ingest_csv(metrics: Path, actions: Path | None = None, action_col: str = "action", run: str | None = None) -> list[Decision]:
-    with open(metrics, newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    if not rows:
-        return []
-    cols = list(rows[0])
-    tcol = next((c for c in cols if c.lower() in TIME_COLS), None)
+def _number(text: str) -> float | None:
+    try:
+        v = float((text or "").replace(",", ""))
+    except ValueError:
+        return None
+    return v if v == v and v not in (float("inf"), float("-inf")) else None
+
+
+def _rows(path: Path) -> tuple[list[str], list[dict]]:
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+            return [c.strip() for c in (reader.fieldnames or [])], [{(k or "").strip(): v for k, v in r.items()} for r in rows]
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise store.UserError(f"Cannot read {path}: {exc}") from None
+
+
+def _col(cols: list[str], names: tuple[str, ...]) -> str | None:
+    return next((c for c in cols if c.lower() in names), None)
+
+
+def _action(text: str) -> str | None:
+    """None for blank (nobody looked); `none` for an explicit leave-alone; else the action."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    return NONE if text.casefold() in store.LEFT_ALONE else text
+
+
+def _readouts(row: dict, skip: set[str]) -> dict[str, float]:
+    return {slug(c): v for c, raw in row.items() if c not in skip and c and (v := _number(raw)) is not None}
+
+
+def _check_id(run: str, t: float, outcome: str, readouts: dict) -> str:
+    return "i" + hashlib.sha1(json.dumps([run, t, outcome, sorted(readouts.items())]).encode()).hexdigest()[:12]
+
+
+def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Imported:
+    """Import `path` (and `checks`) into the store and say what was used and what was skipped."""
+    path = Path(path)
+    cols, rows = _rows(path)
+    out = Imported()
+    tcol, acol, rcol = _col(cols, TIME_COLS), _col(cols, ACTION_COLS), _col(cols, RUN_COLS)
     if tcol is None:
-        raise ValueError(f"{metrics}: need a time column named one of {TIME_COLS}")
-    times = [_num(r[tcol]) for r in rows]
-    if any(t is None for t in times):
-        raise ValueError(f"{metrics}: non-numeric values in '{tcol}'")
-    outcomes = [redact((r.get(action_col) or "").strip()) or NONE for r in rows]
-    if actions is not None:
-        with open(actions, newline="", encoding="utf-8") as f:
-            for a in csv.DictReader(f):
-                at, what = _num(a.get("time", "")), redact((a.get(action_col) or "").strip())
-                if at is None or not what:
-                    continue
-                idx = max((i for i, t in enumerate(times) if t <= at), default=None)
-                if idx is not None:
-                    outcomes[idx] = what
-    out = []
-    for i, r in enumerate(rows):
-        readouts = {c.lower().replace(" ", "_"): v for c in cols if c not in (tcol, action_col) and (v := _num(r[c])) is not None}
-        out.append(Decision(session=f"{run or metrics.stem}-{i:04d}", t0=times[i], t1=times[i], window=None,
-                            readouts=readouts, outcome=outcomes[i]))
-    return add_context(out)
+        raise store.UserError(f"{path.name} needs a time column named one of {', '.join(TIME_COLS)}.")
+    default_run = run or path.stem
+    records: list[dict] = []
+    if checks is None:
+        if acol is None:
+            raise store.UserError(
+                f"{path.name} has no action column, so there is no way to tell which rows are moments you looked at the run. A metrics export has "
+                "thousands of rows nobody looked at, and treating them as 'did nothing' would teach rules that are false. Give the times you "
+                "checked and what you did in a second file with columns run, time, action, and import with: playbook ingest "
+                f"{path.name} --checks checks.csv")
+        meta = {tcol, acol, rcol}
+        for row in rows:
+            out.read += 1
+            t, outcome = parse_time(row[tcol]), _action(row.get(acol))
+            if outcome is None:
+                out.skip("blank action (nobody looked)")
+            elif t is None:
+                out.skip("time is not a number or an ISO date")
+            elif not (readouts := _readouts(row, meta)):
+                out.skip("no numeric readouts")
+            else:
+                r = (row.get(rcol) or "").strip() if rcol else ""
+                records.append(((r or default_run).replace("/", "-"), t, outcome, readouts))
+    else:
+        mcols, mrows = cols, rows
+        ccols, crows = _rows(Path(checks))
+        ct, ca, cr = _col(ccols, TIME_COLS), _col(ccols, ACTION_COLS), _col(ccols, RUN_COLS)
+        if ct is None or ca is None:
+            raise store.UserError(f"{Path(checks).name} needs a time column and an action column (action or did).")
+        metrics: dict[str, list[tuple[float, dict]]] = {}
+        meta = {tcol, acol, rcol}
+        for row in mrows:
+            t = parse_time(row[tcol])
+            if t is not None and (readouts := _readouts(row, meta)):
+                metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
+        for series in metrics.values():
+            series.sort(key=lambda p: p[0])
+        cmeta = {ct, ca, cr}
+        for row in crows:
+            out.read += 1
+            t, outcome = parse_time(row[ct]), _action(row.get(ca))
+            r = ((row.get(cr) or "").strip() if cr else "") or default_run
+            if outcome is None:
+                out.skip("blank action (nobody looked)")
+            elif t is None:
+                out.skip("time is not a number or an ISO date")
+            else:
+                before = [m for m in metrics.get(r, []) if m[0] <= t]
+                readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta)}
+                if not readouts:
+                    out.skip(f"no metrics for run {r} at or before that time")
+                else:
+                    records.append((r.replace("/", "-"), t, outcome, readouts))
+    made = [store.make_check(r, readouts, outcome, source="import", at=t, id=_check_id(r, t, outcome, readouts)) for r, t, outcome, readouts in records]
+    out.used, out.left_alone = len(made), sum(c["outcome"] == NONE for c in made)
+    out.added = store.add_checks(made)
+    out.already_there = out.used - out.added
+    return out

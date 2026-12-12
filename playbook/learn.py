@@ -1,0 +1,216 @@
+"""Learn when to do what from the stored checks, without a recording or a vision model.
+
+The pipeline, in order:
+
+1. Take the checks that may teach: yours and imported ones. A check an agent reported (`agent-reported`) is left out until you confirm it in
+   `review`, so the rules never learn from an agent's own actions.
+2. Turn each check into a `Decision` and add its context **per run**: `changed_x` / `delta_x` compare with the *previous check of the same run*
+   (the same definition `judge` uses). The first check of a run has `changed_x = delta_x = 0`, which is what `judge(first_check=True)` assumes.
+   If a readout is missing from this check or the previous one, its changed/delta feature is absent; the fit then reads an absent feature as
+   minus infinity (the convention of `induce.py`), while `judge` calls it unknown and asks. A fact you did not state on a check counts as 0
+   when fitting, and stays unknown when judging.
+3. Measure drift **within runs** (loss falls inside a run; pooling all checks in one list hides that) and drop the raw value of a drifting readout,
+   keeping its `changed_x` flag. When scoring, drift is measured on the earliest 70% only, so the held-out 30% never decides which features are used.
+4. Fit with `induce.fit_auto` (the plain tree, or ratio features / lookahead / a rule list if cross-validation says they are clearly better).
+   Every feature a rule uses is one `judge` can compute: a readout, `changed_x`, `delta_x`, `label=word`, `a/b`, or a stated fact.
+5. Write `judgment.json` (schema version, rule version, review status per rule), keeping the previous version. Reviews are re-applied only to rules
+   whose text and outcome are unchanged; a rule that changed goes back to unreviewed.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from datetime import datetime
+
+from . import elicit, induce, mlfeatures, store
+from .decisions import NONE, Decision, _recurring_categories, slug
+from .judgment import _COND, THIN_SUPPORT, build_judgment
+
+MIN_DECISIONS = 6
+THIN_DECISIONS = 40
+COMPOUND_DECISIONS = 100
+TRAIN_FRACTION = 0.7
+SCHEMA_VERSION = 1
+
+
+class LearnError(store.UserError):
+    pass
+
+
+def run_of(d: Decision) -> str:
+    return d.session.split("/", 1)[0]
+
+
+def usable(check: dict) -> bool:
+    """Agent-reported checks teach nothing until the engineer confirms them."""
+    return check.get("source") != "agent-reported" or bool(check.get("confirmed"))
+
+
+def to_decisions(checks: list[dict], answers: list[elicit.Answer] | None = None) -> list[Decision]:
+    """Decisions in time order (ties in file order) with context per run, words, facts and answers as features."""
+    order = sorted(range(len(checks)), key=lambda i: (checks[i]["time"], i))
+    decisions = [Decision(session=f"{checks[i]['run']}/{checks[i]['id']}", t0=0.0, t1=0.0, window=None, readouts=dict(checks[i]["readouts"]),
+                          outcome=checks[i]["outcome"], cats=dict(checks[i].get("words", {}))) for i in order]
+    kept = _recurring_categories(decisions)
+    previous: dict[str, dict[str, float]] = {}  # run -> readouts at that run's previous check
+    for d in decisions:
+        feats = dict(d.readouts)
+        for label, word in d.cats.items():
+            if label in kept:
+                feats.update({f"{label}={w}": float(w == word) for w in kept[label]})
+        run = run_of(d)
+        before = previous.get(run)
+        for name, value in d.readouts.items():
+            if before is None:
+                feats[f"changed_{name}"] = feats[f"delta_{name}"] = 0.0  # the first check of a run: nothing came before
+            elif name in before:
+                feats[f"changed_{name}"], feats[f"delta_{name}"] = float(value != before[name]), value - before[name]
+        previous[run] = d.readouts
+        d.features = feats
+    by_id = {c["id"]: c for c in checks}
+    names = sorted({slug(f) for c in checks for f in c.get("facts", {})} | {slug(a.fact) for a in (answers or []) if a.fact})
+    for d in decisions:
+        said = {slug(f): v for f, v in by_id[d.session.split("/", 1)[1]].get("facts", {}).items()}
+        for name in names:
+            d.features[name] = 1.0 if said.get(name) else 0.0  # not stated: 0 for fitting (judge treats it as unknown)
+    for a in answers or []:
+        if a.fact:
+            tagged = {a.key, *a.also}
+            for d in decisions:
+                if elicit.key(d) in tagged:
+                    d.features[slug(a.fact)] = 1.0
+    return decisions
+
+
+def _copies(ds: list[Decision]) -> list[Decision]:
+    return [replace(d, features=dict(d.features)) for d in ds]
+
+
+def _drop(ds: list[Decision], names: set[str]) -> None:
+    for d in ds:
+        for n in names:
+            d.features.pop(n, None)
+            d.features.pop(f"delta_{n}", None)
+
+
+def prepare(decisions: list[Decision]) -> tuple[list[Decision], set[str]]:
+    """Copies with drifting readouts dropped, drift measured within runs on these decisions only."""
+    ds = _copies(decisions)
+    names = mlfeatures.drifting(ds, run_of)
+    _drop(ds, names)
+    return ds, names
+
+
+def held_out_accuracy(decisions: list[Decision]) -> float | None:
+    """Fit on the earliest 70% (drift measured on those only), score on the rest. None with under ten decisions."""
+    if len(decisions) < 10:
+        return None
+    cut = max(1, int(len(decisions) * TRAIN_FRACTION))
+    train, names = prepare(decisions[:cut])
+    test = _copies(decisions[cut:])
+    _drop(test, names)
+    return induce.fit_auto(train).accuracy(test)
+
+
+def rule_key(when: list[str], then: str) -> str:
+    return f"{' and '.join(when)} -> {then}"
+
+
+def matches(when: list[str], d: Decision) -> bool:
+    for cond in when:
+        if cond == "always":
+            continue
+        m = _COND.match(cond)
+        if m is None:
+            return False
+        v = d.features.get(m["f"], float("-inf"))
+        if not ((v <= float(m["v"])) if m["op"] == "<=" else (v > float(m["v"]))):
+            return False
+    return True
+
+
+def check_conditions(conds: list[str]) -> list[str]:
+    """Validate edited conditions (the grammar judge reads): `feature <= number`, `feature > number`, or `always`. Returns them cleaned."""
+    out = []
+    for c in conds:
+        c = re.sub(r"\s+", " ", c.strip())
+        if c != "always" and not _COND.match(c):
+            raise LearnError(f"{c!r} is not a condition I can read. Write feature <= number or feature > number, for example spikes > 1.5.")
+        out.append(c)
+    if not out:
+        raise LearnError("A rule needs at least one condition (or 'always').")
+    return out
+
+
+def apply_reviews(judgment: dict, reviews: dict, decisions: list[Decision]) -> None:
+    """Set each rule's status and edits from `reviews` (keyed by the original fitted rule text and outcome). An edited rule keeps its original key,
+    and its support is counted again on the stored decisions, because the fitted support belongs to the old thresholds."""
+    for rule in judgment["rules"]:
+        rule["key"] = rule.get("key") or rule_key(rule.get("fitted_when", rule["when"]), rule["then"])
+        rule.setdefault("fitted_when", list(rule["when"]))
+        rule["when"] = list(rule["fitted_when"])
+        rev = reviews.get(rule["key"])
+        rule["status"] = rev["status"] if rev else "unreviewed"
+        if rev and rev.get("when") and rev["when"] != rule["fitted_when"]:
+            rule["when"], rule["edited"] = list(rev["when"]), True
+        else:
+            rule.pop("edited", None)
+    left = list(decisions)
+    for rule in judgment["rules"]:
+        fired = [d for d in left if matches(rule["when"], d)]
+        gone = {id(d) for d in fired}
+        left = [d for d in left if id(d) not in gone]
+        if rule.get("edited"):
+            ok = sum(d.outcome == rule["then"] for d in fired)
+            rule["support"], rule["thin_evidence"] = f"{ok}/{len(fired)}", len(fired) < THIN_SUPPORT
+
+
+def build(checks: list[dict], answers: list[elicit.Answer]) -> tuple[dict, list[Decision], dict]:
+    """(judgment dict, all the decisions with every feature a rule may use, notes). Raises LearnError when there is not enough to learn from."""
+    decisions = to_decisions(checks, answers)
+    if len(decisions) < MIN_DECISIONS:
+        raise LearnError(f"Only {len(decisions)} usable checks so far; I need at least {MIN_DECISIONS} to find anything, and 20 to 40 or more to trust it. "
+                         "Log more with `playbook log`, or bring past ones in with `playbook ingest`.")
+    if len({d.outcome for d in decisions}) < 2:
+        raise LearnError(f"Every check so far has the same outcome ({decisions[0].outcome}), so there is nothing to tell apart. "
+                         "Add checks where you did something different, including times you looked and left the run alone.")
+    held = held_out_accuracy(decisions)
+    fitted, dropped = prepare(decisions)
+    auto = induce.fit_auto(fitted)
+    stated = {f: sum(bool(c.get("facts", {}).get(f)) for c in checks) for f in sorted({slug(k) for c in checks for k in c.get("facts", {})})}
+    judgment = build_judgment(fitted, answers, auto=auto, held_out=held, runs=len({run_of(d) for d in fitted}), stated_facts=stated)
+    judgment["basis"]["dropped_drifting"] = sorted(dropped)
+    judgment["basis"]["fitted_with"] = auto.choice
+    return judgment, auto.prepare(decisions), {"auto": auto, "held_out": held, "dropped": dropped}
+
+
+def learn(say=print) -> dict:
+    """Read the store, fit, write judgment.json, and say what was found. Returns {"judgment": the file's content, "notes": ...}."""
+    checks = store.read_checks()
+    teach = [c for c in checks if usable(c)]
+    waiting = len(checks) - len(teach)
+    answers = elicit.load_answers(store.answers_path())
+    judgment, fitted, notes = build(teach, answers)
+    previous = store.read_judgment()
+    reviews = store.read_reviews()
+    apply_reviews(judgment, reviews, fitted)
+    n = len(fitted)
+    out = {"schema_version": SCHEMA_VERSION, "rule_version": (previous or {}).get("rule_version", 0) + 1,
+           "learned_at": datetime.now().isoformat(timespec="seconds"), "judgment": judgment}
+    store.write_judgment(out)
+    b = judgment["basis"]
+    say(f"Learned from {n} checks in {b['sessions']} run(s)" + (f" ({waiting} agent-reported check(s) left out until you confirm them in `review`)." if waiting else "."))
+    if n < THIN_DECISIONS:
+        say(f"That is thin: under {THIN_DECISIONS} checks fit simple rules at best, and rules that combine several conditions need about {COMPOUND_DECISIONS}.")
+    say(f"Fitted with {b['fitted_with']}. Fits {b['fits_observed_decisions']:.0%} of your checks"
+        + (f"; on the latest 30% it had not seen: {b['accuracy_on_later_decisions']:.0%}." if b["accuracy_on_later_decisions"] is not None else "."))
+    if notes["dropped"]:
+        say(f"Ignored values that only drift within a run: {', '.join(sorted(notes['dropped']))}.")
+    say("Rules (nothing drives an answer until you approve it with `playbook review`):")
+    for i, r in enumerate(judgment["rules"], 1):
+        thin = "  [few examples]" if r["thin_evidence"] else ""
+        say(f"  {i}. if {' and '.join(r['when'])}: {'leave it alone' if r['then'] == NONE else r['then']}  (seen {r['support']}, {r['status']}){thin}")
+    if judgment["unexplained"]:
+        say(f"{len(judgment['unexplained'])} of your checks no rule explains; `playbook review` asks about them.")
+    return out

@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("sessions", nargs="*", help="session ids or paths (default: every session with decisions)")
     rp.add_argument("--model", action="store_true", help="also ask the local model to decide with and without the judgment section (slow on a laptop)")
     jd = sub.add_parser("judge", help="apply an exported skill's decision rules to one situation (what an agent should call instead of applying thresholds itself)")
-    jd.add_argument("--rules", type=Path, required=True, help="a skill.json written by `export --judgment` (or a judgment JSON)")
+    jd.add_argument("--rules", type=Path, default=None, help="a skill.json written by `export --judgment` (or a judgment JSON); default: the rules `playbook learn` wrote")
     jd.add_argument("--readouts", required=True, help='numbers on screen now, as JSON, e.g. \'{"spikes": 2, "batch_size": 512}\'')
     jd.add_argument("--cats", default="{}", help='words on screen now, as JSON, e.g. \'{"vendor": "known"}\'')
     jd.add_argument("--previous", default=None, help="the readouts at the previous check, as JSON, for the rules about change")
@@ -173,7 +173,12 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--questions", default="v0_open", help="elicit --llm: question strategy (see playbook/interview_prompts.py), or 'template'")
     pl.add_argument("--ratios", action="store_true", help="report/elicit: also try ratios of readouts as features")
     pl.add_argument("--out", type=Path, help="make: page path (default pilot.html); report: report path (default pilot_report.md)")
+    from . import beta_cli
+
+    beta_cli.add_parsers(sub)
     args = p.parse_args(argv)
+    if args.cmd in beta_cli.COMMANDS:  # the engineer beta runs on the core install: dispatched before anything that needs OpenCV
+        return beta_cli.run(args)
 
     if args.cmd == "ml-demo":
         from . import mlsim
@@ -194,10 +199,15 @@ def main(argv: list[str] | None = None) -> int:
                 raise InputError(f"{what} is not valid JSON ({exc}); in a shell, wrap it in single quotes") from None
 
         try:
+            rules_file = args.rules
+            if rules_file is None:
+                from . import store
+
+                rules_file = store.judgment_path()
             try:
-                raw = _json.loads(args.rules.read_text(encoding="utf-8"))
+                raw = _json.loads(rules_file.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
-                raise InputError(f"cannot read the rules file {args.rules}: {exc}") from None
+                raise InputError(f"cannot read the rules file {rules_file}: {exc}. Run `playbook learn` first, or pass --rules.") from None
             judgment = raw.get("judgment", raw) if isinstance(raw, dict) else {}
             if not isinstance(judgment, dict) or "rules" not in judgment:
                 print("No decision rules in that file: export with `python -m playbook export --judgment`.", file=sys.stderr)

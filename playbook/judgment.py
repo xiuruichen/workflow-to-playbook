@@ -34,35 +34,61 @@ def _ratio_ranges(decisions: list[Decision], tree) -> dict[str, list[float]]:
     return out
 
 
-def build_judgment(decisions: list[Decision], answers: list[Answer] | None = None, lookahead: bool | None = None) -> dict | None:
+def _words_seen(decisions: list[Decision], tree) -> dict[str, list[str]]:
+    """label -> every word seen for it, for the labels the rules use (`label=word`). A word outside this list is one the rules were
+    never fitted on: the strict reader asks instead of treating it as "a different word"."""
+    labels = {f.split("=", 1)[0] for f in induce.features_used(tree) if "=" in f}
+    return {label: sorted({d.cats[label] for d in decisions if label in d.cats}) for label in sorted(labels)}
+
+
+def build_judgment(decisions: list[Decision], answers: list[Answer] | None = None, lookahead: bool | None = None, *,
+                   auto: "induce.Auto | None" = None, held_out: float | None = None, runs: int | None = None,
+                   stated_facts: dict[str, int] | None = None) -> dict | None:
     """What was learned about *when to do what*, from pooled decisions (see decisions.py, induce.py).
 
     The rules are a fitted hypothesis about one person's habits, so each carries its support, the
     value ranges seen, and the cases it could not explain. The person's own words are kept.
+
+    `auto` is a model already fitted with `induce.fit_auto` on these decisions (whose features are final: the caller added the
+    answers' facts, so they are not applied again here); otherwise the plain tree is fitted as before. Then the unexplained cases are
+    found with the same kind of model (leave-one-out), `held_out` is the accuracy on later decisions the caller measured,
+    `runs` counts runs instead of sessions, and `stated_facts` ({name: decisions it was stated on}) adds facts given when logging.
     """
     if len(decisions) < 6:
         return None
     answers = answers or []
-    apply_answers(decisions, answers)
-    tree = induce.fit(decisions, lookahead=lookahead)
-    odd = induce.disagreements(decisions, lookahead=lookahead)
+    if auto is None:
+        apply_answers(decisions, answers)
+        tree = induce.fit(decisions, lookahead=lookahead)
+        odd = induce.disagreements(decisions, lookahead=lookahead)
+        fits = induce.accuracy(tree, decisions)
+        later = round(induce.holdout_accuracy(decisions, lookahead=lookahead)[1], 3) if len(decisions) >= 10 else None
+    else:
+        tree = auto.model
+        odd = induce.disagreements_auto(decisions, auto)
+        fits = auto.accuracy(decisions)
+        later = None if held_out is None else round(held_out, 3)
     used = {p for f in induce.features_used(tree) if not f.startswith(("changed_", "delta_")) for p in f.split("/")}
     names = sorted({f for d in decisions for f in d.readouts} & used)  # a value the rules ignore can drift freely
-    train, test = induce.holdout_accuracy(decisions, lookahead=lookahead)
     tagged = {slug(a.fact): len({a.key, *a.also}) for a in answers if a.fact}
+    stated = [{"fact": a.fact, "reason": a.reason, "decisions_tagged": tagged.get(slug(a.fact), 0), "asked_at": a.asked_at}
+              for a in answers if a.fact or a.reason]
+    stated += [{"fact": f, "reason": "stated when the check was logged", "decisions_tagged": n, "asked_at": None}
+               for f, n in (stated_facts or {}).items() if f not in tagged]
+    words = _words_seen(decisions, tree)
     return {
         "basis": {
-            "decisions": len(decisions), "sessions": len({d.session for d in decisions}),
-            "fits_observed_decisions": round(induce.accuracy(tree, decisions), 3),
-            "accuracy_on_later_decisions": round(test, 3) if len(decisions) >= 10 else None,
+            "decisions": len(decisions), "sessions": runs if runs is not None else len({d.session for d in decisions}),
+            "fits_observed_decisions": round(fits, 3),
+            "accuracy_on_later_decisions": later,
             "observed_ranges": {n: [min(d.readouts[n] for d in decisions if n in d.readouts),
                                     max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names},
             "feature_ranges": _ratio_ranges(decisions, tree),  # separate from observed_ranges, which the text for models and the research reader list as on-screen values
+            **({"words_seen": words} if words else {}),
         },
         "rules": [{"when": list(conds) or ["always"], "then": leaf.label, "support": f"{leaf.correct}/{leaf.n}",
                    "thin_evidence": leaf.n < THIN_SUPPORT} for conds, leaf in induce.leaves(tree)],
-        "stated_by_person": [{"fact": a.fact, "reason": a.reason, "decisions_tagged": tagged.get(slug(a.fact), 0),
-                              "asked_at": a.asked_at} for a in answers if a.fact or a.reason],
+        "stated_by_person": stated,
         "unexplained": [{"session": d.session, "at_s": round(d.t1, 1), "did": d.outcome, "rule_expected": guess,
                          "saw": d.readouts} for d, guess in odd],
     }
@@ -283,6 +309,11 @@ def _judge_strict(judgment: dict, readouts, cats, previous, facts, first_check: 
     unrecognised = list(dict.fromkeys(str(k) for r in raw for k in r if slug(str(k)) not in known))
     if (far := _out_of_range(judgment, used, readouts)):
         return _answer(ASK, far, unrecognised=unrecognised)
+    seen = judgment.get("basis", {}).get("words_seen", {})  # absent in older exports: nothing to check against
+    for f in used:
+        label = f.split("=", 1)[0]
+        if "=" in f and label in cats and label in seen and cats[label] not in seen[label]:
+            return _answer(ASK, f"{label} shows '{cats[label]}', a word the rules were never fitted on (seen: {', '.join(seen[label])})", unrecognised=unrecognised)
     for rule, conds in zip(rules, parsed):
         text = " and ".join(rule["when"])
         unknown: list[str] = []

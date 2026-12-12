@@ -17,6 +17,7 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Rule induction (when) | built; chooses automatically between plain, ratio and rule-list fits | a single-regime rule from 40 visits; rate rules found with no flag; compound rules still need about 100 visits (invoice domain 0.72 at 40) |
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`; strict by default: asks a human when anything needed is missing, thin, unreviewed or out of range; `--policy research` reproduces the published runs) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
+| Engineer beta: log, ingest, learn | built (`playbook log`, `ingest`, `learn`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
 | Observability classes | built, heuristic | checked only against planted ground truth |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with seven amendments |

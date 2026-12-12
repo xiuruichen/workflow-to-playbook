@@ -1,0 +1,86 @@
+"""The commands of the engineer beta: log, ingest, learn (review, agents-md and mcp are added below). Thin: the logic is in store.py, ingest.py,
+learn.py, review.py and mcp_server.py, so the command line and the MCP server do the same things. Runs on the core install (no OpenCV, numpy or openai)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from .judgment import InputError
+from .store import UserError
+
+COMMANDS = ("log", "ingest", "learn")
+
+
+def add_parsers(sub) -> None:
+    lg = sub.add_parser("log", help="record one check: what you saw on a run and what you did (or nothing)",
+                        description="Record a check. Facts you state (--fact) are things the screen does not show, such as a warmup phase. A fact you do not "
+                                    "mention on a check counts as 'no' when rules are fitted, and stays unknown when `judge` is asked.")
+    lg.add_argument("values", nargs="*", help="what you saw, as name=value: spikes=3 batch_size=512 (a word is fine too: vendor=known)")
+    lg.add_argument("--run", help="the run's name, for example r12 (default: the run of the last check)")
+    lg.add_argument("--did", help='what you did, for example "Stop run"; --did nothing records leaving the run alone')
+    lg.add_argument("--why", default="", help="optional: why, in your words")
+    lg.add_argument("--fact", action="append", default=[], help="something true now that the screen does not show, for example --fact warmup (or warmup=no)")
+    ig = sub.add_parser("ingest", help="bring in past checks from CSV (run,time,action plus readouts; blank action = nobody looked)")
+    ig.add_argument("path", type=Path, help="a CSV with columns run, time, action and the readouts, or a metrics CSV when --checks is given")
+    ig.add_argument("--checks", type=Path, help="a CSV of run, time, action: the moments you looked; each takes the latest metrics of that run at or before it")
+    ig.add_argument("--run", help="the run's name when the file has no run column (default: the file name)")
+    sub.add_parser("learn", help="fit rules from your logged checks and write judgment.json (nothing drives an answer until you approve it)")
+
+
+def run(args, ask=input, say=print) -> int:
+    try:
+        return _dispatch(args, ask, say)
+    except (UserError, InputError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Stopped. Anything already saved is kept.", file=sys.stderr)
+        return 1
+
+
+def _dispatch(args, ask, say) -> int:
+    from . import store
+
+    if args.cmd == "log":
+        rec = _log(args, ask, say)
+        say(f"Logged check {rec['id']} for run {rec['run']}: {rec['outcome']} (stored in {store.checks_path()}).")
+        return 0
+    if args.cmd == "ingest":
+        from . import ingest
+
+        say(ingest.ingest(args.path, args.checks, args.run).summary())
+        return 0
+    if args.cmd == "learn":
+        from . import learn
+
+        learn.learn(say)
+        return 0
+    return 1
+
+
+def _log(args, ask, say) -> dict:
+    from . import store
+
+    readouts, words = store.parse_assignments(args.values)
+    run_name, did, why = args.run, args.did, args.why
+    last = store.last_check(run_name)
+    try:
+        if not readouts:  # no arguments: ask, offering the names used last time
+            run_name = run_name or (last["run"] if last else ask("Run name (for example r12): ").strip())
+            for name in (last or {}).get("readouts", {}):
+                text = ask(f"{name} [last {last['readouts'][name]:g}, Enter to skip]: ").strip()
+                if text:
+                    r, w = store.parse_assignments([f"{name}={text}"])
+                    readouts, words = {**readouts, **r}, {**words, **w}
+            while text := ask("Anything else (name=value, Enter when done): ").strip():
+                r, w = store.parse_assignments([text])
+                readouts, words = {**readouts, **r}, {**words, **w}
+        run_name = run_name or (last["run"] if last else None) or ask("Run name (for example r12): ").strip()
+        did = did or ask("What did you do? (words, or 'nothing' if you left it alone): ").strip()
+        if args.why == "" and not args.values and not args.did:
+            why = ask("Why? (Enter to skip): ").strip()
+    except (EOFError, OSError):  # no keyboard: stdin closed or captured
+        raise UserError("Not enough to log a check, and there is no keyboard to ask. Give it all as arguments, for example: "
+                        "playbook log --run r12 spikes=3 batch_size=512 --did \"Stop run\"") from None
+    return store.log_check(run_name, readouts, did, why, store.parse_facts(args.fact), words)

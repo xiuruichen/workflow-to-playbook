@@ -88,6 +88,18 @@ python -m playbook pilot make --theme run --cases 60
 
 No GPU is needed; on a laptop CPU a playbook takes minutes per request, once (responses are cached). The decision tools need only the recording and the local OCR.
 
+### Your own checks (core install, no recording or model)
+
+```bash
+playbook log --run r12 spikes=3 batch_size=512 --did "Stop run" --why "diverging"   # or --did nothing; --fact warmup for something the screen does not show
+playbook ingest checks.csv                  # columns run,time,action plus readouts; a blank action means nobody looked and is skipped
+playbook ingest metrics.csv --checks checks.csv   # each check takes the latest metrics of its run at or before it
+playbook learn                              # fit rules, write judgment.json; every rule starts unreviewed, and unreviewed rules only ever make `judge` ask
+playbook judge --readouts '{"spikes": 3, "batch_size": 512}' --previous '{"batch_size": 512}'
+```
+
+Checks, answers and rules are plain files in one folder (`PLAYBOOK_HOME`, else your local app-data folder under `WorkflowPlaybook/beta`). Under 6 checks `learn` refuses; under 40 it says the result is thin, and rules that combine several conditions need about 100.
+
 ## Documentation
 
 | Read this | For |
