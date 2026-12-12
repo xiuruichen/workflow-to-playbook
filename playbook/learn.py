@@ -147,7 +147,8 @@ def _record_tested(judgment: dict, decisions: list[Decision]) -> None:
         fired = [d for d in left if matches(rule["when"], d)]
         gone = {id(d) for d in fired}
         left = [d for d in left if id(d) not in gone]
-        rule["tested"] = f"{sum(d.outcome == rule["then"] and d.session not in missed for d in fired)}/{len(fired)}"
+        right = sum(d.outcome == rule["then"] and d.session not in missed for d in fired)
+        rule["tested"] = f"{right}/{len(fired)}"
 
 
 def rule_key(when: list[str], then: str) -> str:
