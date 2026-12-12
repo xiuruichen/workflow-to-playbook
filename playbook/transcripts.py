@@ -33,6 +33,7 @@ PREFER = re.compile(r"\b(always|never|don['’]?t|do not|use|instead|prefer|stop
 HOME = re.compile(r"(?<![\w.])(?:[A-Za-z]:)?[\\/]+(?:Users|home)[\\/]+[^\\/\s\"'<>|:*?]+")
 STRIP = (re.compile(r"<pasted_content\b[^>]*>.*?(?:</pasted_content>|$)", re.S), re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.S), re.compile(r"```.*?(?:```|$)", re.S),
          re.compile(r"\[(?:Pasted text|Image) #\d+[^\]]*\]"))
+PROMPT = re.compile(r"(?<![\w@/.-])(?!git@)[\w.-]+@[\w.-]+(?=\s+(?:MINGW\d*|MSYS|UCRT64|CLANG\d*)\b|:[~/]\S*\s*[$#%](?:\s|$)|:\s*[$#%](?:\s|$)|\s+[~/]\S*\s*[$#%](?:\s|$))")  # a shell prompt: jo@host MINGW64 ~/x, jo@host:~$
 RECOMMENDED = re.compile(r"\s*\(Recommended\)", re.I)
 
 
@@ -148,7 +149,7 @@ def withdraw() -> None:
 
 def _own(s) -> str:
     """A stored string: secrets out first, then the home folder."""
-    return HOME.sub("~", redact(str(s)))
+    return PROMPT.sub("~", HOME.sub("~", redact(str(s))))
 
 
 def _own_data(x):
@@ -266,10 +267,19 @@ class _File:
             for b in content:
                 if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id"):
                     acts = describe(str(b.get("name") or ""), b.get("input"), cwd, str(row.get("gitBranch") or ""))
-                    self.pending[str(b["id"])] = {"tool": str(b.get("name") or "")[:80], "acts": _own_data(acts)}
+                    call = {"tool": str(b.get("name") or "")[:80], "acts": _own_data(acts)}
+                    if call["tool"] == "AskUserQuestion":
+                        call["q"] = self.asked_questions(b.get("input"))
+                    self.pending[str(b["id"])] = call
             _clip_pending(self.pending)
         elif kind == "user":
             self.user(row, content, cwd)
+
+    @staticmethod
+    def asked_questions(given) -> list:
+        qs = given.get("questions") if isinstance(given, dict) else None
+        return [{"question": short(str(q.get("question", ""))), "options": [short(str(o.get("label", "")) if isinstance(o, dict) else str(o)) for o in q.get("options") or []][:12]}
+                for q in (qs if isinstance(qs, list) else [])[:4] if isinstance(q, dict)]
 
     def user(self, row: dict, content, cwd: str) -> None:
         blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
@@ -288,10 +298,15 @@ class _File:
             use = str(b.get("tool_use_id") or "")
             call = self.pending.pop(use, {})
             tool, acts = call.get("tool", ""), call.get("acts", [])
-            plan = tool == "ExitPlanMode"
             res = row.get("toolUseResult")
+            plan = tool == "ExitPlanMode" or (isinstance(res, dict) and ("plan" in res or "shownPlanDigest" in res))
             if tool == "AskUserQuestion" or (isinstance(res, dict) and isinstance(res.get("answers"), dict) and isinstance(res.get("questions"), list)):
-                if not denied:
+                if denied:
+                    q = (call.get("q") or [{}])[0]
+                    labels = q.get("options", [])
+                    self.event(row, 0, "rejected", use, question=q.get("question", ""), options=[RECOMMENDED.sub("", x).strip() for x in labels],
+                               recommended=next((RECOMMENDED.sub("", x).strip() for x in labels if RECOMMENDED.search(x)), ""), reason=short(str(row.get("userFeedback") or "")))
+                else:
                     self.answered(row, res, use)
             elif denied:
                 self.event(row, 0, "plan_rejected" if plan else "rejected", use, acts=acts, reason=short(str(row.get("userFeedback") or "")))
@@ -358,21 +373,24 @@ def _read_file(path: str, start: int, f: _File, deadline: float | None, progress
             if not (head.startswith(b"{") and tail.endswith(b"}")):
                 scan.unknown += 1
                 continue
-            m = TYPE.search(line, 0, 4096)
-            if not m:
-                continue  # some other kind of row (summary, snapshot): fine, not ours
-            scan.recognised += 1
-            if m.group(1) == b"user":
+            m = TYPE.search(line, 0, 4096) or TYPE.search(line, max(0, len(line) - 4096))  # real rows put "type" after a long "message", so look at both ends
+            kind = m.group(1) if m else None
+            scan.recognised += bool(m)
+            if kind == b"user":
                 need = any(h in line for h in USER_HINTS)
-            else:
+            elif kind == b"assistant":
                 need = b'"tool_use"' in line
+            else:
+                need = b'"tool_use"' in line or any(h in line for h in USER_HINTS)  # "type" is somewhere in the middle: decide by what the line holds
             if not need and f.proposer is not None:
                 need = any(h in line for h in hints)
             if need:
                 try:
                     import json
 
-                    f.row(json.loads(line))
+                    row = json.loads(line)
+                    scan.recognised += kind is None and isinstance(row, dict) and row.get("type") in ("user", "assistant")
+                    f.row(row)
                 except (ValueError, TypeError, AttributeError, RecursionError):
                     scan.unknown += 1
     return off, True
