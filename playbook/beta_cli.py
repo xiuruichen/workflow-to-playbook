@@ -9,7 +9,7 @@ from pathlib import Path
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data")
 
 
 def add_parsers(sub) -> None:
@@ -31,6 +31,12 @@ def add_parsers(sub) -> None:
     rv.add_argument("--yes", action="store_true", help="with --approve-all: do not ask")
     am = sub.add_parser("agents-md", help="write the approved rules into CLAUDE.md (or AGENTS.md) between playbook markers, leaving the rest of the file alone")
     am.add_argument("path", nargs="?", type=Path, help="default: CLAUDE.md, or AGENTS.md if that is the one that exists")
+    sa = sub.add_parser("sample", help="write about 100 SIMULATED checks to a CSV, to try the loop before using your own data")
+    sa.add_argument("path", nargs="?", type=Path, default=Path("sample_checks.csv"), help="where to write it (default: sample_checks.csv; an existing file is never overwritten)")
+    da = sub.add_parser("data", help="show everything stored (where, sizes, counts); --delete removes it, --delete-sample removes only the simulated sample")
+    da.add_argument("--delete", action="store_true", help="delete the store's own files (asks you to type a word first)")
+    da.add_argument("--delete-sample", action="store_true", help="delete the simulated sample checks and the rules learned while they were stored")
+    da.add_argument("--yes", action="store_true", help="do not ask")
     mc = sub.add_parser("mcp", help="run the MCP server (stdio) so a coding agent can call judge and log_decision; --install prints the line that registers it with Claude Code")
     mc.add_argument("--install", action="store_true", help="only print the `claude mcp add` command; nothing is registered or changed")
     sub.add_parser("learn", help="fit rules from your logged checks and write judgment.json (nothing drives an answer until you approve it)")
@@ -85,6 +91,13 @@ def _dispatch(args, ask, say) -> int:
             review.listing(say)
             say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or use --approve-all --yes.")
         return 0
+    if args.cmd == "sample":
+        path = store.write_sample(args.path)
+        say(f"Wrote {path}: about 100 SIMULATED checks over 10 runs (runs named sample-01 ...), made up by a script. They are not anyone's real decisions.\n"
+            f"Next: playbook ingest {path}   then   playbook learn")
+        return 0
+    if args.cmd == "data":
+        return _data(args, ask, say)
     if args.cmd == "judge-plain":
         return _judge(args, say)
     if args.cmd == "mcp":
@@ -159,4 +172,32 @@ def _judge(args, say) -> int:
     if out["note"]:
         say(out["note"])
     say("This is advice about one person's habits, not an instruction." + (" Ask the engineer." if out["outcome"] == "ask a human" else ""))
+    return 0
+
+
+def _data(args, ask, say) -> int:
+    from . import store
+
+    if args.delete_sample:
+        n = store.delete_sample()
+        say(f"Removed {n} simulated sample check(s) and the rules learned from them. Your own checks, if any, are untouched; run `playbook learn` again to learn from them." if n
+            else "There are no sample checks in the store.")
+        return 0
+    if not args.delete:
+        for line in store.describe():
+            say(line)
+        return 0
+    files = store._owned_files()
+    if not files:
+        say("Nothing is stored, so nothing was deleted.")
+        return 0
+    if not args.yes:
+        for line in store.describe():
+            say(line)
+        if not (sys.stdin is not None and sys.stdin.isatty()):
+            raise UserError("Not at a keyboard, so I did not delete anything. Add --yes to delete without being asked.")
+        if ask("Type delete to remove these files (your own checks cannot be brought back): ").strip().lower() != "delete":
+            say("Nothing was deleted.")
+            return 0
+    say("Deleted: " + ", ".join(store.delete_all()) + ". Other files in the folder were left alone.")
     return 0

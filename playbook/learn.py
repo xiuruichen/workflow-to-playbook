@@ -203,6 +203,7 @@ def build(checks: list[dict], answers: list[elicit.Answer]) -> tuple[dict, list[
     judgment = build_judgment(fitted, answers, auto=auto, held_out=held, runs=len({run_of(d) for d in fitted}), stated_facts=stated)
     judgment["basis"]["dropped_drifting"] = sorted(dropped)
     judgment["basis"]["fitted_with"] = auto.choice
+    judgment["basis"]["includes_sample"] = any(store.is_sample(c) for c in checks)  # simulated checks from `playbook sample` are in these rules
     return judgment, auto.prepare(decisions), {"auto": auto, "held_out": held, "dropped": dropped}
 
 
@@ -224,6 +225,9 @@ def learn(say=print) -> dict:
     say(f"Learned from {n} checks in {b['sessions']} run(s)" + (f" ({waiting} agent-reported check(s) left out until you confirm them in `review`)." if waiting else "."))
     if n < THIN_DECISIONS:
         say(f"That is thin: under {THIN_DECISIONS} checks fit simple rules at best, and rules that combine several conditions need about {COMPOUND_DECISIONS}.")
+    if b["includes_sample"]:
+        say("Note: these rules were learned from SIMULATED sample checks" + (" mixed with your own" if any(not store.is_sample(c) for c in teach) else "")
+            + ". To learn only from your own, run: playbook data --delete-sample, then playbook learn.")
     say(f"Fitted with {b['fitted_with']}. Fits {b['fits_observed_decisions']:.0%} of your checks"
         + (f"; on the latest 30% it had not seen: {b['accuracy_on_later_decisions']:.0%}." if b["accuracy_on_later_decisions"] is not None else "."))
     if notes["dropped"]:

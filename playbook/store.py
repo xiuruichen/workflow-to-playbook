@@ -349,3 +349,89 @@ def read_answers() -> list:
                 except (ValueError, TypeError) as exc:
                     raise StoreError(f"{path} line {n} is not a valid answer ({exc}). Fix or delete that line; nothing was changed.") from None
     return out
+
+
+# --------------------------------------------------------------------------- the sample, and everything stored
+
+SAMPLE_PREFIX = "sample-"  # every run in the packaged sample has this prefix, so it can be told apart from the engineer's own runs
+OWNED = ("checks.jsonl", "answers.jsonl", "reviews.json", "judgment.json", "judgment.prev.json")
+
+
+def is_sample(check_or_run) -> bool:
+    run = check_or_run["run"] if isinstance(check_or_run, dict) else str(check_or_run)
+    return run.startswith(SAMPLE_PREFIX)
+
+
+def sample_text() -> str:
+    from importlib import resources
+
+    return (resources.files("playbook") / "data" / "sample_checks.csv").read_text(encoding="utf-8")
+
+
+def write_sample(path: Path) -> Path:
+    path = Path(path)
+    if path.exists():
+        raise UserError(f"{path} already exists, so I did not overwrite it. Choose another name: playbook sample other.csv")
+    path.write_text(sample_text(), encoding="utf-8", newline="")
+    return path
+
+
+def _owned_files() -> list[Path]:
+    """The beta store's own files in its folder (including a lock, a temporary file or the previous rules left beside them); nothing else."""
+    if not home().exists():
+        return []
+    return sorted(p for p in home().iterdir() if p.is_file() and any(p.name == n or (p.name.startswith(n + ".") and p.name.endswith((".lock", ".tmp"))) for n in OWNED))
+
+
+def describe() -> list[str]:
+    lines = [f"Folder: {home()}"]
+    files = _owned_files()
+    if not files:
+        return lines + ["Nothing is stored yet."]
+    lines += [f"  {p.name}  {p.stat().st_size} bytes" for p in files]
+    checks = read_checks()
+    runs = {c["run"] for c in checks}
+    by = {s: sum(c["source"] == s for c in checks) for s in SOURCES}
+    lines.append(f"{len(checks)} check(s) in {len(runs)} run(s) ({', '.join(f'{n} {s}' for s, n in by.items() if n)}); {len(read_answers())} answer(s).")
+    if any(is_sample(c) for c in checks):
+        lines.append(f"{sum(is_sample(c) for c in checks)} of them are SIMULATED sample checks (runs named {SAMPLE_PREFIX}...). Remove them with: playbook data --delete-sample")
+    data = read_judgment()
+    if data:
+        lines.append(f"Rules: version {data['rule_version']}, {len(data['judgment']['rules'])} rule(s).")
+    return lines
+
+
+def delete_all() -> list[str]:
+    """Delete the store's own files and nothing else in the folder; remove the folder only if that leaves it empty."""
+    gone = []
+    for p in _owned_files():
+        p.unlink()
+        gone.append(p.name)
+    if home().exists() and not any(home().iterdir()):
+        home().rmdir()
+    return gone
+
+
+def delete_sample() -> int:
+    """Remove the sample's checks and answers, and the rules (and reviews) learned while they were in the store, which are no longer the engineer's."""
+    if not any(is_sample(c) for c in read_checks()):
+        return 0
+    removed = []
+
+    def drop(records: list[dict]) -> None:
+        removed.extend(c for c in records if is_sample(c))
+        records[:] = [c for c in records if not is_sample(c)]
+
+    update_checks(drop)
+    keep = [a for a in read_answers() if not is_sample(a.session.split("/", 1)[0])]
+    if keep or answers_path().exists():
+        write_answers(keep)
+    for name in ("judgment.json", "judgment.prev.json", "reviews.json"):
+        (home() / name).unlink(missing_ok=True)
+    return len(removed)
+
+
+def write_answers(answers: list) -> None:
+    from . import elicit
+
+    elicit.save_answers(answers, answers_path())

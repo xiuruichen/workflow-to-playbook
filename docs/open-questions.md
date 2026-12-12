@@ -30,7 +30,7 @@ Open questions for the owner:
 
 1. Which coding agent and experiment tracker the first engineers use. Decided so far: Claude Code is the supported agent, past runs come in as plain CSV.
 2. Operating systems. Default: Windows, macOS and Linux.
-3. **Consent and ethics** for collecting anything from outside engineers. The advisor is at a university: ask whether review is needed before any data is sent back. Using the tool locally without sharing data is a separate matter. Until this is answered the README tells engineers to keep logs local.
+3. **Consent and ethics** for collecting anything from outside engineers. The advisor is at a university: ask whether review is needed before any data is sent back. Using the tool locally without sharing data is a separate matter. Until this is answered the README asks engineers not to send logs back.
 4. The advisor's GitHub username, if they should be a collaborator. The repository is public, so installing does not need it.
 
 Facts to get right when describing results:

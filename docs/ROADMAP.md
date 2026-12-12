@@ -17,7 +17,7 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Rule induction (when) | built; chooses automatically between plain, ratio and rule-list fits | a single-regime rule from 40 visits; rate rules found with no flag; compound rules still need about 100 visits (invoice domain 0.72 at 40) |
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`; strict by default: asks a human when anything needed is missing, thin, unreviewed or out of range; `--policy research` reproduces the published runs) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
-| Engineer beta: log, ingest, learn, review | built (`playbook log`, `ingest`, `learn`, `review`, `agents-md`, `mcp`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
+| Engineer beta: log, ingest, learn, review | built (`playbook log`, `ingest`, `learn`, `review`, `agents-md`, `mcp`, `sample`, `data`; the README is now a one-page first run and the research README is `docs/research.md`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
 | Observability classes | built, heuristic | checked only against planted ground truth |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with seven amendments |
@@ -76,3 +76,9 @@ The classes O1–O6 ([tacit-knowledge.md](tacit-knowledge.md#observability-class
 ## Open questions
 
 See [open-questions.md](open-questions.md): the consent and ethics route for anyone other than the researcher, the scope of a first paper, the human-labelled set for H7, and the theme and participant for the pilot.
+
+## Engineer beta (v0.2.0b1)
+
+Built: a core install (no OpenCV, model or key), `log`, `ingest`, `learn`, `review`, `agents-md`, an MCP server with `judge` and `log_decision`, a packaged simulated sample (`playbook sample`; its runs are named `sample-NN` so `playbook data --delete-sample` can remove exactly them), and a CI job that installs the built wheel without extras and runs the README loop (`scripts/quickstart_check.py`).
+
+Not done: a run with real Claude Code, a clean-machine timing by someone who has not seen the project, macOS and Python 3.14 runs outside CI, ethics review before any data comes back.

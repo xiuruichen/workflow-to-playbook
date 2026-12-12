@@ -55,6 +55,8 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
             note = (f"No check of run {run} is stored, so no previous check was used and none was assumed. If this is the run's first check, call again with "
                     "first_check true; otherwise pass `previous`.")
     out = apply_rules(data["judgment"], readouts, words, previous, facts=facts, first_check=first_check)
+    if data["judgment"]["basis"].get("includes_sample"):
+        note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
     out.update(previous_check=used, note=note, rule_version=data.get("rule_version"))
     return out
 
