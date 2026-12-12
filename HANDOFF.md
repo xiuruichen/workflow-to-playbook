@@ -1,11 +1,13 @@
 # Handoff: get this ready for outside engineers
 
 Written 2026-12-11 for a fresh coding-agent session on another computer. Read this, then plan, then build.
-Delete this file before tagging the beta release.
+**Delete this file once you know what to do:** after the owner approves your plan, copy anything still needed
+into the plan (the bug list, the working rules, the open questions), then remove `HANDOFF.md` in your first commit and push.
 
 ## The goal
 
-Ship a **beta that a few outside ML engineers can install and use without help**, as soon as possible (target: one night of work).
+**Get this shippable to the advisor's engineers ASAP.** That is the only priority: a beta that a few outside ML engineers
+can install and use without help. Target: one night of work. If something does not help reach that, leave it out.
 
 The direction, from the project's advisor:
 - Focus on **one domain: coding / machine learning**, and make it as production-ready as possible for that domain.
@@ -99,4 +101,4 @@ python -m pytest -q             # find the CI failure first
 python -m playbook ml-demo      # about 15 seconds, no model needed
 ```
 
-Suggested first prompt: *"Read HANDOFF.md, check its claims against the code, and plan the beta. Fix the broken items first."*
+Suggested first prompt: *"Read HANDOFF.md, check its claims against the code, and plan how to get this shippable to the engineers ASAP. Fix the broken items first. Once I approve the plan, delete HANDOFF.md."*
