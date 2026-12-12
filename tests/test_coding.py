@@ -1,0 +1,165 @@
+"""coding: proposals from what a person said and decided, merge, review. Made-up events only; the store is a temp folder."""
+
+import sys
+import types
+
+import pytest
+
+from playbook import coding, events as ev
+from playbook.events import Event, Guidance
+
+DAY = 86400.0
+T0 = 1_790_000_000.0
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "pb"))
+
+
+def said(i, text, project="p1", name="shop", t=None):
+    return Event(id=f"s{i}", t=t if t is not None else T0 + i * DAY, session="x", project=project, project_name=name, kind="said", text=text)
+
+
+def call(i, kind, act, project="p1", reason="", prompted_by="", t=None):
+    return Event(id=f"c{i}", t=t if t is not None else T0 + i * 60, session="x", project=project, project_name="shop", kind=kind, acts=[act], reason=reason, prompted_by=prompted_by)
+
+
+PUSH = {"tool": "bash", "cmd": "git push", "flags": ["--force"], "args": []}
+
+
+def test_repeats_merge_into_one_item_with_count_and_dates():
+    got = coding.propose([said(1, "never commit directly to main"), said(2, "we never commit directly to main in this repo"), said(3, "use black everywhere")])
+    commit = [g for g in got if "commit" in g.text]
+    assert len(commit) == 1 and commit[0].count == 2 and commit[0].first < commit[0].last and commit[0].evidence == ["s1", "s2"]
+    assert commit[0].when == {"cmd": "git commit", "branch": "main"} and commit[0].action == "ask" and commit[0].scope == "p1"
+    assert got[0] is commit[0]  # the one said twice comes first
+
+
+def test_global_when_said_in_two_projects_or_everywhere():
+    two = coding.propose([said(1, "always run the linter before committing", "p1"), said(2, "always run the linter before committing", "p2", "blog")])
+    assert two[0].scope == ev.GLOBAL and two[0].count == 2
+    assert coding.propose([said(1, "use black everywhere")])[0].scope == ev.GLOBAL
+    assert coding.propose([said(1, "use black for formatting in this repo")])[0].scope == "p1"
+
+
+def test_one_offs_and_requests_are_not_proposed():
+    assert coding.propose([said(1, "don't touch the header in this PR"), said(2, "can you fix the build?"), said(3, "thanks")]) == []
+
+
+def test_later_contradiction_wins_and_says_so():
+    got = coding.propose([said(1, "always add comments to public functions"), said(2, "stop adding comments to public functions")])
+    assert len(got) == 1 and got[0].text.startswith("stop") and "replaced" in got[0].note
+
+
+def test_rejection_reason_is_evidence_and_refers_to_the_act():
+    e = call(1, "rejected", {"tool": "bash", "cmd": "git push", "flags": [], "args": []}, reason="no, don't push without asking me")
+    got = coding.propose([e])
+    assert got and got[0].when == {"cmd": "git push"} and got[0].action == "ask" and "without asking" in got[0].note
+    weaker = coding.propose([call(2, "rejected", {"tool": "bash", "cmd": "npm install", "flags": [], "args": []}, reason="we use pnpm in this repo")])
+    assert weaker and weaker[0].origin == "stated"
+
+
+def test_fitted_needs_five_decisions_and_eighty_percent():
+    ev_ = [call(i, "rejected", PUSH) for i in range(5)]
+    got = coding.propose(ev_)
+    assert [g.text for g in got] == ["You usually reject `git push --force`"] or any(g.when == {"cmd": "git push"} for g in got)
+    assert all(g.origin == "fitted" and g.action == "ask" for g in got)
+    assert coding.propose(ev_[:4]) == []
+    mixed = [call(i, "rejected", PUSH) for i in range(4)] + [call(9, "approved", PUSH)]
+    assert coding.propose(mixed) == []  # 4 of 5 is 80%, but leaving out a rejection leaves 3 of 4
+
+
+def test_fitted_ignores_answers_to_our_own_pauses_and_never_approves():
+    asked = [call(i, "rejected", PUSH, prompted_by="g-1") for i in range(8)]
+    assert coding.propose(asked) == []
+    allowed = [call(i, "approved", {"tool": "bash", "cmd": "ls", "flags": [], "args": []}) for i in range(9)]
+    assert coding.propose(allowed) == []
+
+
+def test_fitted_general_pattern_hides_the_flag_pattern():
+    got = coding.propose([call(i, "rejected", PUSH) for i in range(6)])
+    assert [g.when for g in got] == [{"cmd": "git push"}]
+
+
+def test_merge_keeps_what_the_person_did():
+    first = coding.propose([said(1, "never push to main")])
+    items = coding.merge(first)
+    n = items[0].n
+    ev.update_guidance(lambda xs: [setattr(xs[0], "status", "approved"), setattr(xs[0], "text", "my words"), setattr(xs[0], "edited", True)])
+    again = coding.merge(coding.propose([said(1, "never push to main"), said(2, "never push to main")]))
+    assert len(again) == 1 and again[0].n == n and again[0].status == "approved" and again[0].text == "my words" and again[0].count == 2
+    coding.decide([n], "rejected", lambda *_: None)
+    assert coding.merge(coding.propose([said(1, "never push to main"), said(3, "never push to main")]))[0].status == "rejected"
+    assert len(ev.read_guidance()) == 1
+
+
+def test_decide_unknown_number_changes_nothing():
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    out = []
+    assert coding.decide([1, 7], "approved", out.append) == 1
+    assert "7" in out[0] and "1" in out[0] and ev.read_guidance()[0].status == "proposed"
+    assert coding.decide([1], "approved", out.append) == 0 and ev.read_guidance()[0].status == "approved"
+
+
+def test_forget_removes_one():
+    coding.merge(coding.propose([said(1, "never push to main"), said(2, "use black everywhere")]))
+    assert coding.forget(1, lambda *_: None) == 0 and [g.n for g in ev.read_guidance()] == [2]
+    assert coding.forget(9, lambda *_: None) == 1
+
+
+def answers(*given):
+    it = iter(given)
+    return lambda prompt: next(it)
+
+
+def test_review_walks_through_one_at_a_time():
+    coding.merge(coding.propose([said(1, "never push to main"), said(2, "never push to main"), said(3, "use black for formatting in this repo"), said(4, "always write tests first here")]))
+    out = []
+    coding.review(answers("a", "r", "k", "q"), out.append)
+    text = "\n".join(out)
+    assert "you said this 2 times" in text and "in shop" in text and "Claude Code will pause before: git push (branch main)" in text and "Claude is told this" in text
+    status = {g.n: g.status for g in ev.read_guidance()}
+    assert list(status.values()).count("approved") == 1 and list(status.values()).count("rejected") == 1
+
+
+def test_review_edit_and_scope():
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    coding.review(answers("e", "never push to main or master, ever", "n", "s", "e", "a"), lambda *_: None)
+    g = ev.read_guidance()[0]
+    assert g.text.startswith("never push to main or master") and g.action == "tell" and g.scope == ev.GLOBAL and g.status == "approved" and g.edited
+
+
+def fake_transcripts(monkeypatch, events=(), checks=()):
+    log = []
+    res = types.SimpleNamespace(events=list(events), checks=list(checks), unknown=0, recognised=3, finished=1, projects=1, files=2, commit=lambda: log.append("commit"))
+    mod = types.ModuleType("playbook.transcripts")
+    mod.read_new = lambda again: (log.append(("read", again)), res)[1]
+    monkeypatch.setitem(sys.modules, "playbook.transcripts", mod)
+    return log
+
+
+def test_scan_needs_agreement(monkeypatch):
+    log = fake_transcripts(monkeypatch)
+    out = []
+    assert coding.scan(False, out.append) == 1 and "playbook connect" in " ".join(out) and not log
+
+
+def test_scan_stores_proposes_and_commits_last(monkeypatch):
+    ev.sources_path().write_text('{"agreed": true}', encoding="utf-8")
+    log = fake_transcripts(monkeypatch, [said(1, "never push to main")])
+    out = []
+    assert coding.scan(True, out.append) == 0
+    assert log == [("read", True), "commit"] and len(ev.read_events()) == 1 and len(ev.read_guidance()) == 1
+    assert 2 <= len(out) <= 5 and "playbook review" in out[-1]
+    coding.scan(False, out.append)  # again: nothing is stored twice
+    assert len(ev.read_events()) == 1 and len(ev.read_guidance()) == 1
+
+
+def test_listing_and_proposed():
+    out = []
+    coding.listing(out.append)
+    assert "Nothing proposed" in out[0]
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    coding.listing(out.append)
+    assert any("1. never push to main" in line for line in out) and len(coding.proposed()) == 1

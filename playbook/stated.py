@@ -181,7 +181,7 @@ def find(text: str, lenient: bool = False) -> list[Stated]:
     """The lasting rules a person states in `text`. `lenient` also accepts weaker wording (the reason typed when rejecting an act)."""
     if not isinstance(text, str) or not text.strip():
         return []
-    sents = _sentences(text)
+    sents = _sentences(re.sub(r"^(?:no|nope|wait|hmm|ugh|actually no)[,.!]?\s+", "", text.strip(), flags=re.I) if lenient else text)
     out: list[Stated] = []
     explicit_lead = False
     for s in sents:
