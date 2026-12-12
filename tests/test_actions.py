@@ -9,7 +9,7 @@ from playbook.actions import describe, fits, show
 
 
 def cmds(line):
-    return [a["cmd"] for a in describe("Bash", {"command": line})]
+    return [a["cmd"] for a in describe("Bash", {"command": line}) if "cmd" in a]
 
 
 @pytest.mark.parametrize("line, want", [
@@ -60,7 +60,31 @@ def test_the_hook_path_needs_only_the_standard_library():
     ("$b = git branch --show-current", "git branch"),
     ("gh --repo a/b pr merge 1", "gh pr merge"),
     ("{ rm -rf x; } ", "rm"),
+    ("find . -name '*.o' -exec rm -rf {} +", "rm"),
+    ("uv run alembic upgrade head", "alembic upgrade"),
+    ("npx --yes prisma migrate dev", "prisma migrate dev"),
+    ("bash <<'E'\ngit push --force\nE", "git push"),
+    ("for f in *.sql; do psql db -f $f; done", "psql"),
+    ("sudo -n rm -rf x", "rm"),
+    ("cat <<'E' | sh -s\nx\nE", "sh"),
+    ('git commit -m "v $(git tag --list)"', "git tag"),
 ])
 def test_commands_behind_wrappers_and_global_flags(line, want):
-    """From 180 lines written by another model: each of these was once missed, so a rule about it would not have fired."""
+    """From 780 lines written by another model: each of these was once missed, so a rule about it would not have fired."""
     assert want in cmds(line)
+
+
+@pytest.mark.parametrize("line", ["echo x > db/schema.sql", "cat a | tee -a db/schema.sql", "sed -i 's/a b/c/' db/schema.sql", "cp /tmp/x.sql db/schema.sql", "mv db/schema.sql old.sql", "rm db/schema.sql",
+                                  "bash -c 'cat a >> db/schema.sql'", "git checkout -- db/schema.sql"])
+def test_a_file_changed_by_a_command_counts_as_an_edit(line):
+    assert any(fits({"tool": "edit", "path": "db/schema.sql"}, a) for a in describe("Bash", {"command": line}))
+
+
+@pytest.mark.parametrize("line", ["cat db/schema.sql", "cp db/schema.sql /tmp/x", "grep -i a db/schema.sql > /dev/null", "git add db/schema.sql"])
+def test_reading_a_file_is_not_an_edit(line):
+    assert not any(fits({"tool": "edit", "path": "db/schema.sql"}, a) for a in describe("Bash", {"command": line}))
+
+
+@pytest.mark.parametrize("line, branch", [("git push origin HEAD:main", "main"), ("git push origin feature/x", "feature/x"), ("git push", "dev"), ("git push -u origin +main", "main"), ("git push origin HEAD", "dev")])
+def test_the_branch_of_a_push_is_where_it_goes(line, branch):
+    assert describe("Bash", {"command": line}, branch="dev")[0]["branch"] == branch
