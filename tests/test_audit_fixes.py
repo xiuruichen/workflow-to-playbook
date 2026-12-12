@@ -253,3 +253,48 @@ def test_the_fast_rule_list_counts_a_missing_value_as_below_every_threshold():
 
     ds = [Decision(f"s{i}", 0, 0, "", {}, "Stop" if i % 3 == 0 else "none", features={"x": 5.0 + i} if i % 3 == 0 else {"y": float(i)}) for i in range(30)]
     assert [r.texts() for r in fit_rulelist(ds).rules] == [("x > 4",)]
+
+
+def test_the_judge_description_gives_no_fact_to_copy_and_the_answer_names_the_facts_it_used(sample):
+    """A 2B model passed {"warmup": true}, the example in the description, for a run nobody had said that about."""
+    assert "{" not in mcp_server.JUDGE_DOC
+    data = store.read_judgment()
+    data["judgment"]["rules"][1]["when"].append("warmup <= 0.5")
+    data["judgment"]["stated_by_person"] = [{"fact": "warmup"}]
+    store.write_json(store.judgment_path(), data)
+    out = mcp_server.advise({"spikes": 3, "batch_size": 256}, facts={"warmup": False}, first_check=True)
+    assert "warmup = false" in out["note"] and "call again without it" in out["note"]
+    assert "warmup" not in (mcp_server.advise({"spikes": 0, "batch_size": 256}, first_check=True)["note"] or "")
+
+
+# ------------------------------------------------------------------ real logs are messy: one action under several names, percents, NaN cells
+
+def _cli(*argv):
+    from playbook.__main__ import main
+
+    return main(list(argv))
+
+
+def test_one_action_written_several_ways_can_be_merged_and_reimport_adds_nothing(home, tmp_path, capsys):
+    f = tmp_path / "c.csv"
+    names = ["kill", "Killed it", "terminated"]
+    f.write_text("run,time,action,spikes\n" + "".join(f"r{i},{i},{names[i % 3] if i % 4 > 1 else 'left it'},{i % 4}\n" for i in range(40)), encoding="utf-8")
+    assert _cli("ingest", str(f)) == 0
+    out = capsys.readouterr().out
+    assert "'left it' (20)" in out and "playbook relabel" in out
+    for old, new in (("killed IT", "kill"), ("terminated", "kill"), ("left it", "nothing")):
+        assert _cli("relabel", old, new) == 0
+    assert {c["outcome"] for c in store.read_checks()} == {"kill", "none"}
+    assert "playbook learn" in capsys.readouterr().out
+    assert ingest.ingest(f).added == 0
+    data = learn.learn(lambda *_: None)
+    assert data["judgment"]["basis"]["accuracy_on_later_decisions"] == 1.0
+    assert _cli("relabel", "nope", "kill") == 1 and "Labels in use: 'kill'" in capsys.readouterr().err
+
+
+def test_percent_cells_are_numbers_and_nan_cells_are_reported_not_called_text(home, tmp_path):
+    f = tmp_path / "c.csv"
+    f.write_text("run,time,action,gpu %,loss,note\na,1,none,96%,0.5,hi\na,2,stop,12 %,NaN,yo\na,3,none,97%,N/A,yo\n", encoding="utf-8")
+    out = ingest.ingest(f)
+    assert [c["readouts"] for c in store.read_checks()] == [{"gpu": 96.0, "loss": 0.5}, {"gpu": 12.0}, {"gpu": 97.0}]
+    assert out.ignored == {"note"} and out.not_finite == {"loss": 1} and "--fact loss_is_nan" in out.summary()

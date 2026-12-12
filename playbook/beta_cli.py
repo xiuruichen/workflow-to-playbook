@@ -10,7 +10,7 @@ from pathlib import Path
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data", "relabel")
 
 
 def add_parsers(sub) -> None:
@@ -26,6 +26,9 @@ def add_parsers(sub) -> None:
     ig.add_argument("path", type=Path, help="a CSV with columns run, time, action and the readouts, or a metrics CSV when --checks is given")
     ig.add_argument("--checks", type=Path, help="a CSV of run, time, action: the moments you looked; each takes the latest metrics of that run at or before it")
     ig.add_argument("--run", help="the run's name when the file has no run column (default: the file name)")
+    rl = sub.add_parser("relabel", help='give two names for one action the same name: playbook relabel "Killed it" "Stop run" (or nothing, for leaving the run alone)')
+    rl.add_argument("old", help="the label to replace, in every stored check")
+    rl.add_argument("new", help="the label to use instead")
     rv = sub.add_parser("review", help="read each learned rule in plain words and approve, edit, reject or skip it (unapproved rules never drive an answer)")
     rv.add_argument("--list", action="store_true", help="only list the rules and their status")
     rv.add_argument("--approve-all", action="store_true", help="approve every rule without reading it (prints each one); needs --yes")
@@ -83,6 +86,10 @@ def _dispatch(args, ask, say) -> int:
         from . import ingest
 
         say(ingest.ingest(args.path, args.checks, args.run).summary())
+        return 0
+    if args.cmd == "relabel":
+        n, new = store.relabel(args.old, args.new)
+        say(f"{n} check(s) changed from {args.old!r} to {'nothing (left alone)' if new == store.NONE else repr(new)}. The rules still use the old labels until you run `playbook learn`.")
         return 0
     if args.cmd == "learn":
         from . import learn

@@ -166,6 +166,8 @@ def parse_number(text, decimal_comma: bool = False) -> float | None:
     t = (text or "").strip() if isinstance(text, str) else ""
     if not t or "_" in t:
         return None
+    if t.endswith("%") and t[:-1].strip()[-1:].isdigit():  # 96% is 96, the number on the screen
+        t = t[:-1].strip()
     if "," in t and _NUMBERISH.match(t):
         if decimal_comma and t.count(",") == 1 and "." not in t and len(t.split(",")[1]) != 3 and t.split(",")[1].isdigit():
             t = t.replace(",", ".")
@@ -433,6 +435,27 @@ def known_labels() -> list[str]:
         if c["outcome"] != NONE and (c.get("source") != "agent-reported" or c.get("confirmed")):
             counts[c["outcome"]] = counts.get(c["outcome"], 0) + 1
     return sorted(counts, key=lambda k: (-counts[k], k))
+
+
+def relabel(old: str, new: str) -> tuple[int, str]:
+    """Give the checks labelled `old` (in any case) the label `new`; (how many, the label stored). `new` may be "nothing". A check keeps its id, so importing
+    the same file again still adds nothing."""
+    old, new = (old or "").strip(), redact((new or "").strip())
+    if not old or not new:
+        raise StoreError('Give both labels, for example: playbook relabel "Killed it" "Stop run"')
+    new = NONE if new.casefold() in LEFT_ALONE else known_outcome(new) if new.casefold() != old.casefold() else new
+    was = NONE if old.casefold() in LEFT_ALONE else old
+    if not any(c["outcome"].casefold() == was.casefold() for c in read_checks()):
+        raise StoreError(f"No check has the label {old!r}. Labels in use: {', '.join(repr(k) for k in known_labels()) or 'none'}. Nothing was changed.")
+    done = []
+
+    def change(records):
+        for c in records:
+            if c["outcome"].casefold() == was.casefold():
+                c["outcome"] = new
+                done.append(c["id"])
+    update_checks(change)
+    return len(done), new
 
 
 def new_label_note(label: str) -> str | None:

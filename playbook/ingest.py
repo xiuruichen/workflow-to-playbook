@@ -45,6 +45,8 @@ class Imported:
     bookkeeping: set = field(default_factory=set)  # W&B _step, _runtime, _timestamp left out of the readouts
     duplicates: int = 0  # identical rows inside the file, counted once
     delimiter: str = ","
+    actions: dict[str, int] = field(default_factory=dict)  # each action label and how many checks have it
+    not_finite: dict[str, int] = field(default_factory=dict)  # cells that say nan or inf, by column
     notes: list[str] = field(default_factory=list)  # how numbers that could be read two ways were read
 
     def skip(self, why: str) -> None:
@@ -63,6 +65,12 @@ class Imported:
             parts.append(f"Ignored bookkeeping columns (not readouts): {', '.join(sorted(self.bookkeeping))}.")
         if self.ignored:
             parts.append(f"Ignored columns (not numbers): {', '.join(sorted(self.ignored))}. Only numbers are readouts.")
+        if self.not_finite:
+            parts.append(f"Left out cells that say nan or inf: {', '.join(f'{c} ({n})' for c, n in sorted(self.not_finite.items()))}. If that was your reason to act, record it as a fact: "
+                         "playbook log ... --fact loss_is_nan")
+        if self.actions:
+            parts.append(f"Actions: {', '.join(f'{a!r} ({n})' for a, n in sorted(self.actions.items(), key=lambda t: (-t[1], t[0])))}."
+                         + (' Each label is a different action to the rules. If two mean the same: playbook relabel "old label" "new label" (or nothing, for leaving the run alone).'))
         if not self.left_alone:
             parts.append("Warning: none of these checks is a decision to leave the run alone (action none or nothing). Rules learned from only actions will "
                          "stop every run. Add the times you looked and did nothing.")
@@ -166,7 +174,7 @@ def _time(row: dict, col: str, decimal_comma: bool) -> float | None:
         raise store.UserError(f"column {col!r}: {exc}") from None
 
 
-def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_comma: bool = False) -> dict[str, float]:
+def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_comma: bool = False, not_finite: dict | None = None) -> dict[str, float]:
     out = {}
     for c, raw in row.items():
         if c in skip or not c:
@@ -177,8 +185,12 @@ def _readouts(row: dict, skip: set[str], ignored: set | None = None, decimal_com
             raise store.UserError(f"column {c!r}: {exc}") from None
         if v is not None:
             out[slug(c)] = v
-        elif ignored is not None and (raw or "").strip():
-            ignored.add(c)
+        elif ignored is not None and isinstance(raw, str) and (text := raw.strip()):
+            if text.lstrip("+-").casefold() in ("nan", "inf", "infinity"):
+                if not_finite is not None:
+                    not_finite[c] = not_finite.get(c, 0) + 1
+            elif text.casefold() not in ("null", "none", "n/a", "na", "-"):  # an empty cell written as a word
+                ignored.add(c)
     return out
 
 
@@ -219,7 +231,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                     out.skip("blank action (nobody looked)")
                 elif t is None:
                     out.skip("time is not a number or an ISO date")
-                elif not (readouts := _readouts(row, meta, out.ignored, dc)):
+                elif not (readouts := _readouts(row, meta, out.ignored, dc, out.not_finite)):
                     out.skip("no numeric readouts")
                 else:
                     r = (row.get(rcol) or "").strip() if rcol else ""
@@ -244,7 +256,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
         for n, row in enumerate(mrows, 2):
             try:
                 t = _time(row, tcol, dc)
-                if t is not None and (readouts := _readouts(row, meta, out.ignored, dc)):
+                if t is not None and (readouts := _readouts(row, meta, out.ignored, dc, out.not_finite)):
                     metrics.setdefault((row.get(rcol) or "").strip() or default_run if rcol else default_run, []).append((t, readouts))
             except store.UserError as exc:
                 raise store.UserError(f"{path.name} line {n}, {exc} Nothing was imported.") from None
@@ -261,7 +273,7 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
                     out.skip("time is not a number or an ISO date")
                 else:
                     before = [m for m in metrics.get(r, []) if m[0] <= t]
-                    readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc)}
+                    readouts = {**(before[-1][1] if before else {}), **_readouts(row, cmeta, out.ignored, cdc, out.not_finite)}
                     if not readouts:
                         out.skip(f"no metrics for run {r} at or before that time")
                     else:
@@ -280,6 +292,9 @@ def ingest(path: Path, checks: Path | None = None, run: str | None = None) -> Im
     unique = list({c["id"]: c for c in made}.values())
     out.duplicates = len(made) - len(unique)
     out.used, out.left_alone = len(unique), sum(c["outcome"] == NONE for c in unique)
+    for c in unique:
+        if c["outcome"] != NONE:
+            out.actions[c["outcome"]] = out.actions.get(c["outcome"], 0) + 1
     out.added = store.add_checks(unique)
     out.already_there = out.used - out.added
     return out
