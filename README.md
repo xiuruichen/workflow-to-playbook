@@ -58,7 +58,7 @@ That is all. New sessions are read in the background, and new proposals wait for
 
 | When | What |
 |---|---|
-| A session starts | Claude gets your approved rules for this project. If you have so many that they do not fit in 6,000 characters, the rest is added when your message is about them. |
+| A session starts | Claude gets your approved rules for this project. If you have so many that they do not fit in 9,000 characters, the rest is added when your message is about them. |
 | You keep repeating yourself | At the next start you see one line: `you have said this 3 times: "use pnpm, not npm". Type "playbook approve 7" to make it a rule`. |
 | Claude is about to run or edit something a rule asks to pause for | Claude Code shows its normal permission question with your rule as the reason. You decide. |
 | Claude has a choice to make | It can call `consult`, which returns your rules and similar past decisions, or tells it to ask you. |

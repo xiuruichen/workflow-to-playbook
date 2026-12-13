@@ -170,7 +170,7 @@ def teach(text: str, yes: bool, project, ask, say) -> int:
         s = parsed["stated"]
         when, action, words = s.when, s.action, s.text.lower()
     said = str(text).strip() if parsed["kind"] == "run" else parsed["stated"].text
-    g = Guidance(id="g-" + hashlib.sha256((words + key).encode()).hexdigest()[:10], text=" ".join(redact(said).split())[:ev.MAX_TEXT], when=when, action=action,
+    g = Guidance(id="g-" + hashlib.sha256((words + key).encode()).hexdigest()[:10], text=" ".join(redact(said).split())[:ev.MAX_RULE], when=when, action=action,
                  scope=key, scope_name=name, status="approved", origin="taught", count=1, first=now, last=now, edited=True, note="You taught this yourself.")
 
     def change(items):

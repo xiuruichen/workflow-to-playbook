@@ -29,7 +29,7 @@ except Exception:  # noqa: BLE001
     events = None
 
 MAX_STDIN = 4_000_000
-MAX_CONTEXT = 6000  # Claude Code allows 10,000 for a hook's additionalContext
+MAX_CONTEXT = 9000  # Claude Code allows 10,000 for a hook's additionalContext
 LOG_CAP = 50_000
 SCAN_EVERY = 60  # seconds between background scans, unless forced
 SCAN_STALE = 300  # a scan lock older than this belongs to a process that died
@@ -120,7 +120,7 @@ def _agreed() -> bool:
         return False
 
 
-def _line(text: str, cap: int = 300) -> str:
+def _line(text: str, cap: int = 600) -> str:
     return " ".join(CONTROL.sub(" ", text).split())[:cap] if isinstance(text, str) else ""
 
 
@@ -368,7 +368,7 @@ def pre_action(data: dict) -> dict | None:
         pass
     g, what = hits[0]
     more = f" (and {len(hits) - 1} more rule{'s' if len(hits) > 2 else ''})" if len(hits) > 1 else ""
-    why = f'Your own approved rule asks to check with you before this ({_line(what, 100)}): "{_line(g.text, 300)}"{more}. To change or remove it: `playbook review`.'
+    why = f'Your own approved rule asks to check with you before this ({_line(what, 100)}): "{_line(g.text)}"{more}. To change or remove it: `playbook review`.'
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
 
 

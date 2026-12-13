@@ -20,7 +20,7 @@ MAX_RULES_ALL, MAX_SIMILAR = 8, 4
 _bm25, _enough = ev.bm25, ev.enough
 
 
-def _clean(text: str, cap: int = 300) -> str:
+def _clean(text: str, cap: int = 600) -> str:
     """Text for the agent: secrets and home paths redacted, controls gone, short."""
     return " ".join(redact(str(text)).split())[:cap]
 

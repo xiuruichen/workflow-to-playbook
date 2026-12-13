@@ -83,7 +83,7 @@ def test_taught_run_rules_by_project_and_a_same_rule_taught_again():
 def test_taught_text_is_redacted_and_capped():
     teach.teach("restart if gpu util is under 40 api_key=sk-a1b2c3d4a1b2c3d4 " + "please " * 80, True, None, None, lambda *_: None)
     t = ev.read_guidance()[0].text
-    assert "sk-a1b2" not in t and len(t) <= ev.MAX_TEXT
+    assert "sk-a1b2" not in t and len(t) <= ev.MAX_RULE
 
 
 def test_distant_negation():

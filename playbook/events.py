@@ -26,6 +26,7 @@ STATUSES = ("proposed", "approved", "rejected")
 DROPPED = "dropped"  # a proposal the reader found not to be a working rule: out of sight, not rejected by the person, not offered again unchanged
 ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
 MAX_TEXT = 300
+MAX_RULE = 600  # characters of one rule; a phrase that someone types under many messages is often longer than 300, and half of it is another rule
 MAX_SAID = 1500  # of a message the person typed; a longer message often holds several standing demands
 GLOBAL = "*"
 

@@ -174,12 +174,12 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
         if m := EXCEPTION.search(last["s"].text):
             notes.append(f"It has an exception: \"{m.group(0).strip()}\".")
         notes = list(dict.fromkeys(notes))
-        when = last["when"] if len(last["s"].text) <= ev.MAX_TEXT else {}  # a sentence that is shown cut short must not pause: the missing end may narrow it
+        when = last["when"] if len(last["s"].text) <= ev.MAX_RULE else {}  # a sentence that is shown cut short must not pause: the missing end may narrow it
         for i, j in dropped.items():
             if j == k:
                 old = clusters[i]
                 replaces[gid] = _stable_id("stated", old[0]["s"].negative, old[0]["when"], old[0]["words"])
-        g = Guidance(id=gid, text=last["s"].text[:ev.MAX_TEXT], when=when,
+        g = Guidance(id=gid, text=last["s"].text[:ev.MAX_RULE], when=when,
                      action="ask" if when and c[0]["s"].negative else "tell", scope=scope, scope_name=name, status="proposed", origin="stated", evidence=evs,
                      count=len(evs), first=first_t, last=last["e"].t, note=" ".join(notes))
         out.append(((-g.count, -max(x["strength"] for x in c), -g.last), g))
@@ -551,7 +551,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     if replaces:
         stored = {e.id for e in ev.read_events()}  # a remark of a project that was left out later is gone
         ids = [*ids, *(i for g in ev.read_guidance() if g.n in replaces and _unchecked(g) for i in g.evidence if i not in ids and i in stored)]
-    text = " ".join(redact(text).split())[:ev.MAX_TEXT]
+    text = " ".join(redact(text).split())[:ev.MAX_RULE]
     by_id = {e.id: e for e in ev.read_events()}
     missing = [i for i in ids if i not in by_id]
     if missing:
@@ -798,7 +798,7 @@ def review(ask, say) -> int:
 
 
 def _edit(g: Guidance, ask, say) -> None:
-    text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_TEXT]
+    text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_RULE]
     keep, when = g.action, g.when
     if text and text != g.text and "run" not in g.when:  # the pause follows the new words
         new, old = (next((x.when for x in find(t) if x.when), {}) for t in (text, g.text))
