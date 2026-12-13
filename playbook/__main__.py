@@ -98,14 +98,14 @@ def _list_line(path: Path) -> str:
 
 
 WHEEL_URL = f"https://github.com/xiuruichen/workflow-to-playbook/releases/download/v{__version__}/workflow_to_playbook-{__version__}-py3-none-any.whl"
-BETA_ORDER = ("connect", "review", "approve", "scan", "teach", "doctor", "sample", "log", "ingest", "learn", "judge", "mcp", "agents-md", "data")  # the first six are the way in
+BETA_ORDER = ("connect", "rules", "review", "approve", "reject", "teach", "scan", "doctor", "disconnect", "data", "sample", "log", "ingest", "learn", "judge", "relabel", "mcp", "agents-md")  # coding rules first, then training runs
 
 
 def _order_help(p: argparse.ArgumentParser, sub) -> None:
     """The engineer-beta commands first, in the order a first run uses them; the recording tools of the research prototype listed after them in the epilog.
     (`_choices_actions` is the list argparse prints the commands from; every command still works.)"""
     by_name = {a.dest: a for a in sub._choices_actions}
-    research = [(name, by_name[name].help or "") for name in sub.choices if name not in BETA_ORDER and name in by_name]
+    research = [(name, by_name[name].help or "") for name in sub.choices if name not in (*BETA_ORDER, "hook") and name in by_name]
     sub._choices_actions = [by_name[n] for n in BETA_ORDER if n in by_name]
     p.epilog = ("research tools (need the record extra, see the README; each has --help):\n"
                 + "\n".join(f"  {name:<12} {text.replace(chr(37) * 2, chr(37))}" for name, text in research))
@@ -127,8 +127,9 @@ def _main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(
         prog="playbook", formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="Learn when you stop, restart or leave a training run alone from your own past decisions, review the rules, and let a coding agent\n"
-                    "ask for that judgment over MCP. Nothing leaves your machine. Start with: playbook connect")
+        description="Let your coding agent learn how you work: playbook finds the rules you state in your past Claude Code sessions, you approve them,\n"
+                    "and Claude gets them in every new session. It also learns when you stop, restart or leave a training run alone.\n"
+                    "The tool itself sends nothing anywhere. Start with: playbook connect")
     p.add_argument("--version", action="version", version=f"playbook {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="command", title="commands")
     sl = sub.add_parser("setup-local", help="pick and download a local vision model that fits this computer")

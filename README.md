@@ -40,7 +40,7 @@ alias playbook=~/playbook-env/bin/playbook   # for this window; add it to your s
 playbook connect
 ```
 
-It lists the projects it found and asks once before it reads any session. You can leave projects out, there or with `--exclude FOLDER`. `playbook connect --dry-run` shows everything and changes nothing. Then restart Claude Code.
+It lists your projects (for that it reads only the start of each session file) and asks once before it reads your decisions. You can leave projects out, there or with `--exclude FOLDER`. `playbook connect --dry-run` installs and stores nothing. After connecting, restart Claude Code.
 
 **2. Let Claude read your earlier remarks.** In Claude Code, type:
 
@@ -50,7 +50,7 @@ It lists the projects it found and asks once before it reads any session. You ca
 
 Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for each lasting one. This uses your normal Claude Code allowance.
 
-**3. Approve what is right.** In Claude Code, type `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
+**3. Approve what is right.** In Claude Code, type `playbook rules` to see the numbers, then exactly `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
 
 That is all. New sessions are read in the background, and new proposals wait for your review.
 
@@ -58,16 +58,16 @@ That is all. New sessions are read in the background, and new proposals wait for
 
 | When | What |
 |---|---|
-| A session starts | Claude gets your approved rules for this project (at most 1,500 characters). |
+| A session starts | Claude gets your approved rules for this project (at most 1,500 characters; `consult` has the rest). |
 | Claude is about to run or edit something a rule asks to pause for | Claude Code shows its normal permission question with your rule as the reason. You decide. |
 | Claude has a choice to make | It can call `consult`, which returns your rules and similar past decisions, or tells it to ask you. |
-| You want to add a rule | `playbook teach "never force push"` |
 
-Playbook never allows or blocks anything by itself. If it fails, Claude Code goes on as if it were not there.
+Playbook never allows or denies an action by itself. If it fails, Claude Code goes on as if it were not there. Details: [how it works with Claude Code](docs/claude-code.md).
 
 ## Useful commands
 
 ```
+playbook teach "never force push"   # add a rule yourself; it holds everywhere unless you add --project FOLDER
 playbook review --list     # all rules, with their numbers
 playbook doctor            # is everything connected and working?
 playbook scan              # read new sessions now
@@ -82,10 +82,10 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 
 ## Privacy
 
-- Playbook reads session files only after you say yes, and only for projects you did not leave out.
+- Before you say yes, playbook reads only the folder name at the start of each session file. After that it reads the projects you did not leave out.
 - It stores excerpts of at most 300 characters of what you typed or chose, and short descriptions of the actions you decided on (`git push --force`). It does not store code or command output. Key- and password-like text is removed first; that reduces leaks, it does not prove there are none.
-- The tool makes no network calls and has no telemetry. What Claude sees becomes part of your Claude Code conversation like anything else you type there: approved rules, `consult` answers, and the old remarks when you run `/playbook:learn`.
-- Everything is in one folder (`playbook data` prints it).
+- The tool makes no network calls and has no telemetry. What Claude sees becomes part of your Claude Code conversation like anything else you type there: approved rules, `consult` and `judge` answers, and the old remarks when you run `/playbook:learn`.
+- Everything it stores is plain text in one folder (`playbook data` prints it).
 - Please do not send your files or rules back to the project yet: whether that needs an ethics review is still being decided.
 
 ## Limits
@@ -93,17 +93,19 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 - Claude Code deletes sessions after 30 days by default, so at first only the last month is there to learn from.
 - Rules found by word patterns alone are often wrong on real messages. The `/playbook:learn` step finds more and words them better. Either way you are the check.
 - A pause is set only when the rule names one clear command, flag, branch or file. Other rules are told to Claude, which can still forget them.
-- Claude Code does not document the format of its session files, so an update may break the reading; `playbook doctor` says so.
+- Claude Code does not document the format of its session files, so an update may break the reading. `playbook doctor` checks the basic shape of the newest session.
+- The pause works in the modes where Claude Code asks for permission. It is a reminder, not a security control.
 
 ## If something is wrong
 
-- `playbook` is not found: use the full path from the install step.
+- `playbook` is not found: with uv, run `uv tool update-shell` and open a new terminal; otherwise use the full path from the install step.
 - Nothing happens in Claude Code: restart it, then run `playbook doctor`.
 - A rule pauses too often: `playbook review --list`, then `playbook reject N`.
 - Upgrading from v0.2: install the new file over the old one, then run `playbook connect`. Your checks and rules are kept. If `playbook connect` mentions an older registration, remove it with the command it prints.
 
 ## More
 
+- [How it works with Claude Code](docs/claude-code.md): files, hooks, pauses.
 - [Does it help?](docs/does-it-help.md) What was tested, on whom, and what is still open.
 - [Research write-up](docs/research.md), [results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
 - The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl"`.

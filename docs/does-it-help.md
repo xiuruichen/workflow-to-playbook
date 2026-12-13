@@ -63,20 +63,6 @@ Three harder habits: two separate reasons to stop, one with an exception; three 
 | spikes, unless warming up (logged as a fact) | 40 | 91% | 98% | 0.0 | 2.2 |
 | spikes, unless warming up (logged as a fact) | 100 | 100% | 100% | 0.0 | 0.0 |
 | spikes, unless warming up (logged as a fact) | 200 | 100% | 100% | 0.0 | 0.0 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | no model | judge alone | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | nothing | 22/30 | 0 | 0 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | log | 28/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | rules | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | tool | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | nothing | 22/30 | 0 | 0 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | log | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | rules | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | tool | 29/30 | 0 | 1 |
-| restart, else stop (with exception), else lower the learning rate | no model | judge alone | 27/30 | 2 | 1 |
-| restart, else stop (with exception), else lower the learning rate | haiku | nothing | 15/30 | 5 | 0 |
-| restart, else stop (with exception), else lower the learning rate | haiku | log | 21/30 | 0 | 3 |
-| restart, else stop (with exception), else lower the learning rate | haiku | rules | 27/30 | 1 | 2 |
-| restart, else stop (with exception), else lower the learning rate | haiku | tool | 27/30 | 2 | 1 |
 
 Then two Claude models on 30 later checks per habit after 100 logged checks (`scripts/claude_agent_check.py`; one engineer per habit, one run). Each cell is right answers out of 30:
 

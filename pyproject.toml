@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "workflow-to-playbook"
 dynamic = ["version"]
-description = "Learn when an engineer stops, restarts or leaves a training run alone, and let a coding agent ask for that judgment instead of guessing."
+description = "Finds the working rules an engineer states in past Claude Code sessions, lets them approve each one, and gives them to Claude in every new session."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

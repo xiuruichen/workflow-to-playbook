@@ -251,6 +251,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     transcripts.agree(sorted(skip))
     from . import coding
 
+    say("Reading your sessions. The first time this can take a minute.")
     if coding.scan(False, say):
         say("The plugin is installed, but reading your sessions failed. Run `playbook scan` to see why.")
         return 1

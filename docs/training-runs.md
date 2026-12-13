@@ -30,12 +30,12 @@ playbook judge --run sample-05 spikes=3 batch_size=512
 
 ```
 playbook connect            # installs the plugin with the judge tool (see the README); or, without reading any session: playbook mcp --install
-playbook agents-md          # optional, in your project folder: adds to CLAUDE.md the instruction to call the judge tool; the rest of the file is left alone
+playbook agents-md          # optional, in your project folder: adds to CLAUDE.md (or AGENTS.md if only that exists) the instruction to call the judge tool; the rest is left alone
 ```
 
-`playbook mcp --install` prints one line that registers only the MCP server for every project; run it once and restart Claude Code. To remove it later: `claude mcp remove playbook -s user`. The block in `CLAUDE.md` lists no rules, so it cannot go out of date; the rules live in the tool and are read on every call.
+`playbook mcp --install` prints one line that registers only the MCP server for every project; copy that line, run it once and restart Claude Code. To remove it later: `claude mcp remove playbook -s user`. The block in `CLAUDE.md` lists no rules, so it cannot go out of date; the rules live in the tool and are read on every call.
 
-Claude Code then has two tools. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, it failed on checks left out when the rules were fitted, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
+Two of the tools Claude Code then has are for training runs. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, it failed on checks left out when the rules were fitted, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
 
 With the sample still stored, try this in Claude Code (any folder):
 
@@ -54,7 +54,7 @@ playbook log --run r12 spikes=3 batch_size=512 loss=0.8 --did "Stop run" --why "
 playbook log --run r12 spikes=0 batch_size=512 loss=0.7 --did nothing --fact warmup     # a fact the screen does not show
 ```
 
-Logged something by mistake? `playbook data --delete-check ID` removes one check (`log` prints its id).
+Logged something by mistake? `playbook data --delete-check ID` removes one check (`log` prints its id). Run `playbook learn` again so that the rules stop counting it.
 
 A fact needs a name of its own: the name of a value you log (`spikes`) is refused, because it could not mean both.
 

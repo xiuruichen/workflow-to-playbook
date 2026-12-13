@@ -31,7 +31,6 @@
 - An agent that logs a decision stores its own wording first and is told about your existing labels afterwards (in a live test it logged `killed` where the label in use was `Stop run`). `playbook review` lets you map it before the rules learn from it.
 - When the screen recorder cannot ask Windows about the focused field at all, it cannot tell that the field is a password, and typed text is kept as typed. Do not type passwords while recording.
 - Habits that change over time are averaged: the rules have no notion of "recently".
-- There is no `playbook doctor` to collect versions and settings for a bug report without private content.
 
 ## Engineer beta: open questions and facts to quote carefully
 

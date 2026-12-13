@@ -1,0 +1,48 @@
+# How playbook works with Claude Code
+
+Only what you typed or chose yourself counts as a decision. Approvals that came from settings or from Claude Code's automatic mode, messages from other agents, and pasted text are left out.
+
+## From a past session to a rule
+
+1. **Connect.** `playbook connect` reads the start of each session file to list your projects by folder, then asks once. Type names to leave projects out, or use `--exclude FOLDER` (it can be repeated). A project you left out stays left out, also after `playbook disconnect`, until you run `playbook connect --include FOLDER`. Leaving out a project that was read before deletes its stored decisions. `--dry-run` installs and stores nothing.
+2. **Read.** The first reading takes about 20 seconds for 900 sessions. Later, only new parts of the files are read, in the background, at most once a minute.
+3. **Propose.** Two things propose rules:
+   - Word patterns find sentences such as "never commit to main". They are fast and miss most habits.
+   - `/playbook:learn` gives Claude your earlier remarks, at most 60 at a time, and Claude proposes a rule for each lasting habit, with the remark it came from. If it is interrupted, run it again: it goes on with the batch it had not finished.
+4. **Approve.** No proposal is in force until you approve it. An approved rule is never reworded by a later scan. If you later say the opposite, the new proposal names the rule it would replace.
+
+| You type | Where | What it does |
+|---|---|---|
+| `playbook rules` | Claude Code or terminal | Lists the rules with their numbers, where they hold and what they do |
+| `playbook approve 1 3`, `playbook reject 2` | Claude Code or terminal | Decides on those rules. In Claude Code type exactly this; a hook answers it and the model does not see it |
+| `playbook review` | terminal | Shows one rule at a time: approve, edit, reject, limit to one project, skip |
+| `playbook teach "never force push"` | terminal | Adds an approved rule after showing how it was understood. It holds everywhere unless you add `--project FOLDER` |
+
+## What Claude gets
+
+- **At the start of a session:** the approved rules that hold in this project, at most 1,500 characters. If some do not fit, Claude is told how many are left and that `consult` has them.
+- **Before an action:** if a rule names one clear command, flag, branch or file, Claude Code shows its normal permission question with your rule as the reason. Example: with "never push to main" approved, `git push origin main` pauses and `git push origin my-branch` does not. Dry runs do not pause.
+- **When it asks:** the tool `consult` returns the approved rules that fit, at most 4 similar past decisions, and advice. A past decision is marked as a fact, not an instruction. A proposed rule can appear there only as something you said, marked as not confirmed.
+
+The pause is documented for Claude Code's default and automatic modes. In the modes that skip permission questions (`bypassPermissions`, `dontAsk`, or `claude -p`) do not count on it. A pause is a reminder, not a security control.
+
+Hooks never allow or deny an action. If one fails, it prints nothing and Claude Code goes on.
+
+## What is stored
+
+All of it is in one folder, as plain text (`playbook data` prints the place).
+
+| File | Contents |
+|---|---|
+| `sources.json` | Your agreement, the projects left out, how far each session file was read |
+| `events.jsonl` | Your decisions: excerpts of at most 300 characters, a short description of the action, your reason |
+| `guidance.json` | The rules: text, status, where they hold, what they pause before |
+| `remarks.json`, `asked.jsonl` | Which remarks Claude has read; which pauses a rule caused |
+| `checks.jsonl`, `judgment.json`, `reviews.json` | [Training runs](training-runs.md) only |
+| `hooks.log`, `hint.json`, `scan.stamp` | Error types without content, and times |
+
+`playbook disconnect` removes the plugin, stops the reading and keeps your rules. `playbook data --delete` deletes all of these files. Your Claude Code sessions are never changed.
+
+## If it does not work
+
+`playbook doctor` checks Claude Code, the plugin, the stored files, one hook run and the basic shape of your newest session. It prints no rule text and no project names, so you can paste its output in an issue.

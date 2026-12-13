@@ -292,7 +292,7 @@ def test_the_top_level_help_leads_with_the_beta_commands_in_working_order(capsys
         cli.main(["--help"])
     out = capsys.readouterr().out
     assert "screen recordings into Markdown" not in out
-    order = [re.search(rf"^    {re.escape(c)}(\s|$)", out, re.M).start() for c in ("connect", "review", "approve", "scan", "teach", "doctor", "sample", "log", "ingest", "learn", "judge", "mcp", "agents-md", "data")]
+    order = [re.search(rf"^    {re.escape(c)}(\s|$)", out, re.M).start() for c in ("connect", "rules", "review", "approve", "reject", "teach", "scan", "doctor", "disconnect", "data", "sample", "log", "ingest", "learn", "judge", "mcp", "agents-md")]
     assert order == sorted(order)
     assert "research tools" in out.lower() and "record extra" in out.lower() and out.lower().index("research tools") > order[-1]
 

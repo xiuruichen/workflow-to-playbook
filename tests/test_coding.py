@@ -257,3 +257,12 @@ def test_decision_with_no_known_project_does_not_widen_scope():
 def test_opposite_rules_of_two_projects_are_both_kept():
     got = coding.propose([said(1, "always use npm for the install", "p1"), said(2, "never use npm for the install", "p2", "blog")])
     assert sorted(g.scope for g in got) == ["p1", "p2"]
+
+
+def test_rules_command_lists_numbers_scope_and_effect(capsys):
+    from playbook import __main__ as cli
+
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    assert cli.main(["rules"]) == 0
+    out = capsys.readouterr().out
+    assert "1. never push to main" in out and "pause before" in out
