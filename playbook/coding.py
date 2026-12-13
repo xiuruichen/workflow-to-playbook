@@ -304,8 +304,9 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
         ev.drop_projects(set(transcripts.consent()["excluded"]))
         say("What you agreed to changed while the rules were being stored. Run `playbook scan` again.")
         return 1
-    waiting = [g for g in items if g.status == "proposed"]
-    fresh = [g for g in items if g.id not in before]
+    waiting = [g for g in items if g.status == "proposed" and not ev.held(g)]
+    once = sum(map(ev.held, items))
+    fresh = [g for g in items if g.id not in before and g.status == "proposed" and not ev.held(g)]
     checks = list(getattr(result, "checks", []) or [])
     if checks:
         from . import store
@@ -320,6 +321,8 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     if unknown and unknown == getattr(result, "lines", 0):
         say("Session lines were read but the session format was not recognised, so no decisions could be read from them. Run `playbook doctor` or update playbook, then try again.")
     say(f"{len(fresh)} new rules proposed, {len(waiting)} waiting for you." if waiting else "Nothing to approve yet.")
+    if once:
+        say(f"{once} more you said only once: kept until you say them again (`playbook review --list` shows them).")
     if waiting:
         say("Next: `playbook review` to go through them one at a time, or `playbook review --list` to see them all.")
     return 0
@@ -621,10 +624,10 @@ def _unchecked(g: Guidance) -> bool:
     return g.status == "proposed" and g.origin in ("stated", "suggested") and not g.edited
 
 
-def proposed() -> list[Guidance]:
-    """Proposed rules, strongest first: said in more sessions, on more days, then more recent. The numbers do not change with the order."""
+def proposed(held: bool = False) -> list[Guidance]:
+    """Proposed rules, strongest first: said in more sessions, on more days, then more recent. The numbers do not change with the order. `held`: those said only once instead."""
     by_id = {e.id: e for e in ev.read_events()}
-    return sorted((g for g in ev.read_guidance() if g.status == "proposed"), key=lambda g: ev.strength(g, by_id))
+    return sorted((g for g in ev.read_guidance() if g.status == "proposed" and ev.held(g) == held), key=lambda g: ev.strength(g, by_id))
 
 
 def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
@@ -699,8 +702,8 @@ def listing(say, everything: bool = False) -> int:
         return 0
     by_id = {e.id: e for e in ev.read_events()}
     say("Coding rules (from your coding sessions):")
-    for title, status in (("Waiting for your decision", "proposed"), ("Approved", "approved"), ("Dropped (judged not to be a working rule; you did not reject them)", ev.DROPPED)):
-        rows = [g for g in proposed() if g.n in {x.n for x in items}] if status == "proposed" else sorted((g for g in items if g.status == status), key=lambda g: g.n)
+    for title, status in (("Waiting for your decision", "proposed"), ("Said only once (kept until you say it again; you can approve it now)", "held"), ("Approved", "approved"), ("Dropped (judged not to be a working rule; you did not reject them)", ev.DROPPED)):
+        rows = [g for g in proposed() if g.n in {x.n for x in items}] if status == "proposed" else proposed(held=True) if status == "held" else sorted((g for g in items if g.status == status), key=lambda g: g.n)
         if rows:
             say(f"{title}:")
         for g in rows:
@@ -759,7 +762,8 @@ def review(ask, say) -> int:
     """One proposed rule at a time: approve, edit, reject, scope, skip or quit (then it returns QUIT, so a caller can stop there too)."""
     todo = proposed()
     if not todo:
-        say("Nothing is waiting for you.")
+        once = len(proposed(held=True))
+        say("Nothing is waiting for you." + (f" {once} said only once: `playbook review --list` shows them." if once else ""))
         return 0
     by_id = {e.id: e for e in ev.read_events()}
     for first in todo:

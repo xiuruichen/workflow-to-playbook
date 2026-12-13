@@ -20,7 +20,7 @@ Only what you typed or chose yourself counts as a decision. Approvals that came 
 |---|---|---|
 | `playbook rules` (`--all` also shows dropped proposals) | Claude Code or terminal | Lists the rules with their numbers, where they hold and what they do |
 | `playbook approve 1 3`, `playbook reject 2` | Claude Code or terminal | Decides on those rules. In Claude Code type exactly this; a hook answers it and the model does not see it. Claude Code puts "operation blocked by hook" in front of the answer: that is its own wording for any hook that answers a message, and the answer starts with "Done." |
-| `playbook review` | terminal | Shows one rule at a time: approve, edit, reject, limit to one project, skip |
+| `playbook review` | terminal | Shows one rule at a time: approve, edit, reject, limit to one project, skip. A rule you said only once is kept (unless it pauses Claude Code) until you say it again; `playbook review --list` shows it, and you can approve it by its number |
 | `playbook teach "never force push"` | terminal | Adds an approved rule after showing how it was understood. It holds everywhere unless you add `--project FOLDER` |
 
 Connected with v0.3.0b2 or older? That agreement was for excerpts of 300 characters, and playbook keeps to it. Run `playbook connect` once to agree to 1,500: it then reads your sessions again, and longer messages are no longer cut short. Your rules stay as they are. Then run `/playbook:learn`.

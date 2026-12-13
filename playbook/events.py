@@ -239,6 +239,11 @@ def update_guidance(change) -> list[Guidance]:
     return items
 
 
+def held(g: Guidance) -> bool:
+    """A proposal from a single remark: kept and listed, but not put in front of the person until they say it again. A ban with a pause is shown at once."""
+    return g.status == "proposed" and g.action != "ask" and not g.edited and g.origin in ("stated", "suggested") and len(g.evidence) == 1 and _num(g.count) < 2
+
+
 def spread(g: Guidance, by_id: dict) -> tuple[int, int]:
     """(different sessions, different days) the rule was said on, from the events its evidence names."""
     seen = [by_id[i] for i in g.evidence if i in by_id]

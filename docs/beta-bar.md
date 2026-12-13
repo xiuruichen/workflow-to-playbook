@@ -55,7 +55,8 @@ Written on 13 December 2026, after v0.3.0b3 was released as a preview and before
 - **One yardstick.** A later instruction is a repeat only if the judge says yes to the first question and also says yes to the second one when it is shown the engineer's own closest earlier remarks in the place of the rules.
 - **Three votes.** Each of these questions, and whether a rule covers the repeat, is asked three times, and two of three decide. Asked again, the judge changed its mind on some of the pairs.
 - **Template text.** Any part of a sentence (cut at `. ! ? : ; ,`) with 25 characters or 5 words or more that appears in the logs of 3 or more people is taken out, not only whole lines of 40. The line rule had missed a ready-made prompt of an editor that tells the agent not to edit the plan file. The limit of 5 words was added after a first trial on the tuning half: "Do not create them again.", the end of that prompt, was 12 of 36 repeats. No set-aside result had been seen.
-- **What is published.** Both ways of counting, for the set-aside engineers and for the author.
+- **Rules said once.** Added on the evening of 13 December 2026, still before any set-aside log was read. The tool no longer puts a rule in front of the engineer that they said only once. It keeps it, lists it apart, and proposes it when they say it again. A rule that makes Claude Code pause is still proposed at once. Checks 1, 2 and 7 judge only the proposals the engineer is asked about, and a rule that is held back covers nothing. The reason is a trial on the tuning half with Claude as the reader: 57% of the rules said once were approved, and 76% of the others. This was chosen after seeing those numbers, so only the set-aside engineers can confirm it.
+- **What is published.** Both ways of counting, for the set-aside engineers and for the author, and how many rules were held back.
 
 ## Definitions
 

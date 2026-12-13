@@ -116,10 +116,10 @@ def passage(*a, **k) -> str:
 
 def decide(model: str) -> tuple[list, list]:
     """The blind judge approves or rejects every proposal. (approved, rejected with the reason)"""
-    from playbook.events import read_events, read_guidance, update_guidance
+    from playbook.events import held, read_events, read_guidance, update_guidance
 
     texts = {e.id: (e.text if e.kind == "said" else e.reason) or "" for e in read_events()}
-    items = [g for g in read_guidance() if g.status == "proposed"]
+    items = [g for g in read_guidance() if g.status == "proposed" and not held(g)]  # what the person is asked about
     shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{passage(' '.join(texts.get(i, '').split()), g.text, 700)}\"" for i in g.evidence[-10:]) for g in items]
     said = judge(model, APPROVE, shown)
     ok = {g.id: bool(said.get(i, {}).get("approve")) for i, g in enumerate(items)}

@@ -192,7 +192,7 @@ def test_proposed_is_strongest_first_and_numbers_do_not_change():
     coding.suggest("Weak one: ask me before deleting branches.", ["w1"])
     coding.suggest("Strong one: never amend pushed commits.", ["s1", "s2", "s3"])
     coding.suggest("Middle one: keep replies short.", ["m1", "m2"])
-    assert [g.n for g in coding.proposed()] == [2, 3, 1]
+    assert [g.n for g in coding.proposed()] == [2, 3] and [g.n for g in coding.proposed(held=True)] == [1]
     assert [g.n for g in only()] == [1, 2, 3]
     lines = []
     coding.listing(lines.append)
@@ -336,3 +336,27 @@ def test_an_ending_with_two_dots_covers_every_such_file():
     from playbook.actions import fits
 
     assert fits({"tool": "edit", "path": ".gen.go"}, {"tool": "edit", "path": "api/routes.gen.go"}) and not fits({"tool": "edit", "path": ".env"}, {"tool": "edit", "path": "shop.env"})
+
+
+def test_a_rule_said_once_waits_until_it_is_said_again():
+    store(remark("a", session="s1"), remark("b", session="s2"))
+    g, _ = coding.suggest("Run the linter before every commit.", ["a"])
+    assert [x.n for x in coding.proposed()] == [] and [x.n for x in coding.proposed(held=True)] == [g.n]
+    out = []
+    coding.review(lambda q: pytest.fail("a rule said once must not be asked about"), out.append)
+    coding.listing(out.append)
+    assert "1 said only once" in out[0] and any("Run the linter" in x for x in out)
+    coding.suggest("Run the linter before every commit.", ["b"])
+    assert [x.n for x in coding.proposed()] == [g.n] and coding.proposed(held=True) == []
+
+
+def test_a_rule_said_once_can_be_approved_by_number():
+    store(remark("a"))
+    g, _ = coding.suggest("Run the linter before every commit.", ["a"])
+    assert coding.decide([g.n], "approved", lambda *_: None) == 0 and only()[0].status == "approved"
+
+
+def test_a_ban_with_a_pause_is_shown_at_once():
+    store(remark("a", text="never push to main"))
+    g, _ = coding.suggest("Never push to main.", ["a"])
+    assert g.action == "ask" and [x.n for x in coding.proposed()] == [g.n]

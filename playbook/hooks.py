@@ -259,7 +259,7 @@ def session_start(data: dict) -> dict | None:
     except Exception:  # noqa: BLE001  one damaged stored remark must not take the approved rules away
         msg, waiting_repeat = "", False
     if not msg and not waiting_repeat:
-        waiting = sum(1 for g in items if g.status == "proposed")
+        waiting = sum(1 for g in items if g.status == "proposed" and not events.held(g))
         if waiting and _hint_due():
             msg = f"playbook: {waiting} proposed working rule{'s' if waiting != 1 else ''} from your past decisions wait for your review (`playbook review`). None is in force yet."
     out: dict = {}
@@ -426,6 +426,9 @@ def prompt(data: dict) -> dict | None:
             out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in wait[:30]]
             if len(wait) > 30:
                 out.append(f"  ... and {len(wait) - 30} more proposed rule{'s' if len(wait) > 31 else ''} (`playbook review --list`).")
+            once = len(coding.proposed(held=True))
+            if once:
+                out.append(f"{once} more you said only once: kept until you say them again (`playbook review --list` in a terminal shows them).")
             out += [f"Approved rules ({len(live)}):" if live else "No rules are approved yet."]
             out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in live[:30]]
             if len(live) > 30:
