@@ -730,16 +730,22 @@ def review(ask, say) -> int:
 
 def _edit(g: Guidance, ask, say) -> None:
     text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_TEXT]
-    keep = g.action
-    if g.action == "ask" and g.when:
-        keep = "ask" if str(ask(f"Keep the pause before {when_text(g.when)}? [y/n] ")).strip().lower().startswith("y") else "tell"
+    keep, when = g.action, g.when
+    if text and text != g.text and "run" not in g.when:  # the pause follows the new words
+        new, old = (next((x.when for x in find(t) if x.when), {}) for t in (text, g.text))
+        if new:
+            when = new
+        elif old and old == g.when:
+            when, keep = {}, "tell"
+    if keep == "ask" and when:
+        keep = "ask" if str(ask(f"{'Keep the pause' if when == g.when else 'Pause'} before {when_text(when)}? [y/n] ")).strip().lower().startswith("y") else "tell"
 
     def change(items):
         for x in items:
             if x.n == g.n:
                 if text:
                     x.text = text
-                x.action, x.edited = keep, True
+                x.action, x.when, x.edited = keep, when, True
     ev.update_guidance(change)
 
 

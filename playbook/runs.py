@@ -46,13 +46,14 @@ def _table(text: str) -> dict:
     """`step | loss | grad_norm` then rows of numbers: the last row, by column."""
     out: dict = {}
     lines = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in text.splitlines() if ln.count("|") >= 1]
-    for i, head in enumerate(lines[:-1]):
-        names = [_name(c) for c in head]
-        if sum(1 for n in names if n) < 2:
+    heads: dict[int, list[str]] = {}  # the newest header line for each number of columns, so that a long log is read once
+    for row in lines:
+        if all(re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|nan|inf", c, re.I) for c in row):
+            out.update({n: _num(c) for n, c in zip(heads.get(len(row), []), row) if n})
             continue
-        for row in lines[i + 1:]:
-            if len(row) == len(head) and all(re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|nan|inf", c, re.I) for c in row):
-                out.update({n: _num(c) for n, c in zip(names, row) if n})
+        names = [_name(c) for c in row]
+        if sum(1 for n in names if n) >= 2:
+            heads[len(row)] = names
     return out
 
 

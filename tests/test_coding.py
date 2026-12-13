@@ -266,3 +266,17 @@ def test_rules_command_lists_numbers_scope_and_effect(capsys):
     assert cli.main(["rules"]) == 0
     out = capsys.readouterr().out
     assert "1. never push to main" in out and "pause before" in out
+
+
+def test_editing_a_rule_moves_its_pause_with_the_words():
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    coding.review(answers("e", "never push to develop", "y", "a"), lambda *_: None)
+    g = ev.read_guidance()[0]
+    assert g.status == "approved" and g.action == "ask" and g.when == {"cmd": "git push", "branch": "develop"}
+
+
+def test_editing_the_command_out_of_a_rule_drops_its_pause():
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    coding.review(answers("e", "always write short commit messages", "a"), lambda *_: None)
+    g = ev.read_guidance()[0]
+    assert g.status == "approved" and g.action == "tell" and g.when == {}

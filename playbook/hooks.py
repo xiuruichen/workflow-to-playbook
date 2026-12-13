@@ -431,7 +431,7 @@ def scan(force: bool = False) -> None:
     if not force and stamp.is_file() and -5 <= now - stamp.stat().st_mtime < SCAN_EVERY:  # a stamp from the far future is ignored
         return
     try:
-        if lock.is_file() and not 0 <= now - lock.stat().st_mtime <= SCAN_STALE:
+        if lock.is_file() and not -5 <= now - lock.stat().st_mtime <= SCAN_STALE:
             lock.unlink()
         fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # exists = another scan is running
     except FileExistsError:
