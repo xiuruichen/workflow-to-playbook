@@ -23,6 +23,7 @@ How it is run:
 
 - **Check 3, a reason first.** The questions now ask the model for a short reason before each answer. It is the same for every arm (no rules, with playbook, true habits).
 - **Check 1, resuming.** The script stopped twice before it gave a result for check 1: once on a wrong import, once when the computer ran low on memory. A continued run keeps the rules that were already approved, it does not learn again.
+- **Check 3, resuming.** The run on the 30 engineers stopped after 20 of them when the usage limit of the account was reached. The 8 that were half done were started again from the beginning with the same code, and the last 2 followed. No answers to questions had been asked for before the stop.
 
 ## Definitions
 

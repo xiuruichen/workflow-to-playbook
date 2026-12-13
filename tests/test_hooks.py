@@ -394,3 +394,18 @@ def test_a_change_to_the_stored_rules_by_the_agent_pauses(store):
         assert out and out["hookSpecificOutput"]["permissionDecision"] == "ask"
     assert hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": f'cat "{(home() / "guidance.json").as_posix()}"'}, "cwd": "/work/shop"}) is None
     assert hooks.pre_action({"tool_name": "Write", "tool_input": {"file_path": "/work/shop/guidance.json"}, "cwd": "/work/shop"}) is None
+
+
+def test_an_approval_typed_while_the_store_is_busy_is_answered_before_claude_code_ends_the_hook(store):
+    put([rule("a", "use pnpm", status="proposed")])
+    hold = "import sys, time; from pathlib import Path; from playbook.base import _locked\nwith _locked(Path(sys.argv[1])):\n    print('held', flush=True); time.sleep(30)"
+    other = subprocess.Popen([sys.executable, "-c", hold, str(events.guidance_path())], stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": str(Path(hooks.__file__).parents[1])})
+    try:
+        assert other.stdout.readline().strip() == "held"
+        began = time.monotonic()
+        got = subprocess.run([sys.executable, "-m", "playbook.hooks", "prompt", "--home", str(store)], input=json.dumps({"prompt": "playbook approve 1", "cwd": "/work/shop"}), capture_output=True, text=True, timeout=25,
+                             env={**os.environ, "PYTHONPATH": str(Path(hooks.__file__).parents[1])})
+        assert "Not done" in got.stdout and time.monotonic() - began < 9
+    finally:
+        other.kill()
+        other.wait()

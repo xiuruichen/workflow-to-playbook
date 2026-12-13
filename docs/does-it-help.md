@@ -14,7 +14,8 @@ The bar was written down before the tests: [beta-bar.md](beta-bar.md). These are
 | 2 | Proposals a blind judge approves (real person, first part) | at least 75% | **8 of 10 (80%)**, met |
 | 3 | Right answers of Claude Haiku on 30 new made-up engineers | at least 85%, and 15 points above no rules | **92.1%, 15.3 points above** 76.9%, met, the second part narrowly |
 | 4 | Wrong pauses in that person's later sessions | at most 1 per 10 sessions | **not measured**, same reason |
-| 5 | Real Claude Code on Windows, macOS and Linux | all pass | met in CI, with a scripted stand-in for the model (A5) |
+| 5 | Real Claude Code on Windows, macOS and Linux | all pass | the CI part is met on all three systems, with a scripted stand-in for the model; with real models on Windows only v0.3.0b1 was tried before this release (A5) |
+| 6 | No serious open bug after an independent check, CI passes | none open | an independent check (by an AI agent) found none of high severity; the six smaller problems it reproduced are fixed |
 
 Because checks 1 and 4 have no result, v0.3.0b2 is a preview and not a beta. The prediction of choices, which the bar also wants published, was not measured again either: the last result is in A3.
 
@@ -29,7 +30,7 @@ Rules were judged blind by Claude Haiku. More from the 30 made-up engineers (che
 - The judge approved 171 of 221 proposals (77%).
 - Of 150 later messages that repeat a habit, 87 (58%) were covered by a rule Claude had already been given. So about 4 in 10 repeats would still have to be said.
 - Pauses are rare: 30 of 268 commands that break a habit paused, and none of 270 harmless ones. Most habits are told to Claude as text only.
-- After this run, mistakes found by an independent check were fixed (secrets in command arguments, speed, damaged files, edits of the stored rules). They do not touch how rules are learned or given to Claude, so the run was not repeated.
+- The numbers come from commit `8e248e9`. After it, the mistakes found by the independent check were fixed. One fix changed the pattern that removes secrets from what is read, and one added a pause when an agent edits the stored rules; how rules are proposed, chosen and given to Claude is the same. The run was not repeated.
 
 ## A1. Does Claude decide more like the engineer? (v0.3.0b1)
 
