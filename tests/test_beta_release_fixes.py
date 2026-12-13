@@ -14,7 +14,7 @@ from playbook.decisions import Decision
 from tests.test_beta_fixes import _ready
 from tests.test_beta_loop import home, sim_checks  # noqa: F401
 
-WHEEL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"
+WHEEL = f"https://github.com/xiuruichen/workflow-to-playbook/releases/download/v{cli.__version__}/workflow_to_playbook-{cli.__version__}-py3-none-any.whl"
 
 
 def say_into(lines):
@@ -282,7 +282,7 @@ def test_more_key_shapes_are_redacted(secret):
 
 def test_the_record_hint_names_the_release_wheel_not_a_package_index():
     text = Path(cli.__file__).read_text(encoding="utf-8")
-    assert WHEEL in text and 'pip install \\"workflow-to-playbook[record]\\"' not in text
+    assert cli.WHEEL_URL == WHEEL and 'pip install \\"workflow-to-playbook[record]\\"' not in text
     readme = (Path(cli.__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     assert "not on PyPI" in readme and "approved rules" not in readme.lower()
 
@@ -292,7 +292,7 @@ def test_the_top_level_help_leads_with_the_beta_commands_in_working_order(capsys
         cli.main(["--help"])
     out = capsys.readouterr().out
     assert "screen recordings into Markdown" not in out
-    order = [re.search(rf"^    {re.escape(c)}(\s|$)", out, re.M).start() for c in ("sample", "log", "ingest", "learn", "review", "judge", "mcp", "agents-md", "data")]
+    order = [re.search(rf"^    {re.escape(c)}(\s|$)", out, re.M).start() for c in ("connect", "review", "approve", "scan", "teach", "doctor", "sample", "log", "ingest", "learn", "judge", "mcp", "agents-md", "data")]
     assert order == sorted(order)
     assert "research tools" in out.lower() and "record extra" in out.lower() and out.lower().index("research tools") > order[-1]
 

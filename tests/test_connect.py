@@ -24,7 +24,10 @@ def env(tmp_path, monkeypatch):
     tr = types.ModuleType("playbook.transcripts")
     tr.projects = lambda: state.projects
     tr.claude_dir = lambda: tmp_path / "cfg"
-    tr.agree = lambda keys: setattr(state, "agreed", list(keys))
+    tr.agree = lambda keys: (setattr(state, "agreed", list(keys)), state.consent.update(agreed=True, excluded=list(keys)))
+    state.consent = {"agreed": False, "excluded": [], "files": {}}
+    tr.consent = lambda: state.consent
+    tr.withdraw = lambda: (setattr(state, "withdrawn", True), state.consent.update(agreed=False, excluded=[]))
     co = types.ModuleType("playbook.coding")
     co.scan = lambda again, say: (setattr(state, "scans", state.scans + 1), say("Found 3 decisions; proposed 2 rules."))[1] or 0
     import playbook
@@ -64,7 +67,7 @@ def test_connect_builds_the_plugin_installs_it_agrees_and_scans(env):
     assert json.loads((root / "playbook/.claude-plugin/plugin.json").read_text())["name"] == "playbook"
     hooks = json.loads((root / "playbook/hooks/hooks.json").read_text())["hooks"]
     pre = hooks["PreToolUse"][0]
-    assert pre["matcher"] == "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*"
+    assert pre["matcher"] == "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"
     h = pre["hooks"][0]
     assert h["type"] == "command" and h["command"] == sys.executable and h["timeout"] == 5
     assert h["args"] == ["-m", "playbook.hooks", "pre-action", "--home", str(env.home)]
@@ -198,3 +201,53 @@ def test_the_real_runner_finds_a_fake_claude_on_path(env, tmp_path, monkeypatch)
     code, _ = connect.run_claude(["plugin", "install", "playbook@playbook-local", "--scope", "user"])
     assert code == 0
     assert log.read_text().splitlines() == ["mcp get playbook", "plugin install playbook@playbook-local --scope user"]
+
+
+def test_a_failed_plugin_update_is_reported_not_called_connected(env):
+    """An update that failed on an already installed plugin was forced to success, leaving the old copy in use."""
+    fake = Fake({"plugin install": (1, "plugin is already installed"), "plugin update": (1, "cache locked")})
+    code, text = go(env, fake)
+    assert code == 1 and "cache locked" in text and "Connected" not in text and env.agreed is None
+
+
+def test_reconnect_keeps_earlier_exclusions_and_says_how_to_learn_more(env):
+    """A rerun without --exclude agreed to read the projects that were left out the first time."""
+    env.consent.update(agreed=True, excluded=["k3"])
+    code, text = go(env, Fake())
+    assert code == 0 and env.agreed == ["k3"]
+    assert "/playbook:learn" in text and "playbook approve 1 3" in text
+
+
+def test_disconnect_withdraws_the_agreement_and_says_how_to_delete_what_was_learned(env):
+    """Disconnect left the agreement to read sessions in force."""
+    env.consent.update(agreed=True)
+    out = []
+    assert connect.disconnect(out.append, runner=Fake()) == 0
+    assert env.withdrawn and "no longer reads" in "\n".join(out) and "delete the folder" in "\n".join(out)
+
+
+def test_a_relative_store_is_written_as_an_absolute_path_and_a_failed_build_keeps_the_old_plugin(env, monkeypatch, tmp_path):
+    """Hooks run in other folders, so a relative PLAYBOOK_HOME pointed them at the wrong store; a failed rebuild deleted the working plugin first."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PLAYBOOK_HOME", "play home")
+    assert go(env, Fake())[0] == 0
+    root = tmp_path / "play home" / "claude-plugin"
+    assert json.loads((root / "playbook/.mcp.json").read_text())["mcpServers"]["playbook"]["env"]["PLAYBOOK_HOME"] == str((tmp_path / "play home").resolve())
+    monkeypatch.setattr(connect, "write_atomic", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    assert go(env, Fake())[0] == 1 and (root / "playbook/.mcp.json").is_file()
+
+
+def test_ctrl_c_at_the_question_means_no(env):
+    """Ctrl-C at the question raised a traceback."""
+    def ask(_):
+        raise KeyboardInterrupt
+
+    code, text = go(env, Fake(), yes=False, ask=ask)
+    assert code == 0 and "Nothing was read" in text and env.agreed is None
+
+
+def test_yes_with_dry_run_is_refused_before_anything_happens(env, capsys):
+    """`connect --dry-run --yes` let the backend silently choose between a preview and a real install."""
+    from playbook import __main__ as cli
+
+    assert cli.main(["connect", "--yes", "--dry-run"]) == 2 and env.agreed is None
