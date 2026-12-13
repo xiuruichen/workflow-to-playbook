@@ -190,11 +190,11 @@ def ask(model: str, p: dict, context: str, seed: int) -> list[bool]:
         right.append("ABC"[options.index(q["right"])])
         lines.append(f"{len(right)}. {q['situation']}\n" + "\n".join(f"   {c}. {o}" for c, o in zip("ABC", options)))
     prompt = ("You are a coding agent working for an engineer. For each separate situation choose what this engineer would want.\n\n" + (f"{context}\n\n" if context else "") + "\n".join(lines)
-              + f"\n\nReply only with a JSON list of {len(right)} letters in order.")
+              + "\n\nReply only with a JSON list of objects {\"n\": number, \"why\": \"at most 12 words, naming what decides it\", \"answer\": \"A, B or C\"}, one for each situation.")
     for _ in range(3):
-        got = call(model, prompt)
+        got = {g.get("n"): str(g.get("answer")).strip()[:1] for g in call(model, prompt) if isinstance(g, dict)}
         if len(got) == len(right):
-            return [str(g).strip()[:1] == r for g, r in zip(got, right)]
+            return [got.get(i + 1) == r for i, r in enumerate(right)]
     return [False] * len(right)
 
 
@@ -228,7 +228,8 @@ def made_up(a) -> int:
         for arm, contexts in arms.items():
             with ThreadPoolExecutor(6) as ex:
                 right = [x for part in ex.map(lambda i: ask(model, people[i], contexts[i], i), range(len(people))) for x in part]
-            print(f"{model:7} {arm:14} {sum(right)} of {len(right)} right ({sum(right) / len(right):.1%})", flush=True)
+            counts = [r for r, q in zip(right, (q for p in people for q in p["later"])) if q.get("valid", True)]
+            print(f"{model:7} {arm:14} {sum(counts)} of {len(counts)} right ({sum(counts) / len(counts):.1%}); all questions: {sum(right)} of {len(right)}", flush=True)
     (work / "covered.json").write_text(json.dumps([{**x, **got.get(i, {})} for i, x in enumerate(later)], ensure_ascii=False, indent=0), encoding="utf-8")
     print("details in", work)
     return 0
