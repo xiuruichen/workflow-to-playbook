@@ -85,7 +85,7 @@ def test_connect_builds_the_plugin_installs_it_agrees_and_scans(env):
 
 def test_the_text_says_what_is_stored_lists_twelve_projects_and_the_30_day_limit(env):
     _, text = go(env, Fake())
-    assert "proj11" in text and "proj12" not in text and "and 3 more" in text
+    assert "proj11" in text and "3 more: proj12, proj13, proj14" in text and "and 3 more" in text
     assert "300 characters" in text and "on this computer" in text and "never stored" in text and "30 days" in text
 
 
