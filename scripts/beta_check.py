@@ -274,7 +274,7 @@ def mine(a) -> int:
         ev.add_events(early)
         coding.merge(*coding._propose(early))
         learn(a.reader)
-        decide(a.approver)
+        (work / "rejected.json").write_text(json.dumps([[g.text, why] for g, why in decide(a.approver)[1]], ensure_ascii=False, indent=0), encoding="utf-8")
         (work / "learned").write_text("yes", encoding="utf-8")
     rules = [g for g in ev.read_guidance() if g.status in ("approved", "rejected")]  # what the reader dropped was never shown
     yes = [g for g in rules if g.status == "approved"]

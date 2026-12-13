@@ -118,8 +118,8 @@ disable-model-invocation: true
 # Find rules in earlier remarks
 
 1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
-2. Propose a rule with `propose_rule` only when it is something the engineer said or plainly showed, is meant to last beyond the task, is one idea, names the exact
-   command, file or style, and makes sense alone months later. Merge remarks that say the same and pass all their ids. What they repeat, on different days or in
+2. Propose a rule with `propose_rule` only when it is something the engineer said or plainly showed, is meant to last beyond the task, is one idea (make two
+   rules of what could be approved and rejected separately), names the exact command, file or style, and makes sense alone months later. Merge remarks that say the same and pass all their ids. What they repeat, on different days or in
    different sessions, matters most. Leave out wishes about the product being built, instructions for one task, facts about the code, and what any good engineer does anyway.
    Hard test for each candidate: is it about how the AGENT works (tools, commands, git, files it may touch, tests, code style, how it talks and reports), or about what the PRODUCT
    does or shows? If it is about the product, its users, screens, texts, prices or data, leave it out, even when it says always, never or must. Do not add a reason or a scope the engineer did not say.
@@ -134,6 +134,7 @@ disable-model-invocation: true
    work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
    product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
 5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
+   At the end it returns your own proposals once more in `to_check`: look at each as the engineer will see it, word unclear or too wide ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
 6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
    Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.

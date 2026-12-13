@@ -475,7 +475,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
         same = next((o for o in items if o.status != "rejected" and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
-        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.check != "checked" and set(o.evidence) & set(g.evidence))]
+        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence))]
         swap = max(raw, key=lambda o: jaccard(set(tokens(o.text)), set(order)), default=None)  # one remark can hold two rules: the one that reads most like this
         for o in raw if replaces else []:
             if o is not swap or same not in (None, swap):
@@ -508,8 +508,8 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
 
 
 def _unchecked(g: Guidance) -> bool:
-    """A word-pattern proposal the person has not decided on or edited: the only kind a reader may reword or drop."""
-    return g.status == "proposed" and g.origin == "stated" and not g.edited
+    """A proposal from a word pattern or a reader that the person has not decided on or edited: the only kind a reader may reword or drop."""
+    return g.status == "proposed" and g.origin in ("stated", "suggested") and not g.edited
 
 
 def proposed() -> list[Guidance]:
@@ -523,9 +523,9 @@ def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
     return ev.repeats(items, by_id)
 
 
-def pattern_checks(done: bool = False, not_rules: list[int] | None = None) -> tuple[list[dict], list[int], list[dict]]:
+def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last: bool = False) -> tuple[list[dict], list[int], list[dict]]:
     """For the reader (`past_remarks`): (word-pattern proposals nobody has checked, numbers dropped now, numbers refused with why). Proposals are given until the next call
-    that says a batch is finished. Only a still-proposed, unedited word-pattern proposal can be dropped; an approved, rejected, edited, taught or other one is left as it is."""
+    that says a batch is finished. `last`: all remarks are read, so the reader's own proposals get their one second look. Only a still-proposed, unedited proposal can be dropped; an approved, rejected, edited or taught one is left as it is."""
     dropped, refused = [], []
 
     def change(items):
@@ -540,15 +540,16 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None) -> tu
                 g.status = ev.DROPPED
                 dropped.append(n)
             else:
-                refused.append({"number": n, "why": "only a proposal from a word pattern that nobody approved, rejected or edited can be dropped"})
-        for g in [g for g in items if _unchecked(g) and g.check != "checked"][:40]:
+                refused.append({"number": n, "why": "only a proposal that nobody approved, rejected, edited or taught can be dropped"})
+        for g in [g for g in items if _unchecked(g) and g.check != "checked" and (last or g.origin == "stated")][:40]:
             g.check = "offered"
     items = ev.update_guidance(change)
     by_id = {e.id: e for e in ev.read_events()}
     rows = []
     for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
-        rows.append({"number": g.n, "rule": g.text, "remark": " ".join(((e.text or e.reason) if e else "").split())[:300], "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
+        more = [" ".join((by_id[i].text or by_id[i].reason or "").split())[:200] for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
+        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": " ".join(((e.text or e.reason) if e else "").split())[:300]}), "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
     return rows, dropped, refused
 
 
