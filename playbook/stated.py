@@ -292,6 +292,8 @@ def _edit_when(s: str) -> dict | None:
                 continue
             if tok.startswith("/") and not tok.startswith("//") and tok.count("/") >= 2 and not tok.startswith(("/src", "/app")):
                 return None  # outside the project the path is only a file name: too wide
+            if tok.startswith("~/"):
+                return None  # a redacted home path: the act's relative path never carries it, so a pause would be dead
             if re.match(r"^[\w.*@+-]+(?:/[\w.*@+-]+)+/?$", tok) and not FILENAME.match(tok):
                 return {"tool": "edit", "path": tok.rstrip("/") + "/*"}  # a folder: everything under it
             if FILENAME.match(tok):
