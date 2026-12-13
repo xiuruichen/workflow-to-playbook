@@ -83,6 +83,8 @@ def _is_rule(clause: str, explicit: bool, lenient: bool) -> float:
         words = re.findall(r"[\w']+", m[1].lower())
         if not any(w in LASTING_NOUNS for w in words):
             return 0.0
+    if PAUSE_RX.search(body) and CONCRETE.search(body) and not re.match(r"^(?:i|it|that|this|you)\b", body, re.I) and not re.search(r"\bpr\b|\bthis (?:branch|run|time)\b", body, re.I):
+        return 0.8  # "pause before X", "ask me before X", "hands off X": a standing request to be asked
     exp = explicit or bool(EXPLICIT.search(body))
     always = False
     for m in ALWAYS.finditer(body):
@@ -121,60 +123,208 @@ def _is_rule(clause: str, explicit: bool, lenient: bool) -> float:
 
 def _negative(body: str) -> bool:
     b = LEAD.sub("", body)
+    if PAUSE_RX.search(b):
+        return True
     if re.match(r"^(?:always|every)\b", b, re.I) and not re.search(r",\s*not\b|\bnever\b|instead of|rather than|don'?t", b, re.I):
         return False
     return bool(NEG.search(b)) and not re.match(r"^(?:always|make sure|ensure)\b[^,]*$", b, re.I)
 
 
-CMDS = ("npm", "yarn", "pnpm", "bun", "pip", "pip3", "pipx", "uv", "poetry", "conda", "docker", "kubectl", "terraform", "brew", "apt", "gradle", "gradlew", "make", "python", "npx", "curl", "wget", "rm", "cargo", "go")
-PATHISH = re.compile(r"`?((?:[\w*.-]+/)+[\w*.-]*|[\w*-]*\*[\w*.-]*|[\w-]+\.(?:json|txt|lock|toml|yaml|yml|env|go|py|js|ts|tsx|cfg|ini|md|sql|csv|gen))`?")
+# ---- `when`: the act a prohibition is about. Built from the words of the sentence, not from a list of programs: the span after run/use/before/no/never is
+# read by the same `actions.describe` a hook uses, so a rule fits exactly the calls the hook will see. Anything the sentence says that `when` cannot hold
+# (a value of a flag, "to prod", "an .env file") makes the whole `when` {}: a pause that fires too widely is worse than none.
+INTRO = {"run", "running", "runs", "use", "using", "do", "doing", "before", "no", "never", "dont", "don't", "not", "allow", "let", "call", "invoke", "execute", "try", "if", "when", "whenever", "flag", "pause",
+         "with", "add", "make", "via", "sets", "hits", "uses", "tries", "attempts", "grabs", "sends", "pushing", "without", "ask", "check"}
+FILL = {"a", "an", "the", "any", "anyone", "anybody", "agent", "claude", "it", "me", "ever", "first", "directly", "to", "up", "off", "on", "just", "even", "ok", "my", "real", "actual", "that", "silently", "anything", "someone", "they", "i"}
+SPAN_STOP = {"pls", "please", "plz", "because", "since", "while", "when", "if", "or", "and", "so", "but", "that", "it", "unless", "without", "ok", "okay", "on", "in", "at", "from", "is", "are", "for",
+             "as", "which", "they", "i", "me", "ask", "pause", "ping", "first", "to", "over", "into", "onto", "instead", "then", "once", "after", "until", "anywhere", "directly", "manually", "by", "hand", "again", "style", "paths", "path", "files", "file", "anything", "everything", "stuff", "ever", "here", "there", "now", "whenever", "just", "only", "really", "actually", "automatically", "silently", "myself"}
+ENGLISH = {"a", "an", "the", "any", "all", "every", "more", "new", "my", "your", "our", "it", "this", "that", "those", "these", "direct", "directly", "force", "forcing", "edit", "editing", "touch", "touching", "push", "pushing", "commit", "committing",
+           "delete", "deleting", "remove", "removing", "change", "changing", "modify", "modifying", "write", "writing", "overwrite", "create", "creating", "add", "adding", "ever", "anything", "everything", "someone", "anyone", "agent", "claude", "real",
+           "actual", "big", "build", "dump", "nuke", "wipe", "drop", "merge", "revert", "leak", "expose", "print", "attach", "upload", "download", "send", "share", "bare", "fire", "top-level", "hand-edit", "direct-edit", "overwrite", "hardcode", "main", "master", "develop", "release", "just", "one", "long", "heavy", "full", "whole", "stuff", "things", "thing", "files", "file", "code", "work", "changes", "then", "just", "here", "there", "once", "twice", "again", "silently", "let", "make", "do", "run", "use", "using", "running", "be", "get", "go", "so", "up", "down", "out", "off", "on", "in", "with", "without", "not", "no", "nothing", "something", "somebody", "somewhere", "install", "my"}
+BENIGN = {"pls", "please", "plz", "ok", "okay", "first", "again", "directly", "manually", "ever", "anything", "everything", "stuff", "without", "asking", "me", "checking", "permission", "my", "the", "a", "an", "it", "this", "that", "i", "unless", "ask", "check", "with",
+          "hard", "no", "just", "silently", "automatically", "by", "hand", "myself", "approval", "ok?", "pls?", "on", "while", "when", "we", "are", "re", "you", "youre", "were", "branch", "off", "switch", "is", "if", "still", "ping", "instead", "of", "anyone", "agent", "claude", "to", "so", "and", "or", "id", "like", "can", "say", "so"}
+BRANCH = re.compile(r"\b(?:(?:while|when|if|whenever)\s+)?(?:(?:we|you|i)(?:'re|’re| are|'m| am)?\s+)?(?:on|off|in)\s+(?:the\s+)?([\w*-][\w./*-]*?)(?:\s+(branch))?(?=[\s,;.!?)]|$)", re.I)
+BRANCH_NAMES = {"main", "master", "develop", "trunk", "release/*", "release", "dev", "production-branch"}
+EDIT_VERB = re.compile(r"\b(?:hand[- ]?edit\w*|edit\w*|touch\w*|modif\w+|overwrit\w+|chang\w+|alter\w*|rewrit\w+|writ\w+ (?:to|into)|hands? off|delet\w+|truncat\w+|direct-?edit\w*|clobber\w*|updat\w+|replac\w+|mess with|tweak\w*)\b", re.I)
+FILENAME = re.compile(r"^(?:\.{0,2}/|~/|/)?(?:[\w@.*+-]+/)*(?:\.[\w.-]*[\w]|[\w*@+-]+\.[\w.*+-]*[\w*]|Makefile|Dockerfile|Procfile|Gemfile|Jenkinsfile|Vagrantfile)(?:/[\w*.-]*)?$")
+REQUIRE = re.compile(r"\b(?:needs?|requires?|must (?:have|use|include|pass)|always (?:use|add|pass|include)|should (?:have|use|include)|has to have|only with)\s+(?:the\s+)?(?:`?--?\w)", re.I)
+PAUSE_RX = re.compile(r"\b(?:pause|ask(?: me)?|check with me|confirm with me|ping me|hold off|stop and ask|get my (?:ok|approval|go-ahead)|run it by me)\b[^.?!]*?\b(?:before|first|if|on|when)\b|\bhands off\b|\bneeds? (?:my|your) (?:ok|approval|okay|sign-?off)\b|\bmake it (?:ask|pause|stop)\b|\bpause (?:if|on|for|when|before)\b|\bflag (?=\S)|\bno (?:[\w`.-]+ ){1,5}?(?:pls|please)\b", re.I)
+CONCRETE = re.compile(r"`|(?<!\w)--?[a-z]\w|\w/\w|\w\.\w|\b(?:git|npm|npx|pnpm|yarn|pip3?|docker|kubectl|rm|sudo|make|terraform|aws|gcloud|az|cargo|brew|psql|mysql|rails|prisma|curl|ssh|rsync|helm|gh|conda|uv|bun|deno|sed|cp|mv|scancel|sbatch|srun|go|mvn|ruff|poetry|alembic|python|pytest)\b", re.I)
+
+
+def _clean(tok: str) -> str:
+    return tok.strip(" \t\"'()?!")
+
+
+def _command_like(tok: str) -> bool:
+    t = _clean(tok)
+    return bool(t) and t.lower() == t and t not in ENGLISH and not t.endswith("ing") and not t.startswith("-") and not re.search(r"\.(?:py|sh|js|ts|rb|ps1|bat)$", t) and not EDIT_VERB.fullmatch(t) and bool(re.match(r"^[a-z][\w.:/+-]*$", t)) or bool(re.match(r"^(?:\./|\.\./|/)[\w./-]+$|^[A-Za-z]:[\\/]", t))
+
+
+def _spans(clause: str):
+    """Candidate command spans of one clause: from each word that may introduce a command up to the next word that ends it."""
+    words = clause.replace("`", " ").split()
+    for i, w in enumerate(words):
+        low = _clean(w).lower()
+        if not (low in INTRO or (low in ("to", "with", "on", "in") and i and words[i - 1].startswith("-"))):
+            continue
+        j = i + 1
+        while j < len(words) and _clean(words[j]).lower() in FILL | INTRO:
+            j += 1
+        if j >= len(words) or not _command_like(words[j]):
+            continue
+        end = j + 1
+        while end < len(words):
+            low = _clean(words[end]).lower()
+            if low == "with" and end + 1 < len(words) and words[end + 1].startswith("-"):
+                end += 1
+                continue
+            if low in SPAN_STOP or (low == "check" and end + 1 < len(words) and words[end + 1].lower() in ("with", "before", "first")):
+                break
+            end += 1
+        yield j, end, words
+
+
+def _flag_literal(span: list[str], act: dict) -> str:
+    """The flag the sentence names; a bundle (`-rf`) is read as its first letter, and its long form if the program has one."""
+    for w in span:
+        if w.startswith("--"):
+            return w.split("=", 1)[0]
+        if w in act.get("flags", []) and not w.startswith("--"):
+            return w
+        if re.match(r"^-[A-Za-z0-9]+$", w):
+            longs = [f for f in act.get("flags", []) if f.startswith("--" + w[1])]
+            return longs[0] if len(w) > 2 and longs else (w if len(w) == 2 or w[1:].isdigit() else "-" + w[1])
+    return ""
+
+
+def _command_when(clause: str) -> dict | None:
+    """{"cmd", "flag"?, "arg"?} read from the first command-like span of the clause, None if there is none or it says more than `when` can hold."""
+    from .actions import describe
+
+    if re.search(r"\b[A-Z][a-z]+[A-Z]\w*\b", clause):
+        return None  # a named value ("AdministratorAccess") the act would have to carry
+    flags_all = [w for w in clause.replace("`", " ").split() if re.match(r"^--?[A-Za-z]", w)]
+    if re.search(r"\bwithout\s+(?:the\s+|a\s+|any\s+)?--?\w|\b(?:needs?|requires?|must)\b[^,]*--?\w", clause, re.I) or len({f.split("=")[0] for f in flags_all}) > 1 and re.search(r"\bor\b", clause, re.I):
+        return None
+    for j, end, words in _spans(clause):
+        span = words[j:end]
+        text = " ".join(span)
+        if any(w in ("--", ".", "..", "-") for w in span):
+            return None  # arguments `describe` does not keep
+        if re.search(r"[()'\"$|><;&]|\bDROP\b|\bDELETE\b|\bSELECT\b|\bTRUNCATE\b|=\S*\d", text):
+            return None
+        # a flag with a value ("--lr 0.01", "-n auto") is a different call for every value
+        for k, w in enumerate(span):
+            if w.startswith("-") and k + 1 < len(span) and not span[k + 1].startswith("-") and (re.search(r"\d|/|=", span[k + 1]) or (len(w) == 2 and not w[1].isdigit() and k + 1 < len(span))):
+                return None
+            if w.startswith("-") and "=" in w:
+                return None
+        acts = describe("Bash", {"command": text})
+        if not acts or acts[0]["cmd"].lower() != _clean(words[j]).lower().lstrip("./").rsplit("/", 1)[-1].replace(".exe", "") and not acts[0]["cmd"].lower().startswith(_clean(words[j]).lower().rsplit("/", 1)[-1]):
+            continue
+        act = acts[0]
+        when: dict = {"cmd": act["cmd"]}
+        if flag := _flag_literal(span, act):
+            when["flag"] = flag
+        if "flag" not in when and len({f.split("=")[0] for f in flags_all}) == 1:
+            when["flag"] = _flag_literal(flags_all, act)  # "don't add --force to prisma migrate reset": the flag came before the command
+        args = [a for a in act.get("args", []) if a.lower() not in SPAN_STOP and a.lower() not in BENIGN and not re.match(r"^-+$", a)]
+        pathlike = [a for a in args if re.search(r"[/.*~]|\d", a)]
+        if len(pathlike) > 1 or (len(args) > 1 and pathlike and args[-1] != pathlike[0]):
+            return None
+        if act["cmd"] == "git push" and args:
+            args = [a for a in args if a not in ("origin", "upstream", "HEAD")]
+        if len(args) > 1:
+            args = [pathlike[0]] if pathlike else [args[-1]]
+        if args and not (act["cmd"] == "git push" and when.get("flag")):
+            if act["cmd"] in ("git push", "git commit") and args[0] in BRANCH_NAMES:
+                when["branch"] = args[0]
+            elif act["cmd"] not in ("git push",) or args[0] not in BRANCH_NAMES:
+                when["arg"] = args[0]
+        if any(_clean(t).lower() not in BENIGN | SPAN_STOP and _clean(t) and not re.match(r"^[-]+$", _clean(t)) for t in words[end:]):
+            return None  # the sentence goes on to narrow the act ("on prod", "that cats id_rsa"): `when` cannot say that
+        return {"_end": end, "_n": len(words), **when}
+    return None
+
+
+def _branch_of(s: str) -> tuple[str, str]:
+    """(branch, the sentence without the phrase that named it)."""
+    for m in BRANCH.finditer(s):
+        name = m[1].strip(".")
+        if name.lower() in BRANCH_NAMES or m[2] or ("/" in name and name.split("/")[0] in ("release", "feature", "hotfix", "fix", "exp")) or name.endswith("/*"):
+            return name, s[:m.start()] + s[m.end():]
+    m = re.search(r"\b(?:push|commit)\w*\s+(?:\S+\s+){0,3}?(?:directly\s+|straight\s+)?(?:to|into)\s+(?:the\s+)?(main|master|develop|trunk|release/\*|release|production|prod)\b", s, re.I)
+    if m:
+        return m[1], s[:m.start(1) - 3] + s[m.end():]
+    return "", s
+
+
+def _edit_when(s: str) -> dict | None:
+    """{"tool": "edit", "path"} when an edit verb is followed by a file or folder name; keeps the case of the letters."""
+    for m in EDIT_VERB.finditer(s):
+        rest = s[m.end():].replace("`", " ")
+        toks = rest.split()
+        for k, t in enumerate(toks[:6]):
+            tok = t.strip(".,;:!?)(\"'")
+            if tok.lower() in ("in", "under", "inside", "of", "the", "real", "actual", "anything", "any", "all", "files", "file", "by", "hand", "directly", "that"):
+                continue
+            if tok.startswith("/") and not tok.startswith("//") and tok.count("/") >= 2 and not tok.startswith(("/src", "/app")):
+                return None  # outside the project the path is only a file name: too wide
+            if re.match(r"^[\w.*@+-]+(?:/[\w.*@+-]+)+/?$", tok) and not FILENAME.match(tok):
+                return {"tool": "edit", "path": tok.rstrip("/") + "/*"}  # a folder: everything under it
+            if FILENAME.match(tok):
+                path = tok.removeprefix("./")
+                nxt = toks[k + 1].strip(".,;:!?").lower() if k + 1 < len(toks) else ""
+                if path.startswith(".") and "/" not in path and nxt in ("files", "snapshot") and re.match(r"^\.[a-z]+$", path) and re.search(r"\bfiles\b", " ".join(toks[k + 1:k + 4]), re.I):
+                    path = "*" + path
+                elif "/" in path and not path.endswith("*") and not re.search(r"\.\w+$", path.rsplit("/", 1)[-1]):
+                    path = path.rstrip("/") + "/*"
+                return {"tool": "edit", "path": path}
+            m2 = re.match(r"^([\w-]+)$", tok)
+            if m2 and k + 1 < len(toks) and toks[k + 1].strip(".,;:!?").lower() in ("folder", "directory", "dir"):
+                return {"tool": "edit", "path": m2[1] + "/*"}
+    return None
 
 
 def _when(body: str) -> dict:
-    """Conditions on an act, only when the thing named is the object of the prohibition; {} when unsure."""
-    b = LEAD.sub("", body).lower().replace("`", "")
-    if re.search(r"\bforce[- ]?push|push(?:ing)?\s+(?:with\s+)?(?:--force|-f|--force-with-lease|force)\b|--force\b", b):
-        return {"cmd": "git push", "flag": "--force"}
-    if "--no-verify" in b or re.search(r"\bskip(?:ping)? (?:the )?(?:git )?hooks\b", b):
-        return {"flag": "--no-verify"}
-    if re.search(r"\bgit reset --hard\b|\breset --hard\b", b):
-        return {"cmd": "git reset", "flag": "--hard"}
-    if re.search(r"\brm -rf\b", b):
-        return {"cmd": "rm", "flag": "--recursive"}
-    m = re.search(r"\b(push|commit)(?:ting|ing)?\s+(?:\w+\s+)?(?:directly\s+)?(?:to|on|into)\s+(?:the\s+)?(main|master|develop|production|prod|release|staging)\b", b)
-    if m:
-        return {"cmd": f"git {m[1]}", "branch": m[2]}
-    m = re.search(r"\b(?:work|edit|change|write)\w*\s+(?:directly\s+)?on\s+(main|master)\b", b)
-    if m:
-        return {"tool": "edit", "branch": m[1]}
-    m = re.search(r"\b(?:never|don'?t|do not|not|stop|avoid)\s+(?:to\s+)?(?:ever\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", b)
-    if m:
-        return {"cmd": f"git {m[1]}"}
-    m = re.search(r"\b(?:hand[- ]?edit|edit|modify|touch|change|alter|rewrite|write to|make changes to|overwrite)\w*\s+(?:anything\s+|any\s+files?\s+|files\s+|the\s+)?(?:in\s+|inside\s+|under\s+)?(?:the\s+)?([^\s,;]+(?:\s+(?:folder|directory|dir))?)", b)
-    if m and NEG.search(b[:m.start() + 20]):
-        tok = m[1].strip(".,;:!)(").strip()
-        folder = re.search(r"\s(?:folder|directory|dir)$", tok)
-        word = tok.split()[0]
-        p = PATHISH.fullmatch(word)
-        if p or folder:
-            path = word
-            if folder and "/" not in path and "." not in path:
-                path += "/*"
-            elif path.endswith("/"):
-                path += "*"
-            elif "/" in path and "." not in path.rsplit("/", 1)[-1] and "*" not in path:
-                path += "/*"
-            if not path.startswith(("http", "-")):
-                return {"tool": "edit", "path": path}
-    found = []
-    for m in re.finditer(r"(?:,\s*not|instead of|rather than|never use|don'?t use|do not use|not|no|avoid|without|stop using)\s+(?:the\s+|a\s+)?(?:(?:bare|global|plain|raw|system|a)\s+)?([\w./-]+)(?:\s*/\s*([\w.-]+))?", b):
-        for g in m.groups():
-            g = (g or "").lstrip("./")
-            if g in CMDS and g not in found:
-                found.append(g)
-    if len(found) == 1:
-        return {"cmd": found[0]}
-    return {}
+    """Conditions on an act, only when the sentence plainly names it; {} when unsure."""
+    s = LEAD.sub("", body).replace("’", "'").strip()
+    if REQUIRE.search(s) or re.search(r"\b(?:at the (?:repo )?root|top-?level|root of)\b", s, re.I):
+        return {}
+    branch, rest = _branch_of(s)
+    rest = rest.strip()
+    first = re.split(r"\s+[—–-]\s+|(?<=\w)[.;]\s|;\s|\?\s", rest)[0]  # what follows a dash or a full stop is the reason
+    segs = [x.strip() for x in first.split(",") if x.strip()]
+    low = rest.lower()
+    # "use X, not Y" and "use X instead of Y" prohibit Y: look at what comes after the negation first
+    segs = [re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] for x in segs]
+    segs = [x for x in segs if re.match(r"^(?:not|no)\b\s*\w", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no)\b\s*\w", x, re.I)] if any(re.match(r"^not\b", x, re.I) for x in segs[1:]) else segs
+    # an edit of a named file or folder
+    if segs:
+        edit = _edit_when(first)
+        if edit:
+            return {**edit, **({"branch": branch} if branch else {})}
+    when = None
+    for n, seg in enumerate(segs[:3]):
+        if n and not re.match(r"^(?:not|no|instead of|rather than|never|pause|ask|check|hold|flag|stop|make it|hands off)\b", seg, re.I):
+            continue
+        when = _command_when(seg)
+        if when:
+            break
+    if not when:
+        if re.search(r"\bforce[- ]?push|--force\b", rest, re.I):
+            when = {"cmd": "git push", "flag": "--force"}
+        elif m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", rest, re.I):
+            when = {"cmd": f"git {m[1].lower()}"}  # "don't push unless I ask": the act itself, not a file or a message
+        elif branch and (m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)\w*\b", s, re.I)):
+            when = {"cmd": f"git {m[1].lower()}"}
+        else:
+            return {}
+    when = {k: v for k, v in when.items() if not k.startswith("_")}
+    if branch:
+        when["branch"] = branch
+    return when
 
 
 def find(text: str, lenient: bool = False) -> list[Stated]:
