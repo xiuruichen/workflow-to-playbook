@@ -89,7 +89,7 @@ def learn(reader: str) -> None:
         drop = None
         if not got["remarks"] and not got.get("to_check"):
             return
-        extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "\"a command, or empty\""), ("replaces", "[numbers from to_check, or empty]")) if k in takes)
+        extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "[commands, or empty]"), ("replaces", "[numbers from to_check, or empty]")) if k in takes)
         check = got.get("to_check", [])
         reply = call(reader, connect.LEARN.split("---", 2)[-1] + "\n\n" + got["note"] + (("\n\n" + got["to_check_note"]) if check else "") + "\n\nYou have no tools here. This is one batch that `past_remarks` returned. "
                      "Instead of calling `propose_rule`, reply only with a JSON list of {\"text\": rule, \"remark_ids\": [ids]" + extra + "} for the rules, and {\"not_rule\": number} "

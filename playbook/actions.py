@@ -254,7 +254,9 @@ KEYS = ("tool", "cmd", "flag", "arg", "path", "branch")
 
 def fits(when: dict, act: dict) -> bool:
     """True if `act` meets every condition of `when`. `cmd` also matches its longer forms (`git` fits `git push`), `path`, `arg` and `branch` take
-    wildcards (`migrations/*`, `*.lock`). An unknown key never fits: a rule this version cannot read must not fire."""
+    wildcards (`migrations/*`, `*.lock`). `any` holds several such conditions, one is enough. An unknown key never fits: a rule this version cannot read must not fire."""
+    if isinstance(when, dict) and set(when) == {"any"}:
+        return isinstance(when["any"], list) and any(isinstance(w, dict) and "any" not in w and fits(w, act) for w in when["any"])
     if not when or any(k not in KEYS for k in when):
         return False
     for k, want in when.items():
@@ -274,7 +276,7 @@ def fits(when: dict, act: dict) -> bool:
                 return False
         elif k == "path":
             p, want = str(act.get("path", "")).lower(), want.lower()  # two of the three systems ignore case in file names
-            if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], want) or p.startswith(want.rstrip("/*") + "/") or p == want.rstrip("/*")):
+            if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], "*" + want if want.startswith(".") and want.count(".") > 1 else want) or p.startswith(want.rstrip("/*") + "/") or p == want.rstrip("/*")):
                 return False
         elif not fnmatch(str(act.get(k, "")), want):
             return False

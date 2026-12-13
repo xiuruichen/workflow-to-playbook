@@ -129,7 +129,7 @@ disable-model-invocation: true
    - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Write clean code." (any good engineer does)
 3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
    commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
-   (one shell command, or `edit PATH`) so Claude Code pauses before it. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
+   (one shell command, or `edit PATH`; a list when the rule names several, such as "never commit or push") so Claude Code pauses before it. Give the plainest form: `git push`, `rm notes.txt`. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
 4. `past_remarks` may also return `to_check`: raw proposals that word patterns found, often wrong or badly worded. Go through every one. If it is a lasting rule for how you should
    work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
    product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.

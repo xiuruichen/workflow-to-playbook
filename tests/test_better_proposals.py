@@ -45,7 +45,7 @@ def test_wrong_types_give_a_user_error(bad):
     with pytest.raises(mcp_server.UserError):
         mcp_server.propose_rule("never rebase shared branches", ["a"], bad)
     with pytest.raises(mcp_server.UserError):
-        mcp_server.propose_rule("never rebase shared branches", ["a"], None, [bad])
+        mcp_server.propose_rule("never rebase shared branches", ["a"], None, [["nested"], bad])
     with pytest.raises(mcp_server.UserError):
         coding.suggest("never rebase shared branches", "a")
     with pytest.raises(mcp_server.UserError):
@@ -312,3 +312,27 @@ def test_replaces_never_touches_what_the_person_decided():
     mcp_server.propose_rule("Write tests before the code.", [], True, None, [n])
     g = next(g for g in ev.read_guidance() if g.n == n)
     assert g.status == "approved" and g.text == "always use pnpm here"
+
+
+def test_a_rule_that_names_two_commands_pauses_both():
+    from playbook.actions import describe, fits
+
+    when, _ = coding.pause_from_example("Do not commit or push; leave finished changes uncommitted in the working tree.", ["git commit -m x", "git push origin main"])
+    hit = lambda c: any(fits(when, a) for a in describe("Bash", {"command": c}))  # noqa: E731
+    assert hit("git commit -am 'x'") and hit("npm test && git push") and not hit("git status") and not hit("git add -A")
+    assert coding.when_text(when) == "git commit or git push"
+
+
+@pytest.mark.parametrize("rule, examples", [
+    ("Do not commit secrets or push to main.", ["git commit -m x", "git push origin main"]),  # says more than every commit
+    ("Use sed and perl freely.", ["sed -i x", "perl -i x"]),
+])
+def test_several_examples_do_not_make_a_pause_wider_than_the_rule(rule, examples):
+    when, _ = coding.pause_from_example(rule, examples)
+    assert "git commit" not in coding.when_text(when) and "sed" not in coding.when_text(when)
+
+
+def test_an_ending_with_two_dots_covers_every_such_file():
+    from playbook.actions import fits
+
+    assert fits({"tool": "edit", "path": ".gen.go"}, {"tool": "edit", "path": "api/routes.gen.go"}) and not fits({"tool": "edit", "path": ".env"}, {"tool": "edit", "path": "shop.env"})

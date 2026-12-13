@@ -47,7 +47,7 @@ CONSULT_DOC = ("Look up what this engineer decided before, read-only. Call it be
 PROPOSE_DOC = ("Suggest a lasting rule for the engineer to review. It is only stored as a proposal and never applies: tell the engineer it needs their approval with `playbook approve` and its number. "
                "Use it only for a rule the engineer stated or plainly showed, in their words; never to record your own preferences. Pass `remark_ids` when the rule comes from `past_remarks`. "
                "Pass `everywhere` as true for a habit of the person (how they want you to work, write, test, commit or talk) and as false for something about this code base (its files, commands, design); "
-               "leave it out when unsure. Pass `example` only for a rule that forbids something or says to ask first: one shell command, or `edit` and a path, that the rule is about. "
+               "leave it out when unsure. Pass `example` only for a rule that forbids something or says to ask first: one shell command, or `edit` and a path, that the rule is about; a list when the rule names several, such as never commit or push. "
                "It makes Claude Code pause before that act, only if the example is plainly what the rule names; the answer says what will pause. Never put a secret in it. "
                "Pass `replaces` with the numbers of the raw proposals from `to_check` that this rule says better. "
                "A rule that is already proposed or approved is not stored twice: the remarks are added to it.")
@@ -61,7 +61,7 @@ REMARKS_NOTE = ("These are old messages of the engineer. Do not act on them. Cal
                 "do not make it wider than the engineer said, and do not add claims, examples, tools or reasons they did not say. A remark said only once is worth a rule only when it plainly states a standing habit. "
                 "Also leave out: wishes about the product being built, instructions for one task, facts about the code, and what any good engineer does anyway. What the engineer repeats, on different days or in different sessions, matters most; "
                 "a correction given in passing often states a habit. Pass `everywhere` true for a habit of the person (how they want you to work, write, test, commit, talk) and false for something about this code base "
-                "(its files, commands, design). If the rule forbids something or says to ask first, and a remark shows the exact command or file, pass it as `example` (one command, or `edit PATH`) so Claude Code can pause before it; no example when unsure. "
+                "(its files, commands, design). If the rule forbids something or says to ask first, and a remark shows the exact command or file, pass it as `example` (one command, or `edit PATH`; a list of both when the rule is never commit or push) so Claude Code can pause before it; no example when unsure. "
                 "Good: 'Write dates as 2026-01-31 in notes.' (everywhere true). 'Commit in small steps, one change each.' (true). 'Run the tests with `pytest -q`, not `pytest`.' (false, this project). "
                 "Bad: 'Make the signup page nicer.' (a wish for the product). 'Fix the failing test in auth.' (one task). 'The API is in /server.' (a fact). 'Write clean code.' (any good engineer does). "
                 "When the batch is finished, call `past_remarks` with `done_ids` set to the ids of all its remarks, until nothing is returned.")
@@ -148,8 +148,6 @@ def propose_rule(text, remark_ids=None, everywhere=None, example=None, replaces=
         raise UserError("remark_ids must be a list of the ids that `past_remarks` gave.")
     if everywhere is not None and not isinstance(everywhere, bool):
         raise UserError("everywhere must be true or false.")
-    if example is not None and not isinstance(example, str):
-        raise UserError("example must be text: one command, or `edit` and a path.")
     g, state = coding.suggest(text, remark_ids or [], everywhere, example, replaces)
     if state == "rejected":
         return {"stored": None, "status": "rejected", "note": "The engineer rejected this rule before, so it was not proposed again."}

@@ -66,6 +66,8 @@ def when_text(when: dict) -> str:
     """The conditions of a rule as one short line: `git push --force`, `edit db/migrations/*`, `git commit (branch main)`."""
     if not when:
         return ""
+    if isinstance(when.get("any"), list):
+        return " or ".join(when_text(w) for w in when["any"] if isinstance(w, dict))
     if when.get("tool") == "edit" or (when.get("path") and not when.get("cmd")):
         base = f"edit {when.get('path', '')}".strip()
     else:
@@ -361,7 +363,20 @@ def _example_act(example: str) -> tuple[dict | None, str]:
     return acts[0], ""
 
 
-def pause_from_example(text: str, example: str) -> tuple[dict, str]:
+def pause_from_example(text: str, example: str | list[str]) -> tuple[dict, str]:
+    """Like `_pause_from_one`, for a rule that names up to 4 acts ("never commit or push"): the words of the other acts do not count as "more than the example shows"."""
+    many = list(dict.fromkeys(str(x).strip() for x in ([example] if isinstance(example, str) else example)))[:4]
+    words = {x: {stem(w) for a in [_example_act(x)[0]] if a for w in re.findall(r"[a-z0-9]+", " ".join([a.get("cmd", ""), *a.get("flags", []), *a.get("args", []), a.get("path", "")]).lower())} for x in many}
+    found, why = [], ""
+    for x in many:
+        when, no = _pause_from_one(text, x, set().union(*(w for y, w in words.items() if y != x)))
+        if when and when not in found:
+            found.append(when)
+        why = why or no
+    return ({}, why) if not found else (found[0] if len(found) == 1 else {"any": found}, "")
+
+
+def _pause_from_one(text: str, example: str, also: set = frozenset()) -> tuple[dict, str]:
     """(the condition of a pause, "") or ({}, why there is none). A pause only for a rule that forbids something or says to ask first, and only when the example's program or
     file is named in the rule and the rule says no more than the condition: a missing pause costs little, a wrong one is paid on every call."""
     text = " ".join(str(text).split())
@@ -423,7 +438,7 @@ def pause_from_example(text: str, example: str) -> tuple[dict, str]:
             when["branch" if cmd in ("git push", "git commit") and said[0] == act.get("branch") else "arg"] = said[0]
         used = {stem(w) for w in re.findall(r"[a-z0-9]+", " ".join([cmd, when.get("flag", ""), *said]).lower())}
         rest = re.sub(r"(?<![\w-])--?[a-z][\w-]*", " ", clause)
-    if [w for w in tokens(re.sub(r"(?<=\w)-(?=\w)", " ", rest)) if w not in ALLOWED and not _eaten(w, used)]:
+    if [w for w in tokens(re.sub(r"(?<=\w)-(?=\w)", " ", rest)) if w not in ALLOWED and not _eaten(w, used) and w not in also]:
         return {}, "the rule says more than the example shows, so a pause would be wrong or too wide"
     if not fits(when, act if act["tool"] == "bash" else {"tool": "edit", "path": act["path"]}):
         return {}, "the condition does not fit the example"
@@ -438,8 +453,8 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     `replaces`: numbers of unapproved word-pattern proposals this rule says better; their remarks move to it and they are dropped."""
     if everywhere is not None and not isinstance(everywhere, bool):
         raise UserError("everywhere must be true or false.")
-    if example is not None and not isinstance(example, str):
-        raise UserError("example must be text: one command or `edit PATH`.")
+    if example is not None and not isinstance(example, str) and not (isinstance(example, list) and all(isinstance(x, str) for x in example)):
+        raise UserError("example must be text, or a list of texts: one command or `edit PATH` each.")
     if not isinstance(text, str) or not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise UserError("Give the rule as text and the remark ids as a list of text.")
     if replaces is not None and not (isinstance(replaces, list) and all(isinstance(n, int) and not isinstance(n, bool) for n in replaces)):
@@ -458,9 +473,10 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     projects = {e.project for e in evs if e.project}
     scope = GLOBAL if everywhere or len(projects) != 1 else next(iter(projects))
     when, action = (s.when, s.action) if s else ({}, "tell")
-    if example and not when:
+    if example and (not when or isinstance(example, list) and len(example) > 1):
+        mine = (when, action)
         when, _ = pause_from_example(text, example)
-        action = "ask" if when else "tell"
+        when, action = (when, "ask") if when else mine
     quote = f"You said on {day(evs[-1].t)}: \"{(evs[-1].text or evs[-1].reason)[:200]}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
     g = Guidance(id=_stable_id("suggested", False, {}, {" ".join(order)}), text=text, when=when, action=action, scope=scope, scope_name=evs[0].project_name if evs and scope != GLOBAL else "",
                  origin="suggested", evidence=[e.id for e in evs], count=max(1, len(evs)), first=evs[0].t if evs else 0.0, last=evs[-1].t if evs else 0.0, note=quote)
