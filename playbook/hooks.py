@@ -29,7 +29,7 @@ except Exception:  # noqa: BLE001
     events = None
 
 MAX_STDIN = 4_000_000
-MAX_CONTEXT = 6000  # Claude Code allows 10,000 for a hook's additionalContext
+MAX_CONTEXT = 9000  # Claude Code allows 10,000 for a hook's additionalContext
 LOG_CAP = 50_000
 SCAN_EVERY = 60  # seconds between background scans, unless forced
 SCAN_STALE = 300  # a scan lock older than this belongs to a process that died
@@ -107,9 +107,9 @@ def _scope(cwd: str) -> str:
     """The project key rules are matched with: "" (global rules only) when the engineer left this project out."""
     try:
         excluded = json.loads((home() / "sources.json").read_text(encoding="utf-8")).get("excluded") or []
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError):
         excluded = []
-    return "" if events.project_chain(cwd) & set(excluded) else events.project_of(cwd)
+    return "" if events.project_chain(cwd) & {x for x in (excluded if isinstance(excluded, list) else [excluded]) if isinstance(x, str)} else events.project_of(cwd)
 
 
 def _agreed() -> bool:
@@ -120,7 +120,7 @@ def _agreed() -> bool:
         return False
 
 
-def _line(text: str, cap: int = 300) -> str:
+def _line(text: str, cap: int = 600) -> str:
     return " ".join(CONTROL.sub(" ", text).split())[:cap] if isinstance(text, str) else ""
 
 
@@ -138,7 +138,7 @@ def session_parts(items: list, project: str) -> tuple[str, list]:
     lines = [_quote(_line(g.text)) for g in rules]
     budget = MAX_CONTEXT - len(HEAD) - len(TAIL) - 4
     keep: list[int] = []
-    for reserve in (0, 60):  # first try to fit every rule; if one does not fit, keep room for the "N more" note
+    for reserve in (0, 90):  # first try to fit every rule; if one does not fit, keep room for the "N more" note
         keep, used = [], 0
         for i, line in enumerate(lines):  # a rule that does not fit is left out whole; a shorter one after it may still fit
             if used + len(line) + 1 <= budget - reserve:
@@ -203,7 +203,8 @@ def _repeat_line(items: list, project: str) -> tuple[str, bool]:
     shown = st.get("shown") if isinstance(st.get("shown"), dict) else {}
     now = time.time()
     last = events._num(st.get("t"))
-    g = next((g for g in events.repeats(items, _evidence(items)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
+    sound = [g for g in items if isinstance(g.evidence, list) and all(isinstance(i, str) for i in g.evidence)]  # one damaged rule must not hide the approved ones
+    g = next((g for g in events.repeats(sound, _evidence(sound)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
     if g is None:
         return "", False
     if 0 <= now - last < REPEAT_EVERY:
@@ -253,7 +254,10 @@ def session_start(data: dict) -> dict | None:
                 write_atomic(_note_path(sid), json.dumps({"left": ids, "given": [i for i in old.get("given", []) if i in ids]}), shared=True)
         except Exception:  # noqa: BLE001  without a note the rules that did not fit are only not added later
             pass
-    msg, waiting_repeat = _repeat_line(items, project)
+    try:
+        msg, waiting_repeat = _repeat_line(items, project)
+    except Exception:  # noqa: BLE001  one damaged stored remark must not take the approved rules away
+        msg, waiting_repeat = "", False
     if not msg and not waiting_repeat:
         waiting = sum(1 for g in items if g.status == "proposed")
         if waiting and _hint_due():
@@ -347,7 +351,8 @@ def pre_action(data: dict) -> dict | None:
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     if not acts:
         return None
-    if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])) for a in acts):
+    if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])
+                                                                  or a["args"][0] == "review" and any(f.startswith("--a") for f in a["flags"])) for a in acts):
         why = "This command can change which rules are in force or what playbook may read. That is your decision, not the agent's."
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     hits = []
@@ -366,7 +371,7 @@ def pre_action(data: dict) -> dict | None:
         pass
     g, what = hits[0]
     more = f" (and {len(hits) - 1} more rule{'s' if len(hits) > 2 else ''})" if len(hits) > 1 else ""
-    why = f'Your own approved rule asks to check with you before this ({_line(what, 100)}): "{_line(g.text, 300)}"{more}. To change or remove it: `playbook review`.'
+    why = f'Your own approved rule asks to check with you before this ({_line(what, 100)}): "{_line(g.text)}"{more}. To change or remove it: `playbook review`.'
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
 
 

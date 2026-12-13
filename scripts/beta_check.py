@@ -49,9 +49,10 @@ Reply only with a JSON list of objects {"n": number, "asked_for": true or false}
 
 
 def call(model: str, prompt: str) -> list:
-    """The last JSON list in the reply; asked again up to 5 times."""
+    """The last JSON list in the reply; asked again up to 5 times. PLAYBOOK_CHECK_COMMAND names another program that answers a prompt on its input, for tuning."""
+    other = os.environ.get("PLAYBOOK_CHECK_COMMAND")
     for _ in range(5):
-        r = subprocess.run([shutil.which("claude") or "claude", "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config"], input=prompt, capture_output=True,
+        r = subprocess.run([sys.executable, "-X", "utf8", other, model] if other else [shutil.which("claude") or "claude", "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config"], input=prompt, capture_output=True,
                            text=True, encoding="utf-8", cwd=tempfile.gettempdir(), env={k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "PLAYBOOK_HOME")})
         text = r.stdout or ""
         for m in re.finditer(r"\[", text):
@@ -87,7 +88,7 @@ def learn(reader: str) -> None:
     while True:
         got = mcp_server.past_remarks(done, False, drop)
         drop = None
-        if not got["remarks"] and not got.get("to_check"):
+        if not got["remarks"] and not got.get("to_check") and not got.get("repeated"):
             return
         extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "[commands, or empty]"), ("replaces", "[numbers from to_check, or empty]")) if k in takes)
         check = got.get("to_check", [])
@@ -95,7 +96,7 @@ def learn(reader: str) -> None:
                      "Instead of calling `propose_rule`, reply only with a JSON list of {\"text\": rule, \"remark_ids\": [ids]" + extra + "} for the rules, and {\"not_rule\": number} "
                      "for each proposal of to_check to drop; an empty list if there is none."
                      + ("\n\nProposed from earlier batches (to add remarks to one of them, propose it again in the same words):\n" + "\n".join(f"- {r}" for r in said) if said else "")
-                     + "\n\n" + json.dumps({"remarks": got["remarks"], "to_check": check}, ensure_ascii=False))
+                     + "\n\n" + json.dumps({"remarks": got["remarks"], "to_check": check, **({"repeated": got["repeated"]} if got.get("repeated") else {})}, ensure_ascii=False))
         for r in (x for x in reply if isinstance(x, dict) and "text" in x):
             try:
                 args = {k: r[k] for k in ("everywhere", "example", "replaces") if k in takes and r.get(k) not in (None, "", [])}
@@ -107,13 +108,19 @@ def learn(reader: str) -> None:
         done = [x["id"] for x in got["remarks"]]
 
 
+def passage(*a, **k) -> str:
+    from playbook.coding import passage as f
+
+    return f(*a, **k)
+
+
 def decide(model: str) -> tuple[list, list]:
     """The blind judge approves or rejects every proposal. (approved, rejected with the reason)"""
     from playbook.events import read_events, read_guidance, update_guidance
 
     texts = {e.id: (e.text if e.kind == "said" else e.reason) or "" for e in read_events()}
     items = [g for g in read_guidance() if g.status == "proposed"]
-    shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{' '.join(texts.get(i, '').split())[:500]}\"" for i in g.evidence[-10:]) for g in items]
+    shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{passage(' '.join(texts.get(i, '').split()), g.text, 700)}\"" for i in g.evidence[-10:]) for g in items]
     said = judge(model, APPROVE, shown)
     ok = {g.id: bool(said.get(i, {}).get("approve")) for i, g in enumerate(items)}
 
@@ -130,6 +137,8 @@ def given(cwd: str, sid: str, before: list[str]) -> str:
     """What Claude had been given in a session before the next message: the text at its start and what the earlier messages added. The message itself never counts."""
     from playbook import hooks
 
+    given.calls = getattr(given, "calls", 0) + 1  # every replay is a new session: the hook gives a late rule once per session id
+    sid = f"{sid}-{given.calls}"
     parts = [hooks.session_start({"cwd": cwd, "session_id": sid, "hook_event_name": "SessionStart", "source": "startup"})]
     parts += [hooks.prompt({"cwd": cwd, "session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": t}) for t in before]
     return "\n".join(str((p or {}).get("hookSpecificOutput", {}).get("additionalContext", "")) for p in parts if p).strip()
@@ -239,6 +248,89 @@ def made_up(a) -> int:
     return 0
 
 
+# ---- real engineers who publish their logs ------------------------------------------------------------------------------------------------
+
+def newest(sessions: list[dict], most: int = 240) -> list[dict]:
+    """Whole sessions from the newest back, up to `most` typed messages, but never fewer than 4 sessions; of a longer session only its last `most` messages."""
+    out, n = [], 0
+    for s in sorted(sessions, key=lambda s: -s["t"]):
+        if n + len(s["messages"]) > most and len(out) >= 4:
+            break
+        out.append({**s, "messages": [m[:4000] for m in s["messages"][-most:]]})
+        n += len(s["messages"])
+    return out[::-1]
+
+
+def person_repeats(p: dict, work: Path, reader: str, approver: str) -> dict:
+    """Checks 1 and 2 for one person: learn from the first 70% of the sessions, look for repeated instructions in the rest. Runs in its own process."""
+    from claude_sessions import Session
+    from playbook import coding, transcripts
+    from playbook import events as ev
+
+    sessions = newest(p["sessions"])
+    cut = int(len(sessions) * 0.7)
+    folder = lambda s: "/work/" + re.sub(r"\W+", "-", s["project"])  # noqa: E731
+    store(work)
+    if not (work / "learned").exists():
+        for k, s in enumerate(sessions[:cut]):
+            x = Session(work / "claude", cwd=folder(s), sid=f"s{k:03}", start=s["t"])
+            for m in s["messages"]:
+                x.say(m)
+                x.assistant("ok")
+            x.write()
+        transcripts.agree([])
+        coding.scan(False, lambda *_: None)
+        learn(reader)
+        decide(approver)
+        (work / "learned").write_text("yes", encoding="utf-8")
+    rules = [g for g in ev.read_guidance() if g.status in ("approved", "rejected")]
+    older = [(str(i), m) for i, m in enumerate(m for s in sessions[:cut] for m in s["messages"])]
+    said = [(k, n, m) for k, s in enumerate(sessions[cut:], cut) for n, m in enumerate(s["messages"])]
+    standing = []
+    for part in (said[k:k + 40] for k in range(0, len(said), 40)):
+        for x in call(reader, STANDING + "\n\n" + json.dumps([{"id": f"{k}.{n}", "text": m} for k, n, m in part], ensure_ascii=False)):
+            if isinstance(x, dict) and x.get("instruction") and x.get("id") in {f"{k}.{n}" for k, n, _ in part}:
+                standing.append(x)
+    j = judge(approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
+    repeats = sorted((x for i, x in enumerate(standing) if j.get(i, {}).get("already_said")), key=lambda x: tuple(map(int, x["id"].split("."))))[:10]  # no person outweighs the others
+    for x in repeats:
+        k, n = map(int, x["id"].split("."))
+        x["given"] = given(folder(sessions[k]), f"later{k}", sessions[k]["messages"][:n])
+        x["earlier"] = closest(x["instruction"], older, 6)
+    j = judge(approver, COVERED, [f"Instruction: {x['instruction']}\n   Text given before:\n{x['given'] or '(nothing)'}" for x in repeats], 4)
+    for i, x in enumerate(repeats):
+        x["covered"] = bool(j.get(i, {}).get("already_told"))
+    return {"rules": [[g.status, g.scope, g.action, g.count, g.text] for g in rules], "standing": len(standing), "repeats": repeats, "later": len(sessions) - cut}
+
+
+def people(a) -> int:
+    """--data is a folder with one file per person: {"sessions": [{"project", "t", "messages"}]}."""
+    files, work = sorted(Path(a.data).glob("*.json"))[: a.first or None], Path(a.work or tempfile.mkdtemp(prefix="pb_check_"))
+    work.mkdir(parents=True, exist_ok=True)
+
+    def one(f: Path) -> dict | None:
+        out = work / f"{f.stem}.json"
+        for _ in range(3):
+            if out.exists():
+                return json.loads(out.read_text(encoding="utf-8"))
+            r = subprocess.run([sys.executable, "-X", "utf8", __file__, "one-real", "--data", str(f), "--work", str(work / f.stem), "--reader", a.reader, "--approver", a.approver], capture_output=True, text=True, encoding="utf-8")
+            if r.returncode == 0:
+                out.write_text(r.stdout, encoding="utf-8")
+        print(f"one person could not be finished: {r.stderr[-200:]}", file=sys.stderr)
+        return None
+
+    with ThreadPoolExecutor(a.width) as ex:
+        rows = [r for r in ex.map(one, files) if r]
+    rules, repeats = [x for r in rows for x in r["rules"]], [x for r in rows for x in r["repeats"]]
+    yes, n = sum(x[0] == "approved" for x in rules), sum(x["covered"] for x in repeats)
+    print(f"{len(rows)} of {len(files)} people finished. Proposals {len(rules)}, approved by the blind judge {yes} ({yes / max(1, len(rules)):.0%}), {sum(x[0] == 'approved' and x[1] == '*' for x in rules)} of them hold everywhere")
+    print(f"Check 7. Later standing instructions {sum(r['standing'] for r in rows)}, already given before {len(repeats)}, of these covered by an approved rule {n} ({n / max(1, len(repeats)):.0%})")
+    if len(repeats) < 10:
+        print("Check 7 has no result: fewer than 10 repeated instructions were found. That counts as not passed.")
+        return 1
+    return 0 if len(rows) == len(files) else 1
+
+
 # ---- your own sessions --------------------------------------------------------------------------------------------------------------------
 
 def closest(text: str, rows: list[tuple[str, str]], k: int = 25) -> list[str]:
@@ -293,7 +385,7 @@ def mine(a) -> int:
             got = list(ex.map(lambda part: call("sonnet", STANDING + "\n\n" + json.dumps([{"id": e.id, "text": text_of(e)} for e in part], ensure_ascii=False)), parts))
         standing = [x for part in got for x in part if isinstance(x, dict) and x.get("id") in {e.id for e in said}]
         older = [(e.id, text_of(e)) for e in early if text_of(e)]
-        j = judge(a.approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {r[:400]}" for r in closest(x["instruction"], older)) for x in standing], 5)
+        j = judge(a.approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
         for i, x in enumerate(standing):
             x["repeat"] = bool(j.get(i, {}).get("already_said"))
         f.write_text(json.dumps(standing, ensure_ascii=False, indent=0), encoding="utf-8")
@@ -351,7 +443,7 @@ def later_calls(real: Path, wanted: set[str], until: float) -> tuple[list[dict],
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["made-up", "mine", "one"], help="`one` is used by made-up itself")
+    ap.add_argument("what", choices=["made-up", "mine", "people", "one", "one-real"], help="`one` and `one-real` are used by made-up and people themselves")
     ap.add_argument("--data")
     ap.add_argument("--work", help="folder for the working files")
     ap.add_argument("--until", default="2100-01-01T00:00:00Z", help="ignore what came after this moment")
@@ -365,6 +457,11 @@ def main() -> int:
     if a.what == "one":
         print(json.dumps(person_learns(json.loads(Path(a.data).read_text(encoding="utf-8")), Path(a.work), a.reader, a.approver), ensure_ascii=False))
         return 0
+    if a.what == "one-real":
+        print(json.dumps(person_repeats(json.loads(Path(a.data).read_text(encoding="utf-8")), Path(a.work), a.reader, a.approver), ensure_ascii=False))
+        return 0
+    if a.what == "people":
+        return people(a)
     if a.what == "mine" and not a.work:
         ap.error("--work is needed: a private folder for the working files")
     return made_up(a) if a.what == "made-up" else mine(a)

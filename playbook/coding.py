@@ -127,19 +127,27 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
     """`propose`, and for each proposal that says the opposite of an older statement: its id -> the id the older statement's rule has."""
     events = sorted(events, key=lambda e: e.t)
     clusters: list[list[dict]] = []
+    holds: dict[str, list[int]] = defaultdict(list)  # word -> the clusters whose first statement has it: only those can be alike
     for st in _statements(events):
-        for c in clusters:
-            head = c[0]
+        for i in sorted({i for w in st["words"] for i in holds[w]}):
+            head = clusters[i][0]
             if head["s"].negative == st["s"].negative and head["when"] == st["when"] and jaccard(head["words"], st["words"]) >= SAME_WORDS:
-                c.append(st)
+                clusters[i].append(st)
                 break
         else:
+            for w in st["words"]:
+                holds[w].append(len(clusters))
             clusters.append([st])
     # a later statement that says the opposite about the same thing replaces the older one, unless each was said in a project of its own
     where = [None if any(EVERYWHERE.search(x["s"].text) for x in c) or not (known := {x["e"].project for x in c if x["e"].project}) else known for c in clusters]
+    about: dict[str, list[int]] = defaultdict(list)
+    for j, b in enumerate(clusters):
+        for w in b[0]["topic"]:
+            about[w].append(j)
     dropped: dict[int, int] = {}  # index of the replaced cluster -> index of the one that replaces it
     for i, a in enumerate(clusters):
-        for j, b in enumerate(clusters):
+        for j in range(len(clusters)) if a[0]["when"] else sorted({j for w in a[0]["topic"] for j in about[w]}):
+            b = clusters[j]
             if i == j or i in dropped or j in dropped or a[0]["s"].negative == b[0]["s"].negative:
                 continue
             same = (a[0]["when"] and a[0]["when"] == b[0]["when"]) or jaccard(a[0]["topic"], b[0]["topic"]) >= SAME_TOPIC
@@ -166,12 +174,12 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
         if m := EXCEPTION.search(last["s"].text):
             notes.append(f"It has an exception: \"{m.group(0).strip()}\".")
         notes = list(dict.fromkeys(notes))
-        when = last["when"]
+        when = last["when"] if len(last["s"].text) <= ev.MAX_RULE else {}  # a sentence that is shown cut short must not pause: the missing end may narrow it
         for i, j in dropped.items():
             if j == k:
                 old = clusters[i]
                 replaces[gid] = _stable_id("stated", old[0]["s"].negative, old[0]["when"], old[0]["words"])
-        g = Guidance(id=gid, text=last["s"].text[:ev.MAX_TEXT], when=when,
+        g = Guidance(id=gid, text=last["s"].text[:ev.MAX_RULE], when=when,
                      action="ask" if when and c[0]["s"].negative else "tell", scope=scope, scope_name=name, status="proposed", origin="stated", evidence=evs,
                      count=len(evs), first=first_t, last=last["e"].t, note=" ".join(notes))
         out.append(((-g.count, -max(x["strength"] for x in c), -g.last), g))
@@ -243,8 +251,9 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
     def change(items: list[Guidance]) -> None:
         for g in new:
             old = next((o for o in items if o.id == g.id), None) or next(
-                (o for o in items if o.origin == g.origin == "stated" and o.when == g.when and o.action == g.action and set(o.evidence) & set(g.evidence)
-                 and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS), None)
+                (o for o in items if o.origin == g.origin == "stated" and set(o.evidence) & set(g.evidence)
+                 and (o.text[:250] == g.text[:250]  # the same sentence, read again by a newer version that finds another pause in it
+                      or o.when == g.when and o.action == g.action and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS)), None)
             prev = next((o for o in items if o.id == (replaces or {}).get(g.id)), None)
             if prev:
                 g.retires = prev.n
@@ -291,6 +300,10 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
         say("What you agreed to changed while the rules were being proposed, so nothing was stored. Run `playbook scan` again.")
         return 1
     items = merge(*proposals)
+    if transcripts.consent().get("gen") != consent.get("gen"):  # a project was left out in the moment the rules were stored
+        ev.drop_projects(set(transcripts.consent()["excluded"]))
+        say("What you agreed to changed while the rules were being stored. Run `playbook scan` again.")
+        return 1
     waiting = [g for g in items if g.status == "proposed"]
     fresh = [g for g in items if g.id not in before]
     checks = list(getattr(result, "checks", []) or [])
@@ -312,27 +325,57 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     return 0
 
 
-CUE = re.compile(r"\b(?:don'?t|do not|never|no|not|always|use|using|instead|only|prefer|keep|leave|stop|just|want|like|hate|should|must|need|rather|without|before|unless|avoid|hands off|"
-                 r"remember|again|every|each|wait|ask|first|as usual|like last time)\b", re.I)
+BATCH_CHARS = 36000  # Claude Code refuses a tool answer of more than 25,000 tokens
 
 
 def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
-    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED for i in g.evidence}  # a dropped proposal leaves its remark free for another rule
+    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and g.origin != "stated" and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
     with _locked(ev.remarks_path()):
         raw = {} if again else ev.read_json(ev.remarks_path(), {})
         saved = raw.get("seen") if isinstance(raw, dict) else []
         seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
-            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen)}))
+            _write_unlocked(ev.remarks_path(), json.dumps({**(raw if isinstance(raw, dict) else {}), "seen": sorted(seen)}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
-        if text and e.id not in used and e.id not in seen and len(text.split()) >= 4 and (e.kind != "said" or CUE.search(text.replace("\u2019", "'"))):
+        if text and e.id not in used and e.id not in seen and len(text.split()) >= 3:
             rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
-    given = rows[:max(1, min(int(limit), 100))]
+    given, size = [], 0
+    for r in rows[:max(1, min(int(limit), 100))]:
+        size += len(r["said"]) + 120
+        if given and size > BATCH_CHARS:
+            break
+        given.append(r)
     return given, len(rows) - len(given)
+
+
+def repeated(most: int = 60, done: bool = False) -> list[dict]:
+    """Sentences the person typed in two or more sessions in the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
+    so an interrupted reading loses nothing. A reader of hundreds of remarks misses them, counting does not."""
+    found: dict[tuple, list[tuple[Event, str]]] = defaultdict(list)
+    for e in sorted(ev.read_events(), key=lambda e: e.t):
+        if e.kind == "said":
+            for part in re.split(r"(?<=[.!?])\s+", e.text):
+                part = part.strip(" -*")
+                if len(part) <= 400 and len(set(key := tuple(tokens(part)))) >= 2:
+                    found[key].append((e, part))
+    rows = {}
+    for key, said in found.items():
+        n = len({e.session for e, _ in said})
+        if n >= 2:
+            rows[" ".join(key)] = {"said": said[-1][1], "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
+    with _locked(ev.remarks_path()):
+        raw = ev.read_json(ev.remarks_path(), {})
+        raw = raw if isinstance(raw, dict) else {}
+        given, offered = ({k for k in raw.get(name) or [] if isinstance(k, str)} if isinstance(raw.get(name), list) else set() for name in ("repeated", "offered"))
+        given |= offered if done else set()
+        new = sorted((k for k in rows if k not in given), key=lambda k: (-rows[k]["sessions"], -len(rows[k]["said"])))[:most]
+        if new or offered:
+            _write_unlocked(ev.remarks_path(), json.dumps({**raw, "repeated": sorted(given), "offered": new}))
+    return [rows[k] for k in new]
 
 
 NEGATION = re.compile(r"\b(?:never|don'?t|do not|dont|not|no|stop|avoid|without|can'?t|cannot|shouldn'?t|mustn'?t)\b", re.I)
@@ -388,7 +431,7 @@ def _example_act(example: str) -> tuple[dict | None, str]:
 def pause_from_example(text: str, example: str | list[str]) -> tuple[dict, str]:
     """Like `_pause_from_one`, for a rule that names up to 4 acts ("never commit or push"): the words of the other acts do not count as "more than the example shows"."""
     many = list(dict.fromkeys(str(x).strip() for x in ([example] if isinstance(example, str) else example)))[:4]
-    words = {x: {stem(w) for a in [_example_act(x)[0]] if a for w in re.findall(r"[a-z0-9]+", " ".join([a.get("cmd", ""), *a.get("flags", []), *a.get("args", []), a.get("path", "")]).lower())} for x in many}
+    words = {x: {stem(w) for a in [_example_act(x)[0]] if a for w in re.findall(r"[a-z0-9]+", " ".join([a.get("cmd", ""), *a.get("flags", []), a.get("path", "")]).lower())} for x in many}  # not its arguments: "apply on prod or push to prod" narrows both
     found, why = [], ""
     for x in many:
         when, no = _pause_from_one(text, x, set().union(*(w for y, w in words.items() if y != x)))
@@ -467,6 +510,30 @@ def _pause_from_one(text: str, example: str, also: set = frozenset()) -> tuple[d
     return when, ""
 
 
+def passage(text: str, about: str, most: int = 400) -> str:
+    """The part of a long message that is closest to a sentence, so that whoever sees the rule sees where it came from."""
+    text = " ".join(text.split())
+    if len(text) <= most:
+        return text
+    parts, want = re.split(r"(?<=[.!?;])\s+", text), set(tokens(about))
+    parts = [p[k:k + most] for p in parts for k in range(0, len(p), most)]
+    best = max(range(len(parts)), key=lambda i: len(want & set(tokens(parts[i]))))
+    a = b = best
+    while True:
+        grown = [(a - 1, b)] * (a > 0) + [(a, b + 1)] * (b + 1 < len(parts))
+        fit = next(((x, y) for x, y in grown if len(" ".join(parts[x:y + 1])) <= most), None)
+        if fit is None:
+            return " ".join(parts[a:b + 1])
+        a, b = fit
+
+
+def _about_the_same(a: str, b: str) -> bool:
+    """At least half of the words of the shorter sentence are in the other: a rewording, not a second demand from the same message."""
+    sa, sb = (set(tokens(x)) - {"never", "always", "alway", "dont", "not", "no", "avoid", "stop", "use"} for x in (a, b))
+    least = min(len(sa), len(sb))
+    return least > 0 and len(sa & sb) >= max(0.5 * least, min(least, 2))  # one shared word of two says little: "push to main", "push the tags"
+
+
 def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: str | None = None, replaces: list[int] | None = None) -> tuple[Guidance, str]:
     """Store a rule Claude worded from the person's own remarks, as a proposal; (the item, what happened: new, known, widened or rejected).
     `everywhere`: True when it is a habit of the person, False when it is about this code base, None to follow where the remarks were said.
@@ -482,8 +549,9 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     if replaces is not None and not (isinstance(replaces, list) and all(isinstance(n, int) and not isinstance(n, bool) for n in replaces)):
         raise UserError("replaces must be a list of numbers from `to_check`.")
     if replaces:
-        ids = [*ids, *(i for g in ev.read_guidance() if g.n in replaces and _unchecked(g) for i in g.evidence if i not in ids)]
-    text = " ".join(redact(text).split())[:ev.MAX_TEXT]
+        stored = {e.id for e in ev.read_events()}  # a remark of a project that was left out later is gone
+        ids = [*ids, *(i for g in ev.read_guidance() if g.n in replaces and _unchecked(g) for i in g.evidence if i not in ids and i in stored)]
+    text = " ".join(redact(text).split())[:ev.MAX_RULE]
     by_id = {e.id: e for e in ev.read_events()}
     missing = [i for i in ids if i not in by_id]
     if missing:
@@ -499,7 +567,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         mine = (when, action)
         when, _ = pause_from_example(text, example)
         when, action = (when, "ask") if when else mine
-    quote = f"You said on {day(evs[-1].t)}: \"{(evs[-1].text or evs[-1].reason)[:200]}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
+    quote = f"You said on {day(evs[-1].t)}: \"{passage(evs[-1].text or evs[-1].reason, text, 200)}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
     g = Guidance(id=_stable_id("suggested", False, {}, {" ".join(order)}), text=text, when=when, action=action, scope=scope, scope_name=evs[0].project_name if evs and scope != GLOBAL else "",
                  origin="suggested", evidence=[e.id for e in evs], count=max(1, len(evs)), first=evs[0].t if evs else 0.0, last=evs[-1].t if evs else 0.0, note=quote)
     state = ["new"]
@@ -511,10 +579,11 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
             g.id = gone[0].id
             return
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
-        same = next((o for o in items if o.status != "rejected" and (o.id == g.id or (o.text and _same(o.text, text)))
+        same = next((o for o in items if o.status not in ("rejected", ev.DROPPED) and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
-        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence))]
-        swap = max(raw, key=lambda o: jaccard(set(tokens(o.text)), set(order)), default=None)  # one remark can hold two rules: the one that reads most like this
+        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence)
+                                                and _about_the_same(o.text, text))]
+        swap = max(raw, key=lambda o: (o is same, jaccard(set(tokens(o.text)), set(order))), default=None)  # one remark can hold two rules: the one that reads most like this
         for o in raw if replaces else []:
             if o is not swap or same not in (None, swap):
                 o.status = ev.DROPPED
@@ -588,8 +657,8 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
     rows = []
     for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
-        more = [" ".join((by_id[i].text or by_id[i].reason or "").split())[:200] for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
-        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": " ".join(((e.text or e.reason) if e else "").split())[:300]}), "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
+        more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 300) for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
+        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "sessions": ev.spread(g, by_id)[0], "where": _scope_text(g)})
     return rows, dropped, refused
 
 
@@ -729,7 +798,7 @@ def review(ask, say) -> int:
 
 
 def _edit(g: Guidance, ask, say) -> None:
-    text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_TEXT]
+    text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_RULE]
     keep, when = g.action, g.when
     if text and text != g.text and "run" not in g.when:  # the pause follows the new words
         new, old = (next((x.when for x in find(t) if x.when), {}) for t in (text, g.text))

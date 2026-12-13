@@ -19,12 +19,15 @@ from pathlib import Path
 
 from .actions import fits
 from .base import StoreError, _locked, _path, _write_unlocked
+from .security import redact
 
 KINDS = ("said", "approved", "rejected", "answered", "plan_approved", "plan_rejected", "interrupted")
 STATUSES = ("proposed", "approved", "rejected")
 DROPPED = "dropped"  # a proposal the reader found not to be a working rule: out of sight, not rejected by the person, not offered again unchanged
 ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
 MAX_TEXT = 300
+MAX_RULE = 600  # characters of one rule; a phrase that someone types under many messages is often longer than 300, and half of it is another rule
+MAX_SAID = 1500  # of a message the person typed; a longer message often holds several standing demands
 GLOBAL = "*"
 
 events_path = lambda: _path("events.jsonl")  # noqa: E731
@@ -97,7 +100,7 @@ class Event:
     project: str
     kind: str
     project_name: str = ""
-    text: str = ""  # at most MAX_TEXT characters of the person's own words, redacted
+    text: str = ""  # at most MAX_SAID characters of the person's own words, redacted
     acts: list[dict] = field(default_factory=list)  # actions.describe of the call decided on
     reason: str = ""  # what the person typed when rejecting, redacted
     question: str = ""
@@ -156,12 +159,40 @@ def read_events() -> list[Event]:
     return out
 
 
+def _read_again(ids: set[str]) -> None:
+    """These remarks have more text now than when they were given to a reader: give them once more."""
+    with _locked(remarks_path()):
+        raw = read_json(remarks_path(), {})
+        if isinstance(raw, dict) and isinstance(raw.get("seen"), list) and ids & {i for i in raw["seen"] if isinstance(i, str)}:
+            _write_unlocked(remarks_path(), json.dumps({**raw, "seen": [i for i in raw["seen"] if i not in ids]}))
+
+
+def _strings(x):
+    """Every text in a stored value, at any depth."""
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, (list, tuple, dict)):
+        for v in x.values() if isinstance(x, dict) else x:
+            yield from _strings(v)
+
+
 def add_events(new: list[Event]) -> int:
     """Append events whose id is not stored yet; how many were added."""
     path = events_path()
     with _locked(path):
-        have = {e.id for e in read_events()}
+        known = read_events()
+        have = {e.id for e in known}
         fresh = list({e.id: e for e in new if e.id not in have}.values())
+        fuller = {e.id: e for e in new if e.id in have}
+
+        def improves(new: Event, old: Event) -> bool:
+            """A longer excerpt, or one without a secret that an older version did not recognise."""
+            return new.project == old.project and (len(new.text) + len(new.reason) > len(old.text) + len(old.reason) or any(x != redact(x) for x in _strings(asdict(old))))
+
+        better = [fuller[e.id] if e.id in fuller and improves(fuller[e.id], e) else e for e in known]
+        if any(a is not b for a, b in zip(known, better)):  # read again after the person agreed to longer excerpts
+            _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in better))
+            _read_again({b.id for a, b in zip(known, better) if a is not b})
         if fresh:
             old = path.read_bytes() if path.is_file() else b""
             if old and not old.endswith(b"\n"):
@@ -243,10 +274,17 @@ def drop_projects(keys) -> int:
     """Delete the stored events of these projects (the person stopped sharing them) and the rules that came only from them; how many events were removed.
     What the person taught directly stays."""
     path, keys = events_path(), set(keys)
-    gone = {e.id for e in read_events() if e.project in keys}
+    stored = read_events()
+    left, gone = {e.id for e in stored if e.project not in keys}, {e.id for e in stored if e.project in keys}
 
     def change(items: list[Guidance]) -> None:
-        items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and set(g.evidence) <= gone))]
+        items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and not set(g.evidence) & left))]
+        for g in items:
+            if g.evidence and set(g.evidence) & gone:  # it was also said elsewhere: the rule stays, what was said in the left-out project goes
+                g.evidence = [i for i in g.evidence if i not in gone]
+                g.count = max(1, len(g.evidence))
+                if g.origin == "suggested":
+                    g.note = ""
     if guidance_path().is_file():
         update_guidance(change)
     with _locked(path):
@@ -254,6 +292,7 @@ def drop_projects(keys) -> int:
         keep = [e for e in old if e.project not in keys]
         if len(keep) < len(old):
             _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in keep))
+            _read_again(gone)  # let back in later, they are new to the reader
     return len(old) - len(keep)
 
 

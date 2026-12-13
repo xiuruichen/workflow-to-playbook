@@ -18,7 +18,7 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`; strict by default: asks a human when anything needed is missing, thin, unreviewed or out of range; `--policy research` reproduces the published runs) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
 | Engineer beta: log, ingest, learn, review | built (`playbook log`, `ingest`, `learn`, `review`, `agents-md`, `mcp`, `sample`, `data`; the README is now a one-page first run and the research README is `docs/research.md`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
-| Working rules from Claude Code sessions (v0.3.0b2) | built: `connect`, `/playbook:learn`, `review`, hooks, `consult`, `teach` ([claude-code.md](claude-code.md)); tried on the author's sessions only | helps Claude on made-up engineers; did not predict a real person's later choices ([does-it-help.md](does-it-help.md)) |
+| Working rules from Claude Code sessions (v0.3.0b3) | built: `connect`, `/playbook:learn`, `review`, hooks, `consult`, `teach` ([claude-code.md](claude-code.md)); tried on the author's sessions and on public logs of 14 engineers | helps Claude on made-up engineers; did not predict a real person's later choices ([does-it-help.md](does-it-help.md)) |
 | Observability classes | built, heuristic | checked only against planted ground truth |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with eleven amendments |
@@ -78,15 +78,17 @@ The classes O1–O6 ([tacit-knowledge.md](tacit-knowledge.md#observability-class
 
 See [open-questions.md](open-questions.md): the consent and ethics route for anyone other than the researcher, the scope of a first paper, the human-labelled set for H7, and the theme and participant for the pilot.
 
-## Working rules for coding (v0.3.0b2)
+## Working rules for coding (v0.3.0b3)
 
 Built: reading past Claude Code sessions after one yes, with lasting exclusions; only decisions the person made themselves count; rules from word patterns, from repeated rejections, and from Claude reading the person's remarks; approval of each rule; delivery at session start, with a message, as a pause before a matching action, and through `consult`; `teach` for coding habits and training runs; `doctor`.
+
+New since v0.3.0b2: pauses that work when the sentence ends in a full stop and never land on the wanted command, excerpts of 1,500 characters after a new agreement, rules of up to 600 characters, sentences typed in several sessions counted by the program, a left-out project leaves no words behind in shared rules, more kinds of passwords removed, and a test on the public logs of other engineers.
 
 New since v0.3.0b1: Claude drops or rewords proposals that were about the product, merges duplicates and shows the most repeated first; the person is told when they repeat something; 6,000 characters of rules at session start instead of 1,500; up to 4 commands per pause; a bar for the beta label written down before the tests ([beta-bar.md](beta-bar.md)); real Claude Code on Windows, macOS and Linux in CI. A review of every module found 146 mistakes that could be reproduced in v0.3.0b1; those still open are small, and 104 of the fixes have a test of their own.
 
 Next:
 
-0. Cover more of what a person repeats: 3 of 13 in the one real test, where the bar is half ([does-it-help.md](does-it-help.md)). First: where a rule holds, and wording that is too narrow.
+0. Cover more of what a person repeats: 7 of 31 on public logs, where the bar is half ([does-it-help.md](does-it-help.md)). First calibrate the two judges against each other on the tuning half, because they disagree on the same pairs; then find the demands the reader leaves out or words too narrowly. The set-aside engineers are still unread.
 1. Use by two or three engineers outside the project, with their sessions staying on their computers: how many proposals they approve, whether they still use it after two weeks, which pauses annoyed them.
 2. Evidence on choices, not only on stated instructions: the one real test predicted none ([does-it-help.md](does-it-help.md#a3-one-real-person-v030b1)).
 3. A way to notice that an approved rule no longer fits what the person does.

@@ -288,14 +288,16 @@ def _edit_when(s: str) -> dict | None:
         toks = rest.split()
         for k, t in enumerate(toks[:6]):
             tok = t.strip(",;:!?)(\"'").rstrip(".")  # a leading dot is part of the name (.github/, .env)
+            if tok.lower() in ("except", "unless", "but"):
+                return None  # the file after it is the one that may be edited
             if tok.lower() in ("in", "under", "inside", "of", "the", "real", "actual", "anything", "any", "all", "files", "file", "by", "hand", "directly", "that"):
                 continue
             if tok.startswith("/") and not tok.startswith("//") and tok.count("/") >= 2 and not tok.startswith(("/src", "/app")):
                 return None  # outside the project the path is only a file name: too wide
             if tok.startswith("~/"):
                 return None  # a redacted home path: the act's relative path never carries it, so a pause would be dead
-            if re.match(r"^[\w.*@+-]+(?:/[\w.*@+-]+)+/?$", tok) and not FILENAME.match(tok):
-                return {"tool": "edit", "path": tok.rstrip("/") + "/*"}  # a folder: everything under it
+            if re.match(r"^[\w.*@+-]+(?:(?:/[\w.*@+-]+)+/?|/)$", tok) and not FILENAME.match(tok) and tok not in ("./", "../"):
+                return {"tool": "edit", "path": tok.removeprefix("./").rstrip("/") + "/*"}  # a folder: everything under it
             if FILENAME.match(tok):
                 path = tok.removeprefix("./")
                 nxt = toks[k + 1].strip(".,;:!?").lower() if k + 1 < len(toks) else ""
@@ -314,27 +316,50 @@ WIDE = SUBCOMMANDS | {"chmod", "chown", "curl", "ssh"}
 NEUTRAL = {"repo", "repository", "project", "codebase", "command", "commands", "cli", "tool", "package", "manager", "machine", "computer", "laptop", "please", "okay", "permission", "asking", "approval", "dont", "never"}
 
 
+NEGATED = re.compile(r"^(?:please |pls )?(?:no|avoid|stop)\b|(?<![\w-])(?:never|don'?t|do not|not|cannot|\w+n't)\b", re.I)  # not the "stop" of `docker stop` or the "no" of `--no-cache`
+WANTED = re.compile(r"\b(?:use|run|edit|change|push|commit|prefer|always|instead)\b", re.I)
+
+
 def _when(body: str) -> dict:
-    """Conditions on an act, only when the sentence plainly names it; {} when unsure."""
-    s = LEAD.sub("", body).replace("’", "'").strip()
+    """Conditions on the act a sentence forbids; {} when unsure. "Use X, don't use Y" names two acts: the pause must never land on the one that is asked for."""
+    clauses = [c for c in re.split(r"\s*[,;]\s*|\s+(?:and|but)\s+", body.replace("\u2019", "'")) if c]
+    against, wanted = [c for c in clauses if NEGATED.search(c)], [c for c in clauses if not NEGATED.search(c) and WANTED.search(c)]
+    if against and wanted and (when := next((w for c in against if (w := _act_named(c))), None)):
+        return when
+    when = _act_named(body)
+    for c in wanted if when else []:
+        c = re.split(r"\s+(?:instead of|rather than)\s+", c, maxsplit=1)[0]
+        if _act_named("never " + re.sub(r"^.*?\b(?=(?:use|run|edit|change|push|commit)\b)|\s+instead\b", "", c, flags=re.I)) == when:
+            return {}
+    return when
+
+
+def _act_named(body: str) -> dict:
+    """The act in one demand; {} when the sentence does not plainly name it."""
+    s = re.sub(r"(?<=[^\s.])[.!?\u2026]+(?=[\"'`)]*$)", "", LEAD.sub("", body).replace("’", "'").strip())  # the full stop of the sentence is not part of the command ("git add ." keeps its dot)
+    if re.search(r"\b(?:except|other than|apart from|besides)\s+(?:for\s+|in\s+)?`?[\w.-]*[/.]\w", s, re.I):
+        return {}  # a file that may be changed: `when` cannot leave it out
     if REQUIRE.search(s) or re.search(r"\b(?:at the (?:repo )?root|top-?level|root of)\b", s, re.I):
         return {}
     branch, rest = _branch_of(s)
     rest = rest.strip()
-    first = re.split(r"\s+[—–-]\s+|(?<=\w)[.;]\s|;\s|\?\s", rest)[0]  # what follows a dash or a full stop is the reason
+    first = re.split(r"\s+[—–-]\s+|(?<=[\w`/)])[.;]\s|;\s|[?!]\s", rest)[0]  # what follows a dash or a full stop is the reason
     segs = [x.strip() for x in first.split(",") if x.strip()]
     low = rest.lower()
     # "use X, not Y" and "use X instead of Y" prohibit Y: look at what comes after the negation first
-    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) else x for x in segs]
-    segs = [x for x in segs if re.match(r"^(?:not|no|never)\b\s*\w", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no|never)\b\s*\w", x, re.I)] if any(re.match(r"^(?:not|no|never)\b", x, re.I) for x in segs[1:]) else segs
+    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) and not NEGATED.search(re.split(r"\b(?:instead of|rather than)\b", x, maxsplit=1, flags=re.I)[0])
+            else re.split(r"\s+\b(?:instead of|rather than)\s+", x, maxsplit=1)[0] for x in segs]  # "don't use X instead of Y" prohibits X
+    segs = sorted(segs, key=lambda x: not re.match(r"^(?:not|no|never|don'?t|do not)\b\s*[\w-]", x, re.I))  # keeps the order within both kinds
     # an edit of a named file or folder
     if segs:
         edit = None
-        if re.match(r"^(?:not|no|never)\b", segs[0], re.I):
+        if re.match(r"^(?:not|no|never)\b(?!\s+(?:use|run|call)\b)", segs[0], re.I):
             bare = re.sub(r"^(?:not|no|never)\s+", "", segs[0], flags=re.I)
             verb = EDIT_VERB.search(first)
             edit = _edit_when(segs[0]) or (_edit_when(f"{verb[0]} {bare}") if verb else None)
-        edit = edit or _edit_when(first)
+        if not edit:  # "never use X, edit Y instead" asks for that edit: only what is said with the negation counts
+            against = [x for x in segs if NEGATED.search(x)]
+            edit = next((w for x in against or [first] if not re.search(r"\b(?:never|don'?t|do not|not)\s+(?:\w+\s+)?(?:use|run|call)\b", x, re.I) and (w := _edit_when(x))), None)
         if edit and not re.fullmatch(r"\.(?:md|py|js|tsx?|json|ya?ml|txt|sh|toml|lock)", edit["path"]):  # half of a file name
             return {**edit, **({"branch": branch} if branch else {})}
     when = None
@@ -348,7 +373,7 @@ def _when(body: str) -> dict:
         other_program = bool({_clean(t).strip(".,;:`").lower() for t in s.split()} & (PROGRAMS - {"git"}))
         if re.search(r"\bforce[- ]?push", rest, re.I):
             when = {"cmd": "git push", "flag": "--force"}
-        elif (m := re.search(r"--force(?:-with-lease)?(?![\w-])", rest, re.I)) and (branch or re.search(r"\bpush\w*\b", s, re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
+        elif (m := next(iter(sorted(re.finditer(r"--force(?:-with-lease)?(?![\w-])", rest, re.I), key=lambda x: not re.search(r"\b(?:not|no|never|without|instead of|rather than)\s+(?:us(?:e|ing)\s+)?[`'\"]?$", rest[:x.start()], re.I))), None)) and (re.search(r"\bpush\w*\b", next(x for x in re.split(r"[,;]", rest + ",") if m[0] in x), re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
             when = {"cmd": "git push", "flag": m[0].lower()}
         elif m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", rest, re.I):
             when = {"cmd": f"git {m[1].lower()}"}  # "don't push unless I ask": the act itself, not a file or a message
@@ -361,6 +386,8 @@ def _when(body: str) -> dict:
     if any(t not in str(when.get("cmd")) for t in named) or re.search(r"\b(?:ALTER|DROP|DELETE|SELECT|INSERT|UPDATE|TRUNCATE) [A-Z]", first):
         return {}  # the sentence narrows the act to a path or a statement that `when` does not hold
     cmd = str(when.get("cmd", ""))
+    if when == {"cmd": "git"}:
+        return {}  # a pause before every git command is never what was meant
     if cmd and re.search(rf"\b(?:always|only)\s+(?:use|run|call|do)\s+`?{re.escape(cmd)}\b", s, re.I):
         return {}  # "always use rm -i" asks for the act
     if cmd in WIDE and set(when) == {"cmd"} and not branch:  # "never delete services via kubectl" is not about every kubectl call

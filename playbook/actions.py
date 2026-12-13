@@ -29,7 +29,7 @@ VALUE_FLAGS = {"git": {"-C", "-c", "--git-dir", "--work-tree", "--source", "--pa
                "out-file": {"-InputObject", "-inputobject", "-Encoding", "-encoding", "-Width", "-width"}}
 CARRIER_VALUES = {"ssh": {"-b", "-c", "-D", "-e", "-F", "-I", "-i", "-J", "-l", "-L", "-m", "-O", "-o", "-p", "-R", "-S", "-W", "-w"},
                   "docker": {"-e", "--env", "-u", "--user", "-w", "--workdir", "-v", "--volume", "--name", "--network", "--entrypoint", "--hostname", "-h", "--pull", "--platform"},
-                  "uv": {"--with", "--with-requirements", "--with-editable", "--env-file"}, "watch": {"-n", "--interval"}, "srun": {"-n", "--ntasks", "-p", "--partition", "-t", "--time"}}
+                  "uv": {"--with", "--with-requirements", "--with-editable", "--env-file", "--python", "-p", "--extra", "--group", "--index-url", "--directory", "--project", "--package"}, "watch": {"-n", "--interval"}, "srun": {"-n", "--ntasks", "-p", "--partition", "-t", "--time"}}
 WRAPPER_VALUES = {"sudo": {"-u", "-g", "-h", "-p", "-C"}, "xargs": {"-n", "-I", "-P", "-L", "-a", "-d", "-s"}, "timeout": {"-s", "-k"}, "nice": {"-n"}, "env": {"-u", "-C"}}
 CARRIERS = {"uv run", "poetry run", "pipenv run", "hatch run", "conda run", "pnpm exec", "npm exec", "yarn exec", "bundle exec", "srun", "watch", "docker exec", "kubectl exec",
             "docker run", "docker compose exec", "docker compose run"}  # they run another command, given after their own options
@@ -41,7 +41,7 @@ MAX_ACTS, MAX_ARGS = 60, 6
 
 SECRET_ARG = re.compile(r"(?i)(?<![\w-])(--?(?:[a-z]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key))(?:=(?:[ \t]*\\(?:\r?\n|\r)[ \t]*)*|(?:[ \t]|\\(?:\r?\n|\r))+(?!-))(?!\\(?:\r?\n|\r))(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)")  # --password x: the value is dropped
 SECRET_ARG_PS = re.compile(SECRET_ARG.pattern.replace(r"\\(?:\r?\n|\r)", r"\\(?:\r?\n|\r)|`(?:\r?\n|\r)"))
-USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|[ \t]*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
+USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|(?:[ \t]|[\\`]\r?\n)*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
 SET_SECRET = re.compile(r"(?i)(\bconfig(?:ure)?[ \t]+set[ \t]+[^\s;|&]*(?:passw?|token|secret|key)[^\s;|&=]*)(?:[ \t]+|=)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)|(\bpass:)[^\s;|&]+")  # aws configure set NAME value, openssl -pass pass:value
 P_IS_PASSWORD = {"mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump", "sshpass", "docker login", "podman login", "redis-cli"}
 
@@ -347,6 +347,9 @@ def describe(tool: str, tool_input: dict | None, cwd: str = "", branch: str = ""
 KEYS = ("tool", "cmd", "flag", "arg", "path", "branch")
 
 
+SPELLINGS = {(c, a): (b,) for c in ("git push", "git clean", "rm") for a, b in (("-f", "--force"), ("--force", "-f"))} | {("rm", "-r"): ("-R", "--recursive"), ("rm", "-R"): ("-r", "--recursive"), ("rm", "--recursive"): ("-r", "-R")}  # two spellings of one flag
+
+
 def fits(when: dict, act: dict) -> bool:
     """True if `act` meets every condition of `when`. `cmd` also matches its longer forms (`git` fits `git push`), `path`, `arg` and `branch` take
     wildcards (`migrations/*`, `*.lock`). `any` holds several such conditions, one is enough. An unknown key never fits: a rule this version cannot read must not fire."""
@@ -356,6 +359,10 @@ def fits(when: dict, act: dict) -> bool:
         return False
     for k, want in when.items():
         want = str(want)
+        if k in ("cmd", "flag"):
+            want = want.rstrip(".!?")  # v0.3.0b2 and older took the full stop of "never use git push --force." into the flag, so the pause never came
+        if k == "branch" and act.get("cmd") == "git push" and {"--all", "--mirror", "--branches"} & set(act.get("flags", ())):
+            continue  # every branch is pushed
         if k == "cmd":
             want = ALIASES.get(want, want).replace("docker-compose ", "docker compose ")
             if not (want in (act.get("cmd"), act.get("via")) or str(act.get("cmd", "")).startswith(want + " ")):
@@ -364,7 +371,7 @@ def fits(when: dict, act: dict) -> bool:
             if harmless and when.get("flag") not in harmless:
                 return False
         elif k == "flag":
-            if want not in act.get("flags", ()):
+            if not {want, *SPELLINGS.get((act.get("cmd"), want), ())} & set(act.get("flags", ())):
                 return False
         elif k == "arg":
             if not any(fnmatch(a, want) for a in act.get("args", ())):
@@ -372,6 +379,9 @@ def fits(when: dict, act: dict) -> bool:
         elif k == "path":
             p, want = str(act.get("path", "")).lower(), want.lower()  # two of the three systems ignore case in file names
             if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], "*" + want if want.startswith(".") and want.count(".") > 1 else want) or p.startswith(want.rstrip("/*") + "/") or p == want.rstrip("/*")):
+                return False
+        elif k == "branch" and act.get("cmd") == "git push":  # one push can change several branches: git push origin main dev
+            if not any(fnmatch(b, want) for b in [str(act.get(k, "")), *(str(a).lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/") for a in (act.get("args") or [])[1:])]):
                 return False
         elif not fnmatch(str(act.get(k, "")), want):
             return False

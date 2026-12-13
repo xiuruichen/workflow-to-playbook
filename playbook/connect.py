@@ -130,15 +130,10 @@ disable-model-invocation: true
 # Find rules in earlier remarks
 
 1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
-2. Propose a rule with `propose_rule` only when it is something the engineer said or plainly showed, is meant to last beyond the task, is one idea (make two
-   rules of what could be approved and rejected separately), names the exact command, file or style, and makes sense alone months later. Merge remarks that say the same and pass all their ids. What they repeat, on different days or in
-   different sessions, matters most. Leave out wishes about the product being built, instructions for one task, facts about the code, and what any good engineer does anyway.
-   Hard test for each candidate: is it about how the AGENT works (tools, commands, git, files it may touch, tests, code style, how it talks and reports), or about what the PRODUCT
-   does or shows? If it is about the product, its users, screens, texts, prices or data, leave it out, even when it says always, never or must. Do not add a reason or a scope the engineer did not say.
-   Stay close to the remarks. A remark tied to the task of that moment ("for now", "this time", "next", "as before", "just here") is not a rule unless it was said more than once or said to be
-   general. Do not make a rule wider than the engineer said, and do not add claims, examples, tools or reasons they did not say. Said once: a rule only if it plainly states a standing habit.
-   - Good: "Write dates as 2026-01-31 in notes." / "Commit in small steps, one change each." / "Run the tests with `pytest -q`, not `pytest`."
-   - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Write clean code." (any good engineer does)
+2. The answer says in `note` how to read and word the rules: follow it for every batch, and go through every message to its end. Propose a rule with `propose_rule` for every demand
+   about how you should work that the engineer would otherwise have to type again, with the ids of all remarks that ask for it.
+   - Good: "Write dates as 2026-01-31 in notes." / "After a change, format the code and bump the version." / "Run the tests with `pytest -q`, not `pytest`."
+   - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Be careful." (vague)
 3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
    commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
    (one shell command, or `edit PATH`; a list when the rule names several, such as "never commit or push") so Claude Code pauses before it. Give the plainest form: `git push`, `rm notes.txt`. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
@@ -146,7 +141,8 @@ disable-model-invocation: true
    work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
    product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
 5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
-   At the end it returns your own proposals once more in `to_check`: look at each as the engineer will see it, word unclear or too wide ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
+   Then it may return `repeated`: sentences the engineer typed in several sessions. Handle them as `note` says and call it again.
+   At the end it returns your own proposals once more in `to_check`: look at each as the engineer will see it, follow `to_check_note`, word unclear or too wide ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
 6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
    Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.
@@ -237,7 +233,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
         say(f"  ... and {len(projects) - TOP} more: " + ", ".join(p.name + (" [left out]" if _out(p, skip) else "") for p in projects[TOP:]))
     if kept:
         say("Projects you left out earlier stay left out. `playbook connect --include FOLDER` lets one back in.")
-    say("What is stored: short excerpts (at most 300 characters each) of what you typed and of the choices you made, such as approving or rejecting an action, "
+    say("What is stored: short excerpts (at most 1,500 characters of a message you typed, 300 of a choice) of what you typed and of the choices you made, such as approving or rejecting an action, "
         "with passwords and keys removed. They are kept on this computer; Claude sees the rules you approve, and past remarks or decisions when it looks them up. Code and command output are never stored.\n"
         "Claude Code deletes old sessions after 30 days by default, so only the last month is there to learn from.")
     if not yes and not dry_run:
@@ -282,8 +278,9 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     code, text = run(install)
     if code and "already" in text.lower():
         code, text = run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy
-        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "at the latest version", "on the latest version", "is the latest version", "already the latest", "no update")):
-            code = 0
+        if any(w in text.lower() for w in ("up to date", "up-to-date", "at the latest version", "on the latest version", "is the latest version", "already the latest", "no update")):
+            run(["plugin", "uninstall", REF, "--scope", "user"])  # the same version: Claude Code would keep its old copy, which may name another Python or store
+            code, text = run(install)
     if code:
         say(f"Claude Code could not install or update the plugin: {last_line(text)}\nRun this yourself, then `playbook connect` again:\n  claude {' '.join(install)}")
         return 1

@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .actions import describe
 from .base import _locked, _write_unlocked, home
-from .events import MAX_TEXT, Event, asked_path, drop_projects, project_chain, project_key, project_name, project_of, read_json, repo, sources_path
+from .events import MAX_SAID, MAX_TEXT, Event, asked_path, drop_projects, project_chain, project_key, project_name, project_of, read_json, repo, sources_path
 from .security import redact
 
 MAX_LINE = 64 * 1024 * 1024  # a longer line is skipped and counted
@@ -142,7 +142,7 @@ def consent() -> dict:
     files = raw.get("files")
     excluded = raw.get("excluded")
     out = {"agreed": raw.get("agreed") is True, "excluded": [str(k) for k in excluded] if isinstance(excluded, list) else [], "files": files if isinstance(files, dict) else {},
-            "gen": str(raw.get("gen") or "")}
+            "gen": str(raw.get("gen") or ""), "excerpt": MAX_SAID if raw.get("excerpt") == MAX_SAID else MAX_TEXT}  # an agreement given to v0.3.0b2 or older was for 300 characters
     return {**out, "damaged": True} if damaged else out
 
 
@@ -164,6 +164,8 @@ def agree(excluded: list[str] | None = None) -> None:
         now.update({str(k) for k in excluded or []})
         if set(d["excluded"]) - now:
             d["files"] = {}  # a project is let back in: read from the start again (decisions already stored are recognised by their id)
+        if d["excerpt"] != MAX_SAID:
+            d["files"], d["excerpt"] = {}, MAX_SAID  # longer excerpts were agreed to now: read the sessions again
         d["agreed"], d["excluded"], d["gen"] = True, sorted(now), secrets.token_hex(4)
 
     _save(go)
@@ -176,6 +178,9 @@ def agree(excluded: list[str] | None = None) -> None:
 
 def withdraw() -> None:
     """Stop reading. The saved offsets go too. The projects left out are remembered, so connecting again does not quietly read them."""
+    if consent().get("damaged"):
+        return  # a damaged file counts as not agreed; writing it again would hide that the left-out projects were lost
+
     def go(d):
         d["agreed"], d["files"], d["gen"] = False, {}, secrets.token_hex(4)
 
@@ -201,20 +206,26 @@ def _own_data(x):
 
 def short(text: str, limit: int = MAX_TEXT) -> str:
     """Redacted, whitespace-tidy, at most `limit` characters; a longer text keeps the sentences that carry a preference first, in their original order."""
-    text = re.sub(r"\s+", " ", _own(text)).strip()
+    lines = [x for x in (re.sub(r"\s+", " ", x).strip() for x in _own(text).splitlines()) if x]
+    text = _own(joined := " ".join(lines))  # once more: a secret can be split over two lines
     if len(text) <= limit:
         return text
-    parts = [s for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", text, flags=re.I) if s]  # "Never push. Unless I say so." is one rule
+    if text != joined:
+        lines = [text]
+    parts = [s for x in lines for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", x, flags=re.I) if s]
+    for i in range(len(parts) - 1, 0, -1):
+        if re.match(r"(?:[-*\u2022]\s*)?(?:unless|except|otherwise)\b", parts[i], re.I):  # on a line of its own it still belongs to the rule before it
+            parts[i - 1] += " " + parts.pop(i)  # "Never push. Unless I say so." is one rule
     left, picked = limit, set()
     for want in (True, False):
         for i, s in enumerate(parts):
             if bool(PREFER.search(s)) == want and len(s) + (1 if picked else 0) <= left:
                 picked.add(i)
                 left -= len(s) + (1 if len(picked) > 1 else 0)
-    if not picked:
+    if not picked or not any(i in picked for i, s in enumerate(parts) if PREFER.search(s)) and any(PREFER.search(s) for s in parts):
         first = next((s for s in parts if PREFER.search(s)), parts[0])
         return first[:limit - 1].rstrip() + "…"
-    return " ".join(parts[i] for i in sorted(picked))
+    return _own(" ".join(parts[i] for i in sorted(picked)))[:limit]
 
 
 def persons_words(content) -> str:
@@ -301,6 +312,7 @@ def _proposer_state(proposer) -> dict:
 
 class _File:
     """What is carried while one file is read."""
+    limit = MAX_TEXT  # characters kept of a typed message: what the person agreed to
 
     def __init__(self, path: str, cwd: str, pending: dict, asked: dict, excluded: set, scan: Scan, proposer):
         self.path, self.cwd, self.pending, self.asked, self.excluded, self.scan, self.proposer = path, cwd, pending, asked, excluded, scan, proposer
@@ -391,7 +403,7 @@ class _File:
                 else:
                     self.answered(row, res, use, ids)
             elif denied:
-                self.event(row, ids(0), "plan_rejected" if plan else "rejected", use, acts=acts, reason=short(str(at("userFeedback") or "")))
+                self.event(row, ids(0), "plan_rejected" if plan else "rejected", use, acts=acts, reason=short(str(at("userFeedback") or ""), self.limit))
             elif accepted:
                 self.event(row, ids(0), "plan_approved" if plan else "approved", use, acts=acts)
 
@@ -408,7 +420,7 @@ class _File:
             return
         text = persons_words(content)
         if text and not text.startswith(("<", "/", "!", "[Request interrupted")) and not COMMAND.match(text):
-            self.event(row, 0, "said", text=short(text))
+            self.event(row, 0, "said", text=short(text, self.limit))
 
     def answered(self, row: dict, res, use: str, ids=lambda n: n) -> None:
         if not isinstance(res, dict):
@@ -557,6 +569,7 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
             todo.append((path, size, mtime, off, saved))
     total, done = sum(t[1] - t[3] for t in todo), 0
     touched: set[str] = set()
+    limit = consent()["excerpt"]
     for path, size, mtime, off, saved in todo:
         if deadline is not None and time.monotonic() >= deadline:
             scan.finished = False
@@ -568,7 +581,7 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
             st = _clean_proposer(sess.get("proposer"))
             proposer.shown, proposer.run, proposer.rows, proposer.t = st.get("shown", {}), st.get("run", ""), st.get("rows", 0), st.get("t", 0.0)
         f = _File(path, cwd, _clean_pending(sess.get("pending")), asked, excluded, scan, proposer)
-        f.mtime = mtime
+        f.mtime, f.limit = mtime, limit
         before = scan.lines
         try:
             new_off, end = _read_file(path, off, f, deadline, progress, done, total)

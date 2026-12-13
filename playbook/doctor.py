@@ -62,9 +62,9 @@ def _newest_session(root: Path, excluded=()) -> Path | None:
     if excluded:
         from . import events, transcripts
 
-        head_cwd, chain = getattr(transcripts, "_head_cwd", None), events.project_chain
+        head_cwd, chain = transcripts._head_cwds, events.project_chain
     for _, f in sorted(found, key=lambda x: -x[0]):
-        if head_cwd and (cwd := head_cwd(f)) and chain(str(cwd)) & excluded:
+        if head_cwd and ((cwds := head_cwd(str(f))) == [] or any(chain(str(c)) & excluded for c in cwds)):  # a file whose folder is not known is not opened either
             continue
         return f
     return None
@@ -81,7 +81,7 @@ def _recognised(path: Path) -> bool | None:
                 complete = True
             try:
                 row = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if isinstance(row, dict) and row.get("type") in ("user", "assistant") and "sessionId" in row and isinstance(row.get("message"), dict):
                 return True
@@ -116,14 +116,16 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
     try:
         if not h.is_dir():
             raise FileNotFoundError
+        damaged = "events.jsonl"
         n_events = len(events.read_events())
+        damaged = "guidance.json"
         items = events.read_guidance()
         n_prop, n_appr = sum(g.status == "proposed" for g in items), sum(g.status == "approved" for g in items)
         line(True, "stored files", f"{n_events} decisions, {n_prop} proposed rules, {n_appr} approved rules")
     except FileNotFoundError:
         line(False, "stored files", "not created yet", "Run `playbook connect`")
     except (StoreError, OSError, ValueError, RecursionError) as exc:
-        line(False, "stored files", f"cannot be read ({type(exc).__name__})", "Run `playbook scan --again`; if it persists move guidance.json and events.jsonl out of the store folder")
+        line(False, "stored files", f"{damaged} cannot be read ({type(exc).__name__})", f"Run `playbook scan --again`; if it persists move only {damaged} out of the store folder" + (" (it holds your approved rules, so keep the copy)" if damaged == "guidance.json" else ""))
     try:
         from . import transcripts
 
@@ -149,7 +151,7 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
             problem = ("the Python it points to no longer exists" if missing else "it uses another Python than this one" if cmds != {sys.executable} else "the PreToolUse entry does not invoke pre-action" if not any(ev == "PreToolUse" and "pre-action" in (e.get("args") or []) for ev, e in named)
                        else "it points to another store folder than this one" if bad_store else "")
             line(not problem, "plugin folder", f"{tilde(plugin)}, same Python and store" if not problem else problem, "Run `playbook connect` again")
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
             line(False, "plugin folder", "hooks.json cannot be read", "Run `playbook connect` again")
     else:
         line(False, "plugin folder", "not built", "Run `playbook connect`")

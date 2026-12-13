@@ -25,6 +25,28 @@ How it is run:
 - **Check 1, resuming.** The script stopped twice before it gave a result for check 1: once on a wrong import, once when the computer ran low on memory. A continued run keeps the rules that were already approved, it does not learn again.
 - **Check 3, resuming.** The run on the 30 engineers stopped after 20 of them when the usage limit of the account was reached. The 8 that were half done were started again from the beginning with the same code, and the last 2 followed. No answers to questions had been asked for before the stop.
 
+## The bar for v0.3.0b3
+
+Written on 13 December 2026, after v0.3.0b2 failed check 1 (3 of 13) and before anything new was measured.
+
+- **The six checks and their limits stay as they are, and all of them are run again on the final code.** What passed for v0.3.0b2 does not carry over.
+- **Check 1 is run again on the same person and the same split.** This is run 2. The misses of run 1 were read before the fixes, so a better number is optimistic, and it is published with this remark. There are at most 2 runs on this split; after that only newer sessions count.
+- **Check 7 is added, and it also has to pass: real engineers who had nothing to do with this project.** Some engineers publish the logs of their chats with a coding agent in public repositories. Their logs are split by person. One half is used for tuning. The other half is set aside by a fixed rule (below) before anyone looks at it, and is used once. Per person the logs are split by time at 70%, as in check 1, with the same definitions and judges. Pass: at least 50% of the repeated standing instructions of the set-aside people together are covered by an approved rule, and at least 75% of all proposals are approved.
+- **Who is set aside.** A person is the owner of the repository. The SHA-256 of `playbook-b3:` and the owner's name in lower case is even in its last hexadecimal digit: tuning. Odd: set aside.
+- **Who is used.** Logs in English with at least 4 sessions and 20 typed messages in total. If fewer than 10 set-aside repeats are found, check 7 has no result and counts as not passed.
+- **How many.** Added after the logs were downloaded and counted, before any set-aside log was read: 112 people qualify (55 for tuning, 57 set aside), too many to read all with Claude. Used are the 24 set-aside people whose SHA-256 (the same one as above) comes first in alphabetical order. From each person only the newest whole sessions count, up to 240 typed messages, but never fewer than 4 sessions, and of a session with more than 240 messages only the last 240. A message longer than 4,000 characters is cut there.
+- **What is not typed is taken out.** Added after trial runs on the tuning half, before any set-aside log was read: the logs also hold text that nobody typed, such as the ready-made prompts of an editor's buttons and the files of commands and skills. A program removes slash commands, skill and command files, and every line of 40 characters or more that appears in the logs of 3 or more people. The numbers of people are counted after that.
+- **No person outweighs the others.** At most 10 repeated instructions per person count, the first ones in time. One tuning person had 68, nearly all the same ready-made prompt.
+- **Privacy.** These are other people's words, although they are public. The logs are not committed, and only totals are published, without names or quotes.
+- Tuning on the author's sessions uses only the first part (learning from its earlier sessions, testing on its later ones).
+
+Added on 13 December, about noon, before any set-aside log was read:
+
+- **The limits of "How many" were written out.** "At least 4 sessions" and "the last 240 messages of a longer session" were in the script but not in this text.
+- **A fault in the replay was fixed.** Two repeats in the same later session were replayed under one session number. The hook gives a late rule only once per session, so the second repeat missed it. Every replay is now a session of its own. Run 1 of check 1 had this fault too, so its 3 of 13 may be slightly low.
+- **Run 1 and run 2 of check 1 are not comparable one to one.** v0.3.0b2 stored at most 300 characters of a message, v0.3.0b3 stores 1,500. Run 2 may therefore also find more later instructions.
+- **v0.3.0b3 was not put to the final tests.** On the tuning half of check 7 it covered 23% of the repeats, see [does it help?](does-it-help.md), so it could not pass. The logs of the set-aside engineers, run 2 of check 1 and the 30 set-aside made-up engineers were kept unread for a version that has a chance. Checks that were not run count as not passed, and v0.3.0b3 is a preview.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.

@@ -328,9 +328,9 @@ def test_git_dash_c_does_not_use_this_projects_branch(store, monkeypatch, capsys
 
 def test_a_shorter_rule_still_fits_after_a_long_one_that_did_not(store):
     """The text stopped at the first rule that did not fit, dropping shorter ones that would have."""
-    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(25)] + [rule("s", "short rule", last=1)]
+    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(40)] + [rule("s", "short rule", last=1)]
     text = hooks.session_text(items, events.GLOBAL)
-    assert "short rule" in text and 0 < text.count("x" * 290) < 25 and "more:" in text and len(text) <= hooks.MAX_CONTEXT
+    assert "short rule" in text and 0 < text.count("x" * 290) < 40 and "more:" in text and len(text) <= hooks.MAX_CONTEXT
 
 
 def test_a_torn_pause_note_does_not_block_later_notes(store):

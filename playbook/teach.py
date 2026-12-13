@@ -107,7 +107,7 @@ def parse(text: str, known_names: list[str] | None = None):
         return {"kind": "question", "question": "What is the rule? Say it in one sentence."}
     then, at = next(((label, m.start()) for label, rx in THEN if (m := rx.search(t)) and m.start() < 40), (None, 0))
     # "never stop during warmup" says to leave the run alone then: a negation before the verb turns stop/restart into "leave alone", never into the verb itself
-    negated = then in ("stop", "restart") and re.search(r"\b(?:never|don'?t|do not|not|no)\s+(?:\w+\s+){0,4}$", t[:at], re.I)
+    negated = then in ("stop", "restart") and re.search(r"\b(?:never|don'?t|do not|not|no|cannot|(?:should|must|need)n't)\s+(?:\w+\s+){0,4}$", t[:at].replace("\u2019", "'"), re.I)
     if negated:
         then = NONE
     run_words = bool(re.search(r"\d|\b(?:run|training|epoch|loss|spikes?|gpu|batch|lr|warm\w*|checkpoint)\b" + ("" if negated else r"|\b(?:stop at|restart)\b"), t, re.I))
@@ -170,7 +170,7 @@ def teach(text: str, yes: bool, project, ask, say) -> int:
         s = parsed["stated"]
         when, action, words = s.when, s.action, s.text.lower()
     said = str(text).strip() if parsed["kind"] == "run" else parsed["stated"].text
-    g = Guidance(id="g-" + hashlib.sha256((words + key).encode()).hexdigest()[:10], text=" ".join(redact(said).split())[:ev.MAX_TEXT], when=when, action=action,
+    g = Guidance(id="g-" + hashlib.sha256((words + key).encode()).hexdigest()[:10], text=" ".join(redact(said).split())[:ev.MAX_RULE], when=when, action=action,
                  scope=key, scope_name=name, status="approved", origin="taught", count=1, first=now, last=now, edited=True, note="You taught this yourself.")
 
     def change(items):
