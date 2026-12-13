@@ -259,3 +259,12 @@ def test_huge_input_is_ignored(store):
     put([PUSH])
     p, ms = spawn("pre-action", b'{"tool_name":"Bash","tool_input":{"command":"git push ' + b"a " * 2_100_000 + b'"}}', store)
     assert p.returncode == 0 and p.stdout == b"" and p.stderr == b"" and ms < 5000
+
+
+def test_a_busy_lock_never_loses_the_pause(store):
+    from playbook import base
+    put([rule("g3", "Ask before any push.", action="ask", when={"cmd": "git push"})])
+    data = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "cwd": str(store), "tool_use_id": "t"}).encode()
+    with base._locked(events.asked_path()):  # another process holds the lock
+        p, ms = spawn("pre-action", data, store)
+    assert json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask" and ms < 1500

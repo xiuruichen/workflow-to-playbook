@@ -22,13 +22,13 @@ from pathlib import Path
 
 from . import events
 from .actions import describe, show
-from .base import _append_lines, _locked, home, write_atomic
+from .base import UserError, _append_lines, home, write_atomic
 
 MAX_STDIN = 4_000_000
 MAX_CONTEXT = 1500
 LOG_CAP = 50_000
 SCAN_EVERY = 60  # seconds between background scans, unless forced
-SCAN_STALE = 600  # a scan lock older than this belongs to a process that died
+SCAN_STALE = 300  # a scan lock older than this belongs to a process that died
 HINT_EVERY = 86_400
 
 HEAD = "This engineer has approved these working rules, taken from their own past decisions:"
@@ -150,6 +150,45 @@ def session_start(data: dict) -> dict | None:
 
 # ---- pre-action --------------------------------------------------------------------------------------------------------------------------
 
+def _note_pause(path: Path, line: str, wait: float = 0.3) -> None:
+    """Append under the same lock file the other writers use, but give up after `wait` seconds: base._locked waits up to 15 s and Claude Code kills this hook
+    after 5, which would lose the pause itself. A pause with no note is better than no pause."""
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    os.lseek(fd, 0, 0)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    return
+                time.sleep(0.02)
+        try:
+            _append_lines(path, [line])
+        finally:
+            if os.name == "nt":
+                import msvcrt
+
+                os.lseek(fd, 0, 0)
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def pre_action(data: dict) -> dict | None:
     cwd = str(data.get("cwd") or "")
     acts = describe(str(data.get("tool_name") or ""), data.get("tool_input"), cwd, branch_of(cwd))
@@ -159,9 +198,7 @@ def pre_action(data: dict) -> dict | None:
     if not hits:
         return None
     try:
-        path = events.asked_path()
-        with _locked(path):
-            _append_lines(path, [json.dumps({"id": str(data.get("tool_use_id") or "")[:80], "g": [g.id for g in hits], "t": time.time()})])
+        _note_pause(events.asked_path(), json.dumps({"id": str(data.get("tool_use_id") or "")[:80], "g": [g.id for g in hits], "t": time.time()}))
     except Exception:  # noqa: BLE001  not being able to note the pause must not remove the pause
         pass
     rules = "; ".join(f'"{_line(g.text, 200)}"' for g in hits[:3])
@@ -194,10 +231,8 @@ def prompt(data: dict) -> dict | None:
             out += [f"  {g.n}. {_line(g.text)}" for g in wait[:30]]
             out += [f"Approved rules ({len(live)}):" if live else "No rules are approved yet."]
             out += [f"  {g.n}. {_line(g.text)}" for g in live[:30]]
-    except events.StoreError:
-        raise
     except Exception as exc:  # noqa: BLE001
-        if type(exc).__name__ != "UserError":
+        if not isinstance(exc, UserError):
             raise
         out.append(str(exc))  # a UserError is already a plain sentence made for this person
     return {"decision": "block", "reason": "\n".join(out) or "Done."}
