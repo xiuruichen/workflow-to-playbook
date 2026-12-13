@@ -13,14 +13,14 @@ You need Python 3.10 or newer and [Claude Code](https://claude.com/claude-code).
 With [uv](https://docs.astral.sh/uv/), on any system:
 
 ```
-uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl
+uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b2/workflow_to_playbook-0.3.0b2-py3-none-any.whl
 ```
 
 Without uv, on Windows PowerShell:
 
 ```powershell
 python -m venv $HOME\playbook-env
-& $HOME\playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl
+& $HOME\playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b2/workflow_to_playbook-0.3.0b2-py3-none-any.whl
 Set-Alias playbook $HOME\playbook-env\Scripts\playbook.exe   # for this window; repeat it in a new one
 ```
 
@@ -28,7 +28,7 @@ Without uv, on macOS or Linux:
 
 ```bash
 python3 -m venv ~/playbook-env
-~/playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl
+~/playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b2/workflow_to_playbook-0.3.0b2-py3-none-any.whl
 alias playbook=~/playbook-env/bin/playbook   # for this window; add it to your shell profile to keep it
 ```
 
@@ -109,5 +109,5 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 - [How it works with Claude Code](docs/claude-code.md): files, hooks, pauses.
 - [Does it help?](docs/does-it-help.md) What was tested, on whom, and what is still open.
 - [Research write-up](docs/research.md), [results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
-- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl"`.
+- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b2/workflow_to_playbook-0.3.0b2-py3-none-any.whl"`.
 - MIT license ([LICENSE](LICENSE)).
