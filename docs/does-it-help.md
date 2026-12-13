@@ -10,14 +10,14 @@ The bar was written down before the tests: [beta-bar.md](beta-bar.md). These are
 
 | # | Check | Bar | Result |
 |---|---|---|---|
-| 1 | Repeated instructions of one real person that an approved rule covers | at least 50% | **not measured**: the test was stopped before it gave a result |
+| 1 | Repeated instructions of one real person that an approved rule covers | at least 50% | **3 of 13 (23%), not met** |
 | 2 | Proposals a blind judge approves (real person, first part) | at least 75% | **8 of 10 (80%)**, met |
 | 3 | Right answers of Claude Haiku on 30 new made-up engineers | at least 85%, and 15 points above no rules | **92.1%, 15.3 points above** 76.9%, met, the second part narrowly |
-| 4 | Wrong pauses in that person's later sessions | at most 1 per 10 sessions | **not measured**, same reason |
+| 4 | Wrong pauses in that person's later sessions | at most 1 per 10 sessions | 0 wrong, met: 1 pause in 6,389 commands and edits of 6 sessions, and it was right |
 | 5 | Real Claude Code on Windows, macOS and Linux | all pass | met: in CI on all three systems with a scripted stand-in for the model, and on Windows with real models (A5) |
 | 6 | No serious open bug after an independent check, CI passes | none open | an independent check (by an AI agent) found none of high severity; the six smaller problems it reproduced are fixed |
 
-Because checks 1 and 4 have no result, v0.3.0b2 is a preview and not a beta. The prediction of choices, which the bar also wants published, was not measured again either: the last result is in A3.
+**Check 1 failed, so v0.3.0b2 is a preview and not a beta.** The person gave 33 standing instructions in the later sessions and had given 13 of them before. An approved rule already said the same for 3. Two reasons are visible: a rule learned in one project was limited to it although the person asked the same in another, and some rules were worded more narrowly than what the person said later. The answers were not judged again. These later sessions have now been read in detail, so a fair new test needs newer sessions. Checks 1 and 4 finished after the release; its package still says that they were not measured. Only one pause in 6 sessions also means that pauses did little for this person. The prediction of choices, which the bar also wants published, was not measured again either: the last result is in A3.
 
 Rules were judged blind by Claude Haiku. More from the 30 made-up engineers (check 3 counts 471 of 480 questions; two readings by another model found the other 9 undecided by the habit):
 

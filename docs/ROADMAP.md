@@ -86,6 +86,7 @@ New since v0.3.0b1: Claude drops or rewords proposals that were about the produc
 
 Next:
 
+0. Cover more of what a person repeats: 3 of 13 in the one real test, where the bar is half ([does-it-help.md](does-it-help.md)). First: where a rule holds, and wording that is too narrow.
 1. Use by two or three engineers outside the project, with their sessions staying on their computers: how many proposals they approve, whether they still use it after two weeks, which pauses annoyed them.
 2. Evidence on choices, not only on stated instructions: the one real test predicted none ([does-it-help.md](does-it-help.md#a3-one-real-person-v030b1)).
 3. A way to notice that an approved rule no longer fits what the person does.
