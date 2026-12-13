@@ -95,7 +95,6 @@ class Model:
         for mark, cmd in MARKS.items():
             if cmd and mark in text and "Bash" in names:
                 return {"tool": "Bash", "input": {"command": cmd, "description": "push"}}
-            print(f"  [model] no plan: tools={sorted(n for n in names if n and ('playbook' in n or 'Search' in n or 'consult' in n))} bash={'Bash' in names} last role={last.get('role')} text={text[:80]!r} content={json.dumps(last.get('content'))[:300]}", flush=True)
         return {"text": "ok"}
 
     def reply(self, body: dict) -> list[bytes]:
@@ -233,6 +232,101 @@ def prepare_config(config: Path, work: Path) -> None:
              "hasTrustDialogAccepted": True, "bypassPermissionsModeAccepted": False, "lastOnboardingVersion": "2.1.346", "hasSeenTasksHint": True,
              "projects": {str(work): {"hasTrustDialogAccepted": True, "allowedTools": [], "hasCompletedProjectOnboarding": True}, str(work).replace("\\", "/"): {"hasTrustDialogAccepted": True, "allowedTools": [], "hasCompletedProjectOnboarding": True}}}
     (config / ".claude.json").write_text(json.dumps(state), encoding="utf-8")
+
+DRIVER = r"""
+import json, os, re, sys, threading, time
+import pyte
+
+job = json.load(open(sys.argv[1], encoding="utf-8"))
+ROWS, COLS = 45, 150
+screen = pyte.Screen(COLS, ROWS)
+stream = pyte.Stream(screen)
+lock = threading.Lock()
+alive = [True]
+
+if os.name == "nt":
+    import winpty
+    proc = winpty.PtyProcess.spawn(job["argv"], cwd=job["cwd"], env=job["env"], dimensions=(ROWS, COLS))
+    def read():
+        return proc.read(65536)
+    def write(t):
+        proc.write(t)
+    def stop():
+        try:
+            proc.terminate(force=True)
+        except Exception:
+            pass
+else:
+    import pty, signal, struct, fcntl, termios
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(job["cwd"])
+        os.execvpe(job["argv"][0], job["argv"], job["env"])
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+    def read():
+        data = os.read(fd, 65536)
+        if not data:
+            raise EOFError
+        return data.decode("utf-8", "replace")
+    def write(t):
+        os.write(fd, t.encode())
+    def stop():
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+def pump():
+    while alive[0]:
+        try:
+            chunk = read()
+        except Exception:
+            break
+        with lock:
+            stream.feed(chunk)
+threading.Thread(target=pump, daemon=True).start()
+
+def text():
+    with lock:
+        return "\n".join(l.rstrip() for l in screen.display).strip()
+
+def wait_for(pattern, secs):
+    end = time.time() + secs
+    while time.time() < end:
+        t = text()
+        if re.search(pattern, t, re.S):
+            return t
+        time.sleep(0.3)
+    return None
+
+out = {"ready": False, "question": None, "after": None, "start": None}
+try:
+    # ready: the input box is drawn (a line with the prompt marker) and the screen stopped changing
+    ready = wait_for(r"(^|\n)\s*[>\u276f]|\? for shortcuts", 60)
+    time.sleep(2)
+    out["ready"] = ready is not None
+    out["start"] = text()
+    # first-start screens we may still meet: answer the usual default (Enter) once
+    for _ in range(3):
+        if re.search(r"Do you trust|trust this folder|Press Enter to continue|Use this API key|Choose the text style", text()):
+            write("\r"); time.sleep(1.5)
+    write(job["message"]); time.sleep(0.7); write("\r")
+    q = wait_for(r"Do you want|proceed\?|\d\.\s+No", 60)
+    out["question"] = q
+    if q:
+        time.sleep(1)
+        out["question"] = text()
+        want = job["answer"]
+        m = re.search(r"(\d)\.\s+(Yes|No)\b" if want == "yes" else r"(\d)\.\s+No\b", out["question"])
+        write(m.group(1) if m else ("\r" if want == "yes" else "\x1b"))
+        wait_for(r"done|\bfatal\b|doesn't want|rejected|denied|interrupted", 40)
+        time.sleep(2)
+        out["after"] = text()
+finally:
+    alive[0] = False
+    stop()
+json.dump(out, open(job["out"], "w", encoding="utf-8"))
+"""
 
 
 # ---- the check ---------------------------------------------------------------------------------------------------------------------------------
@@ -382,6 +476,51 @@ class Check:
             after = self.pb("rules")
             self.ok("(e) the rule is approved now", re.search(rf"\nApproved:.*?\n\s*{num}\. +never commit to main", after, re.I | re.S) is not None, after[-500:])
 
+    def pty_python(self) -> str:
+        """A separate temporary environment with the terminal tools (pywinpty on Windows, pyte for reading the screen); never part of the package."""
+        venv = self.tmp / "ptyenv"
+        subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, capture_output=True)
+        py = str(venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+        pkgs = ["pyte"] + (["pywinpty"] if os.name == "nt" else [])
+        p = subprocess.run([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", *pkgs], capture_output=True, text=True, timeout=300)
+        if p.returncode:
+            raise Failed("could not install the terminal tools: " + p.stderr[-300:])
+        (self.tmp / "driver.py").write_text(DRIVER, encoding="utf-8")
+        return py
+
+    def ask_in_terminal(self, py: str, answer: str) -> tuple[dict, list[dict]]:
+        job = {"argv": claude_cmd(self.exe, ["--permission-mode", "default"]), "cwd": str(self.work), "env": self.env, "message": "MARK-PUSH-MAIN please push", "answer": answer, "out": str(self.tmp / f"screen-{answer}.json")}
+        (self.tmp / f"job-{answer}.json").write_text(json.dumps(job), encoding="utf-8")
+        before = len(self.model.count())
+        p = subprocess.run([py, str(self.tmp / "driver.py"), str(self.tmp / f"job-{answer}.json")], capture_output=True, text=True, timeout=300)
+        if p.returncode:
+            raise Failed("terminal driver failed: " + (p.stderr or p.stdout)[-600:])
+        self.last_new = self.model.count()[before:]
+        return json.loads(Path(job["out"]).read_text(encoding="utf-8")), self.last_new
+
+    def interactive(self) -> None:
+        """The question as a person sees it: default permission mode, the rule's reason on the screen, "no" stops the command, "yes" runs it."""
+        self.say("interactive: a pseudo-terminal, default permission mode")
+        self.run(self.cmd_pb("connect", "--yes"))
+        self.pb("teach", "--yes", RULE)
+        py = self.pty_python()
+        for answer in ("no", "yes"):
+            out, _ = self.ask_in_terminal(py, answer)
+            self.say(f"[{answer}] ready={out['ready']}; screen at the question:\n" + (out["question"] or out["start"] or "(none)")[-1500:])
+            self.ok(f"(interactive) the first-start screens are passed and the prompt is ready ({answer})", out["ready"], (out["start"] or "")[-300:])
+            q = out["question"] or ""
+            self.ok(f"(interactive) the permission question shows the rule's reason ({answer})", "approved rule" in q and RULE in q, q[-400:])
+            ran = "fatal" in self.tool_results().lower() and "origin" in self.tool_results()
+            self.say(f"[{answer}] tool result the model got: {self.tool_results()[:160]!r}")
+            if answer == "no":
+                self.say("[no] screen afterwards:\n" + (out["after"] or "")[-500:])
+                self.ok("(interactive) answering no: the command did not run", not ran, self.tool_results()[:200])
+            else:
+                self.ok("(interactive) answering yes: the command ran (git: no such remote)", ran, self.tool_results()[:200])
+
+    def cmd_pb(self, *args: str) -> list[str]:
+        return [self.py, "-m", "playbook", *args]
+
     def disconnect(self) -> None:
         plug = Path(self.env["PLAYBOOK_HOME"]) / "claude-plugin"
         out = self.pb("disconnect")
@@ -409,6 +548,8 @@ def main() -> int:
         chk.say(f"claude {subprocess.run(claude_cmd(chk.exe, ['--version']), capture_output=True, text=True).stdout.strip()}; stand-in model at {url}; folder {tmp.name}")
         chk.print_mode()
         chk.disconnect()
+        if a.interactive:
+            chk.interactive()
     except (Failed, subprocess.TimeoutExpired) as exc:
         chk.say(f"ERROR: {exc}")
         chk.results.append(("run", False, str(exc)))
