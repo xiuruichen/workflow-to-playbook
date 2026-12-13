@@ -26,7 +26,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 DATA = ROOT / "scripts" / "data"
-OPENROUTER = Path.home() / ".claude" / "tools" / "openrouter.py"
 
 
 def words(text: str) -> set[str]:
@@ -112,11 +111,8 @@ def read_remarks(person: dict, i: int, model: str) -> dict:
 
 def call(model: str, prompt: str) -> str:
     for _ in range(5):
-        if model == "muse":
-            r = subprocess.run([sys.executable, "-X", "utf8", str(OPENROUTER), "--max-tokens", "20000"], input=prompt, capture_output=True, text=True, encoding="utf-8")
-        else:
-            r = subprocess.run([shutil.which("claude") or "claude", "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config"], input=prompt, capture_output=True, text=True,
-                               encoding="utf-8", cwd=tempfile.gettempdir(), env={k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"})
+        r = subprocess.run([shutil.which("claude") or "claude", "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config"], input=prompt, capture_output=True, text=True,
+                           encoding="utf-8", cwd=tempfile.gettempdir(), env={k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"})
         if re.search(r"\[[\s\S]*\]", r.stdout or ""):
             return r.stdout
     return "[]"
@@ -153,7 +149,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["find", "ask"])
     ap.add_argument("--set", default="hidden", choices=["dev", "hidden"])
-    ap.add_argument("--model", default="haiku", help="haiku, sonnet (through Claude Code) or muse (through OpenRouter)")
+    ap.add_argument("--model", default="haiku", help="haiku or sonnet, through Claude Code")
     ap.add_argument("--reader", help="the model that reads the remarks (default: the same)")
     ap.add_argument("--show", action="store_true", help="also print the mistakes")
     a = ap.parse_args()
@@ -177,7 +173,7 @@ def main() -> int:
     print(f"after {a.reader or a.model} read the remarks: {total} more rules proposed, {total - wrong} from a message about a habit; {sum(len(x['habits']) for x in read)} of {6 * len(people)} habits found", flush=True)
     contexts = {"nothing": [""] * len(people), "patterns": [x["context"] for x in learned], "patterns+read": [x["context"] for x in read]}
     jobs = [(arm, i, *questions(p, contexts[arm][i], i)) for arm in contexts for i, p in enumerate(people)]
-    with ThreadPoolExecutor(10 if a.model == "muse" else 4) as ex:
+    with ThreadPoolExecutor(4) as ex:
         answers = list(ex.map(lambda j: letters(a.model, j[2], len(j[3])), jobs))
     for arm in contexts:
         ok = n = none = 0

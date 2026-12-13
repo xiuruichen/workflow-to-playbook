@@ -50,7 +50,7 @@ It lists your projects (for that it reads only the start of each session file) a
 
 Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for each lasting one. This uses your normal Claude Code allowance.
 
-**3. Approve what is right.** In Claude Code, type `playbook rules` to see the numbers, then exactly `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
+**3. Approve what is right.** In Claude Code, send the chat message `playbook rules` to see the numbers (no slash), then exactly `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
 
 That is all. New sessions are read in the background, and new proposals wait for your review.
 
@@ -73,7 +73,7 @@ playbook doctor            # is everything connected and working?
 playbook scan              # read new sessions now
 playbook data              # where the files are, what is stored
 playbook disconnect        # remove the plugin from Claude Code; your rules are kept
-playbook data --delete     # delete everything playbook stored
+playbook data --delete     # delete everything playbook stored (it asks first)
 ```
 
 ## Training runs

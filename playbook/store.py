@@ -455,11 +455,11 @@ def describe() -> list[str]:
 
     if ev.events_path().is_file() or ev.guidance_path().is_file():
         rules = ev.read_guidance()
-        lines.append(f"{len(ev.read_events())} decision(s) read from coding sessions; coding rules: "
+        lines.append(f"{len(ev.read_events())} decision(s) read from coding sessions; rules you stated or taught: "
                      f"{sum(g.status == 'proposed' for g in rules)} proposed, {sum(g.status == 'approved' for g in rules)} approved, {sum(g.status == 'rejected' for g in rules)} rejected.")
     data = read_judgment()
     if data:
-        lines.append(f"Rules: version {data['rule_version']}, {len(data['judgment']['rules'])} rule(s).")
+        lines.append(f"Rules learned from logged checks: version {data['rule_version']}, {len(data['judgment']['rules'])} rule(s).")
     return lines
 
 

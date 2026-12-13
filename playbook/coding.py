@@ -17,7 +17,7 @@ import importlib
 import json
 import re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
 
 from . import events as ev
 from .base import UserError, _locked, _write_unlocked
@@ -57,7 +57,7 @@ def jaccard(a: set, b: set) -> float:
 
 
 def day(t: float) -> str:
-    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d") if t else "an unknown day"
+    return datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else "an unknown day"
 
 
 def when_text(when: dict) -> str:

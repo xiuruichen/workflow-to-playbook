@@ -60,6 +60,7 @@ def test_a_repository_in_the_home_folder_does_not_join_all_projects(env, monkeyp
     a.mkdir(), b.mkdir()
     assert ev.project_of(str(a)) != ev.project_of(str(b))
     assert not ev.project_chain(str(a)) & {ev.project_of(str(home))}
+    assert hooks.branch_of(str(a)) == "" and hooks.branch_of(str(home)) == "main"
 
 
 def test_leaving_a_project_out_removes_its_rules_and_covers_its_subfolders(env):

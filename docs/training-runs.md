@@ -9,7 +9,7 @@ playbook teach "stop at 2 or more spikes unless the batch size just changed"
 playbook judge --first-check spikes=3 batch_size=256
 ```
 
-`teach` shows the exact conditions it understood and stores them only after you say yes. A sentence it cannot turn into conditions is refused with the part that was unclear. Names in the sentence must be the names of the numbers your agent will pass (`spikes`, `batch_size`).
+`teach` shows the exact conditions it understood and stores them only after you say yes. A sentence it cannot turn into conditions is refused with the part that was unclear. `changed_batch_size` in its answer is worked out by playbook from the previous check of the run; you never pass it. Names in the sentence must be the names of the numbers your agent will pass (`spikes`, `batch_size`).
 
 ## Try it on simulated data (about 3 minutes)
 
@@ -24,7 +24,7 @@ playbook judge --first-check spikes=3 batch_size=256
 playbook judge --run sample-05 spikes=3 batch_size=512
 ```
 
-`learn` should find three rules: with fewer than 2 spikes leave the run alone; with 2 or more spikes stop it unless the batch size just changed; if it just changed, leave it. `judge` answers `Stop run` for the first command. The second finds the previous check of that run and says which one it used.
+`learn` should find three rules: with fewer than 2 spikes leave the run alone; with 2 or more spikes stop it unless the batch size just changed; if it just changed, leave it. `judge` answers `Stop run` for the first command (or `stop`, if you taught the rule above: a rule you said yourself comes first). The second finds the previous check of that run and says which one it used.
 
 ## Connect Claude Code, then ask it one question
 

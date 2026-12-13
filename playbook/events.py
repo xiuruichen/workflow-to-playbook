@@ -61,7 +61,7 @@ def repo(cwd: str) -> tuple[str, Path | None]:
                 main = target.parent.parent.parent if target.parent.name == "worktrees" else folder
                 return str(main), (target if target.is_dir() else None)  # a missing git folder: the branch is unknown, never the parent's
             if git.is_dir():
-                return str(cwd if folder in top and folder != start else folder), git
+                return (str(cwd), None) if folder in top and folder != start else (str(folder), git)
     except (OSError, ValueError, RuntimeError):
         pass
     return str(cwd or ""), None

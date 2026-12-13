@@ -5,7 +5,7 @@ Only what you typed or chose yourself counts as a decision. Approvals that came 
 ## From a past session to a rule
 
 1. **Connect.** `playbook connect` reads the start of each session file to list your projects, then asks once. A project is a git repository with everything in it, or else the folder you worked in. Type names to leave projects out, or use `--exclude FOLDER` (it can be repeated). A project you left out stays left out, also after `playbook disconnect`, until you run `playbook connect --include FOLDER`. Leaving a folder out also leaves out the folders inside it. If the project was read before, its stored decisions and the rules that came only from them are deleted. `--dry-run` installs and stores nothing.
-2. **Read.** The first reading takes about 20 seconds for 900 sessions. Later, only new parts of the files are read, in the background, at most once a minute.
+2. **Read.** The first reading takes about 20 seconds for 900 sessions. Later, only new parts of the files are read, in the background, at most once a minute while you use Claude Code. `playbook disconnect` stops that.
 3. **Propose.** Two things propose rules:
    - Word patterns find sentences such as "never commit to main". They are fast and miss most habits.
    - `/playbook:learn` gives Claude your earlier remarks, at most 60 at a time, and Claude proposes a rule for each lasting habit, with the remark it came from. If it is interrupted, run it again: it goes on with the batch it had not finished.
