@@ -392,7 +392,7 @@ def _read_file(path: str, start: int, f: _File, deadline: float | None, progress
                 since = 0
                 if progress:
                     progress(base + off - start, total)
-                if deadline is not None and time.monotonic() > deadline:
+                if deadline is not None and time.monotonic() >= deadline:
                     return off, False
             line = fh.readline(MAX_LINE + 1)
             if not line:
@@ -502,7 +502,7 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
     total, done = sum(t[1] - t[3] for t in todo), 0
     touched: set[str] = set()
     for path, size, mtime, off, saved in todo:
-        if deadline is not None and time.monotonic() > deadline:
+        if deadline is not None and time.monotonic() >= deadline:
             scan.finished = False
             break
         pending = saved.get("session_state", {}).get("pending") if isinstance(saved.get("session_state"), dict) else None
