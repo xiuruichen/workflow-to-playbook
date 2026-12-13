@@ -7,6 +7,7 @@ commands do the installing; they run through one function (`run_claude`) so test
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from .base import UserError, home, write_atomic
 
 MARKET, PLUGIN = "playbook-local", "playbook"
 REF = f"{PLUGIN}@{MARKET}"
-MATCHER = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*"
+MATCHER = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"
 TOP = 12
 BENIGN = ("not found", "not installed", "no such", "unknown", "does not exist", "not added", "not registered", "no marketplace")
 
@@ -27,7 +28,15 @@ def plugin_dir() -> Path:
 
 
 def find_claude() -> str | None:
-    return shutil.which("claude") or shutil.which("claude.cmd")
+    if sys.platform == "win32":  # npm leaves an extensionless `claude` script that Windows cannot start; look for the real shims first
+        return next((w for n in ("claude.exe", "claude.cmd", "claude.bat", "claude") if (w := shutil.which(n))), None)
+    return shutil.which("claude")
+
+
+def _q(text) -> str:
+    """A path or name as it should be typed in a command line."""
+    t = str(text)
+    return f'"{t}"' if any(c.isspace() or c == '"' for c in t) else t
 
 
 def run_claude(args: list[str]) -> tuple[int, str]:
@@ -36,7 +45,8 @@ def run_claude(args: list[str]) -> tuple[int, str]:
     if not exe:
         return 127, "claude was not found"
     try:
-        p = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL)
+        cmd = [os.environ.get("COMSPEC") or "cmd.exe", "/c", exe, *args] if exe.lower().endswith((".cmd", ".bat")) else [exe, *args]  # a batch shim runs through cmd.exe
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return 124, "claude did not answer within 3 minutes"
     except OSError as exc:
@@ -118,10 +128,12 @@ def hook_spec(python: str, event: str, home_arg: list[str], timeout: int, matche
 
 
 def build_plugin(python: str | None = None, home_env: str | None = None) -> Path:
-    """(Re)write the plugin folder; its files are small and generated, so nothing in it is kept from an earlier run."""
+    """(Re)write the plugin folder in a new folder beside the old one and swap them, so a failed build leaves the working plugin in place."""
     python = python or sys.executable
-    root = plugin_dir()
-    shutil.rmtree(root, ignore_errors=True)
+    final = plugin_dir()
+    root, old = final.with_name(final.name + ".new"), final.with_name(final.name + ".old")  # built beside the live folder, swapped in when complete
+    for stale in (root, old):
+        shutil.rmtree(stale, ignore_errors=True)
     where = [] if home_env is None else ["--home", home_env]  # hooks do not inherit PLAYBOOK_HOME: pass it as an argument
     files = {
         ".claude-plugin/marketplace.json": {"name": MARKET, "owner": {"name": "playbook"}, "plugins": [{"name": PLUGIN, "source": "./playbook"}]},
@@ -138,7 +150,18 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
     for rel, body in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         write_atomic(root / rel, body if isinstance(body, str) else json.dumps(body, indent=2), shared=True)
-    return root
+    if final.is_symlink() or final.is_file():
+        final.unlink()
+    if final.exists():
+        os.replace(final, old)
+    try:
+        os.replace(root, final)
+    except OSError:
+        if old.exists():
+            os.replace(old, final)  # keep the working plugin
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+    return final
 
 
 # ---- connect -----------------------------------------------------------------------------------------------------------------------------
@@ -181,23 +204,33 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None)
         except EOFError:
             say("There is no keyboard to answer on. Run `playbook connect --yes` to agree.")
             return 1
+        except KeyboardInterrupt:
+            answer = "n"  # Ctrl-C at the question means no
         if answer.lower() in ("n", "no"):
             say("Nothing was read, stored or installed.")
             return 0
-        if answer.lower() not in ("", "y", "yes"):
+        if answer.strip(" ,;.!").lower() not in ("", "y", "yes"):
             more, unknown = pick(projects, [a.strip() for a in answer.replace(";", ",").split(",") if a.strip()])
             if unknown:
                 say(f"No project is named {', '.join(unknown)}. The projects are: " + ", ".join(p.name for p in projects) + ". Nothing was read or installed; run `playbook connect` again.")
                 return 1
             skip |= more
-    python, env = sys.executable, os.environ.get("PLAYBOOK_HOME")
+    before = transcripts.consent()
+    if before["agreed"]:
+        skip |= {k for k in before["excluded"] if any(p.key == k for p in projects)}  # what was left out earlier stays left out
+    python = sys.executable
+    env = str(Path(os.environ["PLAYBOOK_HOME"]).expanduser().resolve()) if os.environ.get("PLAYBOOK_HOME") else None  # hooks run in other folders: no relative store
     marketplace = ["plugin", "marketplace", "add", str(plugin_dir())]
     install = ["plugin", "install", REF, "--scope", "user"]
-    manual = f"claude {' '.join(marketplace)}\n  claude {' '.join(install)}"
+    manual = f"claude {' '.join(_q(a) for a in marketplace)}\n  claude {' '.join(install)}"
     if dry_run:
         say(f"Dry run: nothing is changed. It would build {tilde(str(plugin_dir()))} (hooks, MCP server, skill) with {tilde(python)}, run\n  {manual}\nand then read the sessions of {len(projects) - len(skip)} project(s).")
         return 0
-    build_plugin(python, env)
+    try:
+        build_plugin(python, env)
+    except OSError as exc:
+        say(f"The plugin files could not be written in {tilde(str(plugin_dir()))} ({type(exc).__name__}). Nothing was installed or read. Check that the folder can be written, then run `playbook connect` again.")
+        return 1
     code, text = run(marketplace)
     if code and "already" in text.lower():
         code, text = run(["plugin", "marketplace", "update", MARKET])
@@ -206,18 +239,22 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None)
         return 1
     code, text = run(install)
     if code and "already" in text.lower():
-        run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy; it is fine if there is nothing newer
-        code = 0
+        code, text = run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy
+        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "latest", "no update")):
+            code = 0
     if code:
-        say(f"Claude Code could not install the plugin: {last_line(text)}\nRun this yourself, then `playbook connect` again:\n  claude {' '.join(install)}")
+        say(f"Claude Code could not install or update the plugin: {last_line(text)}\nRun this yourself, then `playbook connect` again:\n  claude {' '.join(install)}")
         return 1
     if run(["mcp", "get", PLUGIN])[0] == 0:
         say("An older registration of the playbook MCP server exists. The plugin has its own, so remove the old one to avoid two copies: `claude mcp remove playbook --scope user`. It was left alone.")
     transcripts.agree(sorted(skip))
     from . import coding
 
-    coding.scan(False, say)
-    say("Connected. Restart Claude Code so it loads the plugin. Then run `playbook review` to look at the rules proposed from your past decisions; nothing is in force until you approve it. "
+    if coding.scan(False, say):
+        say("The plugin is installed, but reading your sessions failed. Run `playbook scan` to see why.")
+        return 1
+    say("Connected. Restart Claude Code so it loads the plugin. Then run `playbook review` to look at the rules proposed from your past decisions; nothing is in force until you approve it.\n"
+        "In Claude Code, type `/playbook:learn` once, so that Claude reads your earlier remarks and proposes more rules from them (most habits are said in passing), then approve with `playbook approve 1 3`.\n"
         "`playbook doctor` checks that everything works and `playbook disconnect` removes it.")
     return 0
 
@@ -229,12 +266,18 @@ def disconnect(say, runner=None) -> int:
         for what, args in (("uninstall the plugin", ["plugin", "uninstall", REF, "--scope", "user"]), ("remove the marketplace", ["plugin", "marketplace", "remove", MARKET])):
             code, text = run(args)
             if code and not any(b in text.lower() for b in BENIGN):
-                say(f"Could not {what}: {last_line(text)}\n  Run `claude {' '.join(args)}` yourself.")
+                say(f"Could not {what}: {last_line(text)}\n  Run `claude {' '.join(_q(a) for a in args)}` yourself.")
                 problems += 1
     else:
         say("Claude Code was not found, so the plugin could not be uninstalled from it. If it is still there, run `claude plugin uninstall playbook@playbook-local` later.")
     existed = plugin_dir().exists()
     shutil.rmtree(plugin_dir(), ignore_errors=True)
+    if plugin_dir().exists():
+        say(f"Could not delete {tilde(str(plugin_dir()))}. Close whatever uses it and delete it yourself.")
+        problems += 1
+    from . import transcripts
+
+    transcripts.withdraw()  # playbook stops reading Claude Code sessions
     say("Disconnected, with the problems above." if problems else "Disconnected." if existed else "Nothing was connected here.")
-    say("What playbook learned (events and rules) was kept. Delete the folder " + tilde(str(home())) + " to remove it too.")
+    say(f"Playbook no longer reads your sessions. The rules and decisions it learned were kept. To delete them too, delete the folder {_q(tilde(str(home())))}.")
     return 1 if problems else 0
