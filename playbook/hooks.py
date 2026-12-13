@@ -138,7 +138,7 @@ def session_parts(items: list, project: str) -> tuple[str, list]:
     lines = [_quote(_line(g.text)) for g in rules]
     budget = MAX_CONTEXT - len(HEAD) - len(TAIL) - 4
     keep: list[int] = []
-    for reserve in (0, 60):  # first try to fit every rule; if one does not fit, keep room for the "N more" note
+    for reserve in (0, 90):  # first try to fit every rule; if one does not fit, keep room for the "N more" note
         keep, used = [], 0
         for i, line in enumerate(lines):  # a rule that does not fit is left out whole; a shorter one after it may still fit
             if used + len(line) + 1 <= budget - reserve:
