@@ -583,7 +583,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
         raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence)
                                                 and _about_the_same(o.text, text))]
-        swap = max(raw, key=lambda o: jaccard(set(tokens(o.text)), set(order)), default=None)  # one remark can hold two rules: the one that reads most like this
+        swap = max(raw, key=lambda o: (o is same, jaccard(set(tokens(o.text)), set(order))), default=None)  # one remark can hold two rules: the one that reads most like this
         for o in raw if replaces else []:
             if o is not swap or same not in (None, swap):
                 o.status = ev.DROPPED

@@ -268,3 +268,51 @@ def test_a_pause_approved_with_a_full_stop_in_it_works_after_the_upgrade():
     assert fits({"cmd": "git push", "flag": "--force."}, describe("Bash", {"command": "git push --force"}, "", "main")[0])
     assert fits({"cmd": "npm publish."}, describe("Bash", {"command": "npm publish"}, "", "main")[0])
     assert not fits({"cmd": "git push", "flag": "--force."}, describe("Bash", {"command": "git push"}, "", "main")[0])
+
+
+@pytest.mark.parametrize("text,wanted,forbidden", [
+    ("we use pnpm, please don't use npm", "pnpm install", "npm install"),
+    ("use docker stop instead of docker rm -f", "docker stop web", ""),
+    ("Use pnpm install --no-cache instead of npm", "pnpm install --no-cache", "npm install"),
+    ("Always push to main, don't push to develop", "git push origin main", "git push origin develop"),
+    ("never push to dev, push to main instead", "git push origin main", ""),
+    ("Push to develop instead, never push to main", "git push origin develop", "git push origin main"),
+    ("use --force-with-lease instead of using --force", "git push --force-with-lease", ""),
+    ("in this repo, use git push --force-with-lease here, don't use --force", "git push --force-with-lease", ""),
+    ("never use --force and use git push --force-with-lease", "git push --force-with-lease", ""),
+    ("in this repo, edit src/config.py and don't edit src/app.py", "edit src/config.py", "edit src/app.py"),
+    ("never edit files in the src folder except src/app.py", "edit src/app.py", ""),
+    ("Don't edit anything other than config.py.", "edit config.py", ""),
+    ("never use npm, edit config.py instead", "edit config.py", "npm install"),
+    ("Never install with npm, use pnpm instead", "pnpm install", ""),
+    ("In this repo run pytest not npm test", "pytest", ""),
+])
+def test_the_wanted_act_never_pauses(text, wanted, forbidden):
+    from playbook.actions import describe, fits
+
+    def pauses(act):
+        branch = next((b for b in ("develop", "main", "dev") if act.endswith(" " + b)), "work")
+        got = describe("Edit", {"file_path": act[5:]}, "", branch) if act.startswith("edit ") else describe("Bash", {"command": act}, "", branch)
+        return any(g.action == "ask" and g.when and fits(g.when, a) for g in find(text, lenient=True) for a in got)
+
+    assert not pauses(wanted)
+    assert not forbidden or pauses(forbidden)
+
+
+def test_a_left_out_project_leaves_no_words_in_a_rule_that_stays():
+    tr.agree([])
+    ev.add_events([said("a", "Write short commit messages", project="/work/x"), said("b", "Short commit messages for the secret client", project="/work/y")])
+    mcp_server.propose_rule("Write short commit messages.", ["a", "b"], everywhere=True)
+    mcp_server.past_remarks(["a", "b"])
+    ev.drop_projects({project_key("/work/y")})
+    g = ev.read_guidance()[0]
+    assert g.evidence == ["a"] and "secret client" not in "".join(p.read_text(encoding="utf-8") for p in ev.events_path().parent.rglob("*") if p.is_file())
+
+
+def test_two_joined_proposals_leave_one_rule():
+    tr.agree([])
+    ev.add_events([said("a", "Run the tests before you commit"), said("b", "Run tests before a commit please")])
+    one = mcp_server.propose_rule("Run the tests before you commit.", ["a"])["stored"]
+    two = mcp_server.propose_rule("Always test first, then make the commit of the day.", ["b"])["stored"]
+    mcp_server.propose_rule("Run the tests before you commit.", ["a", "b"], replaces=[one, two])
+    assert [g.text for g in ev.read_guidance() if g.status == "proposed"] == ["Run the tests before you commit."]

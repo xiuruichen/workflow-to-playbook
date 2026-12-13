@@ -167,6 +167,15 @@ def _read_again(ids: set[str]) -> None:
             _write_unlocked(remarks_path(), json.dumps({**raw, "seen": [i for i in raw["seen"] if i not in ids]}))
 
 
+def _strings(x):
+    """Every text in a stored value, at any depth."""
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, (list, tuple, dict)):
+        for v in x.values() if isinstance(x, dict) else x:
+            yield from _strings(v)
+
+
 def add_events(new: list[Event]) -> int:
     """Append events whose id is not stored yet; how many were added."""
     path = events_path()
@@ -178,7 +187,7 @@ def add_events(new: list[Event]) -> int:
 
         def improves(new: Event, old: Event) -> bool:
             """A longer excerpt, or one without a secret that an older version did not recognise."""
-            return new.project == old.project and (len(new.text) + len(new.reason) > len(old.text) + len(old.reason) or any(x != redact(x) for x in (old.text, old.reason)))
+            return new.project == old.project and (len(new.text) + len(new.reason) > len(old.text) + len(old.reason) or any(x != redact(x) for x in _strings(asdict(old))))
 
         better = [fuller[e.id] if e.id in fuller and improves(fuller[e.id], e) else e for e in known]
         if any(a is not b for a, b in zip(known, better)):  # read again after the person agreed to longer excerpts
@@ -265,10 +274,17 @@ def drop_projects(keys) -> int:
     """Delete the stored events of these projects (the person stopped sharing them) and the rules that came only from them; how many events were removed.
     What the person taught directly stays."""
     path, keys = events_path(), set(keys)
-    left = {e.id for e in read_events() if e.project not in keys}
+    stored = read_events()
+    left, gone = {e.id for e in stored if e.project not in keys}, {e.id for e in stored if e.project in keys}
 
     def change(items: list[Guidance]) -> None:
         items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and not set(g.evidence) & left))]
+        for g in items:
+            if g.evidence and set(g.evidence) & gone:  # it was also said elsewhere: the rule stays, what was said in the left-out project goes
+                g.evidence = [i for i in g.evidence if i not in gone]
+                g.count = max(1, len(g.evidence))
+                if g.origin == "suggested":
+                    g.note = ""
     if guidance_path().is_file():
         update_guidance(change)
     with _locked(path):
@@ -276,6 +292,7 @@ def drop_projects(keys) -> int:
         keep = [e for e in old if e.project not in keys]
         if len(keep) < len(old):
             _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in keep))
+            _read_again(gone)  # let back in later, they are new to the reader
     return len(old) - len(keep)
 
 

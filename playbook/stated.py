@@ -316,12 +316,29 @@ WIDE = SUBCOMMANDS | {"chmod", "chown", "curl", "ssh"}
 NEUTRAL = {"repo", "repository", "project", "codebase", "command", "commands", "cli", "tool", "package", "manager", "machine", "computer", "laptop", "please", "okay", "permission", "asking", "approval", "dont", "never"}
 
 
-NEGATED = re.compile(r"\b(?:never|don'?t|do not|not|no|avoid|stop|cannot|\w+n't)\b", re.I)
+NEGATED = re.compile(r"^(?:please |pls )?(?:no|avoid|stop)\b|(?<![\w-])(?:never|don'?t|do not|not|cannot|\w+n't)\b", re.I)  # not the "stop" of `docker stop` or the "no" of `--no-cache`
+WANTED = re.compile(r"\b(?:use|run|edit|change|push|commit|prefer|always|instead)\b", re.I)
 
 
 def _when(body: str) -> dict:
-    """Conditions on an act, only when the sentence plainly names it; {} when unsure."""
+    """Conditions on the act a sentence forbids; {} when unsure. "Use X, don't use Y" names two acts: the pause must never land on the one that is asked for."""
+    clauses = [c for c in re.split(r"\s*[,;]\s*|\s+(?:and|but)\s+", body.replace("\u2019", "'")) if c]
+    against, wanted = [c for c in clauses if NEGATED.search(c)], [c for c in clauses if not NEGATED.search(c) and WANTED.search(c)]
+    if against and wanted and (when := next((w for c in against if (w := _act_named(c))), None)):
+        return when
+    when = _act_named(body)
+    for c in wanted if when else []:
+        c = re.split(r"\s+(?:instead of|rather than)\s+", c, maxsplit=1)[0]
+        if _act_named("never " + re.sub(r"^.*?\b(?=(?:use|run|edit|change|push|commit)\b)|\s+instead\b", "", c, flags=re.I)) == when:
+            return {}
+    return when
+
+
+def _act_named(body: str) -> dict:
+    """The act in one demand; {} when the sentence does not plainly name it."""
     s = re.sub(r"(?<=[^\s.])[.!?\u2026]+(?=[\"'`)]*$)", "", LEAD.sub("", body).replace("’", "'").strip())  # the full stop of the sentence is not part of the command ("git add ." keeps its dot)
+    if re.search(r"\b(?:except|other than|apart from|besides)\s+(?:for\s+|in\s+)?`?[\w.-]*[/.]\w", s, re.I):
+        return {}  # a file that may be changed: `when` cannot leave it out
     if REQUIRE.search(s) or re.search(r"\b(?:at the (?:repo )?root|top-?level|root of)\b", s, re.I):
         return {}
     branch, rest = _branch_of(s)
@@ -336,7 +353,7 @@ def _when(body: str) -> dict:
     # an edit of a named file or folder
     if segs:
         edit = None
-        if re.match(r"^(?:not|no|never)\b", segs[0], re.I):
+        if re.match(r"^(?:not|no|never)\b(?!\s+(?:use|run|call)\b)", segs[0], re.I):
             bare = re.sub(r"^(?:not|no|never)\s+", "", segs[0], flags=re.I)
             verb = EDIT_VERB.search(first)
             edit = _edit_when(segs[0]) or (_edit_when(f"{verb[0]} {bare}") if verb else None)
@@ -356,7 +373,7 @@ def _when(body: str) -> dict:
         other_program = bool({_clean(t).strip(".,;:`").lower() for t in s.split()} & (PROGRAMS - {"git"}))
         if re.search(r"\bforce[- ]?push", rest, re.I):
             when = {"cmd": "git push", "flag": "--force"}
-        elif (m := next(iter(sorted(re.finditer(r"--force(?:-with-lease)?(?![\w-])", rest, re.I), key=lambda x: not re.search(r"\b(?:not|no|never|without|instead of|rather than)\s+(?:use\s+)?[`'\"]?$", rest[:x.start()], re.I))), None)) and (re.search(r"\bpush\w*\b", next(x for x in re.split(r"[,;]", rest + ",") if m[0] in x), re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
+        elif (m := next(iter(sorted(re.finditer(r"--force(?:-with-lease)?(?![\w-])", rest, re.I), key=lambda x: not re.search(r"\b(?:not|no|never|without|instead of|rather than)\s+(?:us(?:e|ing)\s+)?[`'\"]?$", rest[:x.start()], re.I))), None)) and (re.search(r"\bpush\w*\b", next(x for x in re.split(r"[,;]", rest + ",") if m[0] in x), re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
             when = {"cmd": "git push", "flag": m[0].lower()}
         elif m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", rest, re.I):
             when = {"cmd": f"git {m[1].lower()}"}  # "don't push unless I ask": the act itself, not a file or a message

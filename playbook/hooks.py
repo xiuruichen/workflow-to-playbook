@@ -107,9 +107,9 @@ def _scope(cwd: str) -> str:
     """The project key rules are matched with: "" (global rules only) when the engineer left this project out."""
     try:
         excluded = json.loads((home() / "sources.json").read_text(encoding="utf-8")).get("excluded") or []
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError):
         excluded = []
-    return "" if events.project_chain(cwd) & set(excluded) else events.project_of(cwd)
+    return "" if events.project_chain(cwd) & {x for x in (excluded if isinstance(excluded, list) else [excluded]) if isinstance(x, str)} else events.project_of(cwd)
 
 
 def _agreed() -> bool:
@@ -254,7 +254,10 @@ def session_start(data: dict) -> dict | None:
                 write_atomic(_note_path(sid), json.dumps({"left": ids, "given": [i for i in old.get("given", []) if i in ids]}), shared=True)
         except Exception:  # noqa: BLE001  without a note the rules that did not fit are only not added later
             pass
-    msg, waiting_repeat = _repeat_line(items, project)
+    try:
+        msg, waiting_repeat = _repeat_line(items, project)
+    except Exception:  # noqa: BLE001  one damaged stored remark must not take the approved rules away
+        msg, waiting_repeat = "", False
     if not msg and not waiting_repeat:
         waiting = sum(1 for g in items if g.status == "proposed")
         if waiting and _hint_due():
