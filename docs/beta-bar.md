@@ -54,7 +54,7 @@ Written on 13 December 2026, after v0.3.0b3 was released as a preview and before
 - **Why.** Two questions decide a repeat: "did an earlier remark already say this?" and "does the text given to Claude already say this?". On the 31 repeats of 14 tuning engineers, the judge said yes to the first question and then, shown the very same remarks, no to the second for about a third of them. No tool could cover those.
 - **One yardstick.** A later instruction is a repeat only if the judge says yes to the first question and also says yes to the second one when it is shown the engineer's own closest earlier remarks in the place of the rules.
 - **Three votes.** Each of these questions, and whether a rule covers the repeat, is asked three times, and two of three decide. Asked again, the judge changed its mind on some of the pairs.
-- **Template text.** Any sentence of 25 characters or more (letters and digits) that appears in the logs of 3 or more people is taken out, not only whole lines of 40. The line rule had missed a ready-made prompt of an editor that tells the agent not to edit the plan file.
+- **Template text.** Any part of a sentence (cut at `. ! ? : ; ,`) with 25 characters or 5 words or more that appears in the logs of 3 or more people is taken out, not only whole lines of 40. The line rule had missed a ready-made prompt of an editor that tells the agent not to edit the plan file. The limit of 5 words was added after a first trial on the tuning half: "Do not create them again.", the end of that prompt, was 12 of 36 repeats. No set-aside result had been seen.
 - **What is published.** Both ways of counting, for the set-aside engineers and for the author.
 
 ## Definitions
