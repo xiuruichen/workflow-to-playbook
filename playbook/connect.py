@@ -142,7 +142,7 @@ disable-model-invocation: true
    product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
 5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
    Then it may return `repeated`: sentences the engineer typed in several sessions. Handle them as `note` says and call it again.
-   At the end it returns your own proposals once more in `to_check`: look at each as the engineer will see it, follow `to_check_note`, word unclear or too wide ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
+   At the end it returns your own proposals once more in `to_check`: follow `to_check_note`, join those that say the same, word unclear ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
 6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
    Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.

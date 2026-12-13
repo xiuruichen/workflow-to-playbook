@@ -325,10 +325,10 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     return 0
 
 
-BATCH_CHARS = 36000  # Claude Code refuses a tool answer of more than 25,000 tokens
+BATCH_CHARS = 12000  # in a batch of 60 messages a reader leaves out most demands, in one of 15 it finds them (measured: docs/does-it-help.md)
 
 
-def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
+def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
     used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and g.origin != "stated" and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
