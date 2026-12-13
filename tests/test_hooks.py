@@ -21,6 +21,7 @@ def store(tmp_path, monkeypatch):
     h = tmp_path / "home with space"
     h.mkdir()
     monkeypatch.setenv("PLAYBOOK_HOME", str(h))
+    (h / "sources.json").write_text('{"agreed": true, "excluded": [], "files": {}}')  # hooks speak only after the engineer agreed
     return h
 
 
@@ -84,6 +85,7 @@ def test_branch_is_read_in_a_worktree_where_dot_git_is_a_file(tmp_path):
 
 def test_session_start_lists_project_rules_first_newest_first_and_cuts_whole_rules(store, monkeypatch, capsys):
     cwd = str(store.parent / "proj")
+    (store.parent / "proj" / ".git").mkdir(parents=True)  # a folder in a checkout; the walk up must stop here, not at a .git further up the disk
     key = events.project_key(cwd)
     items = [rule("a", "global old", last=1), rule("b", "project old", scope=key, last=2), rule("c", "project new", scope=key, last=3), rule("d", "other project", scope="zzz"),
              rule("p", "proposed one", status="proposed")]
@@ -232,6 +234,7 @@ def test_a_real_process_asks_in_a_windows_style_folder_with_spaces_and_non_ascii
 def test_home_argument_sets_the_store_for_the_process(tmp_path):
     other = tmp_path / "other store"
     other.mkdir()
+    (other / "sources.json").write_text('{"agreed": true}')
     (other / "guidance.json").write_text(json.dumps({"version": 1, "guidance": [{"id": "z", "text": "from the argument", "status": "approved"}]}))
     p, _ = spawn("session-start", b'{"cwd": "/x"}', tmp_path / "wrong", "--home", str(other))
     assert "from the argument" in json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
@@ -268,3 +271,78 @@ def test_a_busy_lock_never_loses_the_pause(store):
     with base._locked(events.asked_path()):  # another process holds the lock
         p, ms = spawn("pre-action", data, store)
     assert json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask" and ms < 1500
+
+
+def _repo(path, branch="main"):
+    (path / ".git").mkdir(parents=True)
+    (path / ".git" / "HEAD").write_text(f"ref: refs/heads/{branch}\n")
+    return str(path)
+
+
+def test_hooks_say_nothing_and_create_nothing_without_consent_or_store(store, monkeypatch, capsys, tmp_path):
+    """Withdrawing consent, or deleting the store, left the hooks still talking (and recreating the folder)."""
+    put([rule("a", "global rule")])
+    (store / "sources.json").write_text('{"agreed": false}')
+    assert run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"}) is None
+    gone = tmp_path / "gone"
+    monkeypatch.setenv("PLAYBOOK_HOME", str(gone))
+    assert run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"}) is None and not gone.exists()
+
+
+def test_an_excluded_project_and_a_subfolder_and_a_worktree(store, monkeypatch, capsys, tmp_path):
+    """A subfolder or linked worktree did not count as its project; an excluded project still got its project rules."""
+    repo = _repo(tmp_path / "repo")
+    key = events.project_key(repo)
+    put([rule("a", "global rule"), rule("b", "project rule", scope=key)])
+    sub = tmp_path / "repo" / "src" / "deep"
+    sub.mkdir(parents=True)
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / ".git").write_text(f"gitdir: {tmp_path / 'repo' / '.git' / 'worktrees' / 'wt'}\n")
+    for cwd in (repo, str(sub), str(wt)):
+        assert "project rule" in run_main(monkeypatch, capsys, "session-start", {"cwd": cwd})["hookSpecificOutput"]["additionalContext"]
+    (store / "sources.json").write_text(json.dumps({"agreed": True, "excluded": [key]}))
+    ctx = run_main(monkeypatch, capsys, "session-start", {"cwd": str(sub)})["hookSpecificOutput"]["additionalContext"]
+    assert "global rule" in ctx and "project rule" not in ctx
+
+
+def test_one_corrupt_rule_is_skipped_and_the_others_still_work(store, monkeypatch, capsys):
+    """One rule with a bad `when` or `last` stopped every pause and every rule in the session text."""
+    bad = rule("bad", "bad rule", action="ask", when="git push", last="oops")
+    put([bad, rule("ok", "good rule", last=2), PUSH])
+    ctx = run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"})["hookSpecificOutput"]["additionalContext"]
+    assert "good rule" in ctx
+    cwd = _repo(store.parent / "r")
+    out = run_main(monkeypatch, capsys, "pre-action", {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "cwd": cwd})
+    assert out["hookSpecificOutput"]["permissionDecision"] == "ask" and "playbook review" in out["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+def test_git_dash_c_does_not_use_this_projects_branch(store, monkeypatch, capsys):
+    """`git -C other push` was judged on the branch checked out here."""
+    put([PUSH])
+    cwd = _repo(store.parent / "r")
+    assert run_main(monkeypatch, capsys, "pre-action", {"tool_name": "Bash", "tool_input": {"command": "git -C ../other push origin"}, "cwd": cwd}) is None
+    assert run_main(monkeypatch, capsys, "pre-action", {"tool_name": "Bash", "tool_input": {"command": "git checkout x && git push origin"}, "cwd": cwd}) is not None
+
+
+def test_a_shorter_rule_still_fits_after_a_long_one_that_did_not(store):
+    """The text stopped at the first rule that did not fit, dropping shorter ones that would have."""
+    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(5)] + [rule("s", "short rule", last=1)]
+    text = hooks.session_text(items, events.GLOBAL)
+    assert "short rule" in text and text.count("x" * 290) == 4 and "(1 more" in text and len(text) <= 1500
+
+
+def test_a_torn_pause_note_does_not_block_later_notes(store):
+    """A hook killed mid-append left a line without newline, so no later pause was ever noted."""
+    path = store / "asked.jsonl"
+    path.write_bytes(b'{"id": "1"}\n{"id": "torn", "g": [')
+    hooks._note_pause(path, '{"id": "2"}')
+    assert [json.loads(l)["id"] for l in path.read_text().splitlines()] == ["1", "2"]
+
+
+def test_an_import_error_or_odd_home_argument_ends_silently(store, monkeypatch, capsys):
+    """Errors outside main (a broken import, `--home=` forms, a relative store) must exit 0 with no output."""
+    monkeypatch.setattr(hooks, "events", None)
+    assert run_main(monkeypatch, capsys, "session-start", {}) is None
+    feed(monkeypatch, {})
+    assert hooks._cli(["session-start", "--home", "relative/store"]) == 0 and capsys.readouterr().out == ""
