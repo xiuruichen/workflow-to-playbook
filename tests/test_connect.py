@@ -244,3 +244,10 @@ def test_ctrl_c_at_the_question_means_no(env):
 
     code, text = go(env, Fake(), yes=False, ask=ask)
     assert code == 0 and "Nothing was read" in text and env.agreed is None
+
+
+def test_yes_with_dry_run_is_refused_before_anything_happens(env, capsys):
+    """`connect --dry-run --yes` let the backend silently choose between a preview and a real install."""
+    from playbook import __main__ as cli
+
+    assert cli.main(["connect", "--yes", "--dry-run"]) == 2 and env.agreed is None

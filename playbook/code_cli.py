@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
+
+def _number(text: str) -> int:
+    if not (text.isascii() and text.isdigit() and 0 < int(text) < 10**6):
+        raise argparse.ArgumentTypeError("a rule number is a whole number from 1, as `playbook review` shows")
+    return int(text)
+
 
 COMMANDS = ("connect", "disconnect", "scan", "teach", "doctor", "approve", "reject", "hook")
 
@@ -22,9 +29,12 @@ def add_parsers(sub) -> None:
     te.add_argument("--project", type=Path, help="only for this project folder (default: everywhere)")
     sub.add_parser("doctor", help="check that Claude Code, the plugin, the hooks and the stored files work; prints nothing private")
     for name in ("approve", "reject"):
-        p = sub.add_parser(name, help=f"{name} proposed rules by the number `playbook review --list` shows")
-        p.add_argument("numbers", type=int, nargs="+")
-    sub.add_parser("hook", help="used by the Claude Code plugin").add_argument("event")
+        p = sub.add_parser(name, help=f"{name} proposed rules by the number `playbook review` shows")
+        p.add_argument("numbers", type=_number, nargs="+")
+    hk = sub.add_parser("hook", help="used by the Claude Code plugin")
+    hk.add_argument("event")
+    hk.add_argument("--home")
+    hk.add_argument("--force", action="store_true")
 
 
 def run(args, ask=input, say=print) -> int:
@@ -32,6 +42,9 @@ def run(args, ask=input, say=print) -> int:
     if args.cmd in ("connect", "disconnect"):
         from . import connect
 
+        if args.cmd == "connect" and args.yes and args.dry_run:
+            say("--yes and --dry-run contradict each other: one changes things, the other changes nothing. Use one of them.")
+            return 2
         return connect.connect(args.yes, args.exclude, args.dry_run, ask, say) if args.cmd == "connect" else connect.disconnect(say)
     if args.cmd == "scan":
         from . import coding
@@ -50,7 +63,10 @@ def run(args, ask=input, say=print) -> int:
 
         return coding.decide(args.numbers, "approved" if args.cmd == "approve" else "rejected", say)
     if args.cmd == "hook":
-        from . import hooks
+        try:  # a hook never fails: whatever goes wrong, nothing is printed and the exit code is 0
+            from . import hooks
 
-        return hooks.main(args.event)
+            return hooks._cli([args.event, *(["--home", args.home] if args.home is not None else []), *(["--force"] if args.force else [])])
+        except BaseException:  # noqa: BLE001
+            return 0
     return 1

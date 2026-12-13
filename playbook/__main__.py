@@ -22,6 +22,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import __version__
 from .config import PROJECT_ROOT, get_settings
 from .files import DataError
 
@@ -96,8 +97,8 @@ def _list_line(path: Path) -> str:
     return f"🔒 {path.stem:<28} {status}"
 
 
-WHEEL_URL = "https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"
-BETA_ORDER = ("sample", "log", "ingest", "learn", "review", "judge", "mcp", "agents-md", "data")
+WHEEL_URL = f"https://github.com/xiuruichen/workflow-to-playbook/releases/download/v{__version__}/workflow_to_playbook-{__version__}-py3-none-any.whl"
+BETA_ORDER = ("connect", "review", "approve", "scan", "teach", "doctor", "sample", "log", "ingest", "learn", "judge", "mcp", "agents-md", "data")  # the first six are the way in
 
 
 def _order_help(p: argparse.ArgumentParser, sub) -> None:
@@ -116,6 +117,9 @@ def main(argv: list[str] | None = None) -> int:
     except DataError as exc:
         print(exc, file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("Stopped. Anything already saved is kept.", file=sys.stderr)
+        return 1
 
 
 def _main(argv: list[str] | None = None) -> int:
@@ -124,7 +128,8 @@ def _main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="playbook", formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Learn when you stop, restart or leave a training run alone from your own past decisions, review the rules, and let a coding agent\n"
-                    "ask for that judgment over MCP. Nothing leaves your machine. Start with: playbook sample")
+                    "ask for that judgment over MCP. Nothing leaves your machine. Start with: playbook connect")
+    p.add_argument("--version", action="version", version=f"playbook {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="command", title="commands")
     sl = sub.add_parser("setup-local", help="pick and download a local vision model that fits this computer")
     sl.add_argument("--model", help="model instead of the automatic choice: an Ollama tag (e.g. qwen3-vl:2b-instruct) or, with --runtime llama, qwen3-vl-2b")

@@ -346,3 +346,18 @@ def test_an_import_error_or_odd_home_argument_ends_silently(store, monkeypatch, 
     assert run_main(monkeypatch, capsys, "session-start", {}) is None
     feed(monkeypatch, {})
     assert hooks._cli(["session-start", "--home", "relative/store"]) == 0 and capsys.readouterr().out == ""
+
+
+def test_the_cli_hook_command_takes_home_and_never_fails_and_version_is_one_value(store, monkeypatch, capsys):
+    """`playbook hook EVENT --home PATH` was an argparse error (exit 2); the version was written in two places and had no --version."""
+    from playbook import __main__ as cli
+
+    put([rule("a", "global rule")])
+    feed(monkeypatch, {"cwd": "/x"})
+    assert cli.main(["hook", "session-start", "--home", str(store)]) == 0 and "global rule" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        cli.main(["--version"])
+    import playbook
+
+    assert playbook.__version__ in capsys.readouterr().out
+    assert f'version = {{ attr = "playbook.__version__" }}' in (ROOT / "pyproject.toml").read_text() and 'version = "' not in (ROOT / "pyproject.toml").read_text().split("[project.optional")[0]
