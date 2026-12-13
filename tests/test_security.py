@@ -63,3 +63,23 @@ def test_windows_icloud_drive_is_synced():
     from pathlib import Path
     from playbook.security import synced_folder
     assert synced_folder(Path('C:/Users/a/iCloudDrive/work')) is not None
+
+
+def test_long_text_with_hyphens_is_redacted_quickly():
+    import time
+
+    began = time.perf_counter()
+    for piece in ("word-", "a-", "a_", "ab", "x ", "key "):
+        redact(piece * 5000)
+    assert time.perf_counter() - began < 3
+    assert "hunter2" not in redact("--db-password=hunter2hunter2 and my_app_token: hunter2hunter2 and DB_PASSWORD=hunter2hunter2")
+
+
+def test_secrets_given_as_plain_command_arguments_are_dropped():
+    import json
+
+    from playbook.actions import describe
+
+    for command in ("aws configure set aws_secret_access_key abcdefghEXAMPLE1234567890", "openssl enc -pass pass:hunter2hunter2 -in a", "npm config set //registry.npmjs.org/:_authToken=hunter2hunter2"):
+        got = json.dumps(describe("Bash", {"command": command}, ""))
+        assert got != "[]" and "hunter2" not in got and "abcdefgh" not in got

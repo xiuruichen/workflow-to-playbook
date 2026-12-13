@@ -100,7 +100,7 @@ _SECRET_PATTERNS = [
     re.compile(r"\bxapp-[A-Za-z0-9-]{10,}"),
     re.compile(r"(?i)(?P<pre>--(?:password|passwd|token|secret|api-key|access-token|auth-token)(?:\s+|=))(?:(?P<q>\")(?!\[REDACTED\])[^\"\n]{4,}(?P=q)|(?P<q2>')(?!\[REDACTED\])[^'\n]{4,}(?P=q2)|(?!-|\[REDACTED|(?:flag|option|argument|parameter|and|is|to|the)\b)[^\s\"']{6,})"),
     re.compile(r"(?P<pre>\b[a-z][a-z0-9+.-]*://)[^\s/:@\"']+:[^\s/\"']+(?=@)", re.I),  # scheme://user:password@host
-    re.compile(rf"(?i)(?P<pre>\b{_NAME}[\"']?\s*[:=]\s*)(?:(?P<q>\")(?!\[REDACTED\])[^\"\n]{{4,}}(?P=q)|(?P<q2>')(?!\[REDACTED\])[^'\n]{{4,}}(?P=q2)|(?!\[REDACTED)[^\s\"',;)\]}}>]{{8,}})"),  # not a value already redacted: redact(redact(x)) == redact(x)
+    re.compile(rf"(?i)(?P<pre>(?<![A-Za-z0-9_-])[-_]*{_NAME}[\"']?\s*[:=]\s*)(?:(?P<q>\")(?!\[REDACTED\])[^\"\n]{{4,}}(?P=q)|(?P<q2>')(?!\[REDACTED\])[^'\n]{{4,}}(?P=q2)|(?!\[REDACTED)[^\s\"',;)\]}}>]{{8,}})"),  # not a value already redacted: redact(redact(x)) == redact(x)
     # A 40-hex string is a W&B key or a git hash: keep hashes, remove one named as a key.
     re.compile(r"(?i)(?P<pre>\b(?:wandb|key|token|password|passwd|secret)\w*[\"']?[\s:=\"']{1,4})[0-9a-f]{40}\b"),
     re.compile(r"(?i)(?P<pre>\bwandb\s+login\b[^\n]*?\s)[0-9a-f]{40}\b"),  # wandb login [--relogin ...] <key>

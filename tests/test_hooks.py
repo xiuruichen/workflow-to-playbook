@@ -384,3 +384,13 @@ def test_prompt_rules_shows_truncation(store, monkeypatch, capsys):
     put([rule(f"p{i}", f"proposed {i}", status="proposed") for i in range(35)] + [rule(f"a{i}", f"approved {i}") for i in range(35)])
     out = run_main(monkeypatch, capsys, "prompt", {"prompt": "playbook rules"})
     assert out["reason"].count("and 5 more") == 2
+
+
+def test_a_change_to_the_stored_rules_by_the_agent_pauses(store):
+    from playbook.base import home
+
+    for tool, given in (("Write", {"file_path": str(home() / "guidance.json")}), ("Edit", {"file_path": str(home() / "sources.json")}), ("Bash", {"command": f'echo x > "{(home() / "guidance.json").as_posix()}"'})):
+        out = hooks.pre_action({"tool_name": tool, "tool_input": given, "cwd": "/work/shop"})
+        assert out and out["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": f'cat "{(home() / "guidance.json").as_posix()}"'}, "cwd": "/work/shop"}) is None
+    assert hooks.pre_action({"tool_name": "Write", "tool_input": {"file_path": "/work/shop/guidance.json"}, "cwd": "/work/shop"}) is None
