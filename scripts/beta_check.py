@@ -276,9 +276,12 @@ def mine(a) -> int:
         learn(a.reader)
         decide(a.approver)
         (work / "learned").write_text("yes", encoding="utf-8")
-    rules = ev.read_guidance()
+    rules = [g for g in ev.read_guidance() if g.status in ("approved", "rejected")]  # what the reader dropped was never shown
     yes = [g for g in rules if g.status == "approved"]
     print(f"Check 2. Proposals {len(rules)}, approved by the blind judge {len(yes)} ({len(yes) / max(1, len(rules)):.0%})", flush=True)
+    if a.learn_only:
+        (work / "details.json").write_text(json.dumps({"rules": [[g.status, g.scope_name or g.scope, g.action, g.count, g.origin, g.text] for g in rules]}, ensure_ascii=False, indent=0), encoding="utf-8")
+        return 0
 
     text_of = lambda e: " ".join((e.text if e.kind == "said" else e.reason or "").split())  # noqa: E731
     said = [e for e in late if text_of(e) and e.kind in ("said", "rejected", "plan_rejected")]
@@ -352,6 +355,7 @@ def main() -> int:
     ap.add_argument("--data")
     ap.add_argument("--work", help="folder for the working files")
     ap.add_argument("--until", default="2100-01-01T00:00:00Z", help="ignore what came after this moment")
+    ap.add_argument("--learn-only", action="store_true", help="mine: stop after check 2, without looking at the later part")
     ap.add_argument("--reader", default="sonnet")
     ap.add_argument("--approver", default="haiku")
     ap.add_argument("--models", default="haiku", help="who answers the questions of check 3, for example haiku,sonnet")
