@@ -40,6 +40,13 @@ Written on 13 December 2026, after v0.3.0b2 failed check 1 (3 of 13) and before 
 - **Privacy.** These are other people's words, although they are public. The logs are not committed, and only totals are published, without names or quotes.
 - Tuning on the author's sessions uses only the first part (learning from its earlier sessions, testing on its later ones).
 
+Added on 13 December, about noon, before any set-aside log was read:
+
+- **The limits of "How many" were written out.** "At least 4 sessions" and "the last 240 messages of a longer session" were in the script but not in this text.
+- **A fault in the replay was fixed.** Two repeats in the same later session were replayed under one session number. The hook gives a late rule only once per session, so the second repeat missed it. Every replay is now a session of its own. Run 1 of check 1 had this fault too, so its 3 of 13 may be slightly low.
+- **Run 1 and run 2 of check 1 are not comparable one to one.** v0.3.0b2 stored at most 300 characters of a message, v0.3.0b3 stores 1,500. Run 2 may therefore also find more later instructions.
+- **v0.3.0b3 was not put to the final tests.** On the tuning half of check 7 it was far below the limits, see [does it help?](does-it-help.md), so it could not pass. The logs of the set-aside engineers, run 2 of check 1 and the 30 set-aside made-up engineers were kept unread for a version that has a chance. Checks that were not run count as not passed, and v0.3.0b3 is a preview.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
