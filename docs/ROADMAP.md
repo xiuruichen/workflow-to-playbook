@@ -87,7 +87,7 @@ New since v0.3.0b1: Claude drops or rewords proposals that were about the produc
 Next:
 
 1. Use by two or three engineers outside the project, with their sessions staying on their computers: how many proposals they approve, whether they still use it after two weeks, which pauses annoyed them.
-2. Evidence on choices, not only on stated instructions: the one real test predicted none ([does-it-help.md](does-it-help.md#a3-one-real-person)).
+2. Evidence on choices, not only on stated instructions: the one real test predicted none ([does-it-help.md](does-it-help.md#a3-one-real-person-v030b1)).
 3. A way to notice that an approved rule no longer fits what the person does.
 
 Not planned until those are answered: other coding agents, sharing rules in a team, any upload.
