@@ -252,7 +252,8 @@ def fits(when: dict, act: dict) -> bool:
             want = ALIASES.get(want, want)
             if not (want in (act.get("cmd"), act.get("via")) or str(act.get("cmd", "")).startswith(want + " ")):
                 return False
-            if "flag" not in when and HARMLESS & set(act.get("flags", ())):
+            harmless = HARMLESS & set(act.get("flags", ())) or (act.get("cmd") in ("git clean", "rsync", "make") and {"-n"} & set(act.get("flags", ())))
+            if harmless and when.get("flag") not in harmless:
                 return False
         elif k == "flag":
             if want not in act.get("flags", ()):

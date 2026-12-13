@@ -77,6 +77,7 @@ class Guidance:
     last: float = 0.0
     edited: bool = False
     n: int = 0  # the number a person types to approve it; given once by update_guidance and never reused
+    retires: int = 0  # number of the approved rule this one contradicts; approving this one rejects that one
     note: str = ""  # for a person: why it is proposed, or how well it held on decisions left out
 
 

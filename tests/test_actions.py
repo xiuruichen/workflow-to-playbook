@@ -93,6 +93,7 @@ def test_the_branch_of_a_push_is_where_it_goes(line, branch):
 def test_a_dry_run_does_not_meet_a_rule_about_the_command():
     act = lambda line: describe("Bash", {"command": line})[0]  # noqa: E731
     assert not fits({"cmd": "npm publish"}, act("npm publish --dry-run")) and fits({"cmd": "npm publish"}, act("npm publish"))
+    assert not fits({"cmd": "git push", "flag": "--force"}, act("git push --dry-run --force")) and not fits({"cmd": "git clean", "flag": "-f"}, act("git clean -nfd"))
     assert fits({"cmd": "npm publish", "flag": "--dry-run"}, act("npm publish --dry-run"))
 
 

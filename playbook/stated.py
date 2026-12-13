@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .actions import RUNNERS, SUBCOMMANDS
+
 LASTING_NOUNS = {"repo", "repos", "repository", "project", "projects", "codebase", "code", "service", "services", "app", "apps", "team", "org", "company", "monorepo",
                  "workspace", "package", "packages", "stack", "language", "library", "framework", "machine", "environment", "setup"}
 # "this <thing>" that means the one thing in front of us: a rule about it is a one-off
@@ -165,6 +167,12 @@ def _clean(tok: str) -> str:
     return tok.strip(" \t\"'()?!")
 
 
+PROGRAMS = SUBCOMMANDS | RUNNERS | set("rm mv cp dd sed find chmod chown kill pkill killall curl wget ssh scp rsync sudo psql mysql mongosh redis-cli sqlite3 pytest jest vitest mocha tox black isort mypy "
+    "eslint prettier tsc webpack vite next node ts-node python python3 ruby rake java javac gcc g++ clang cmake ninja bazel msbuild xcodebuild xcrun pod fastlane adb swift kotlin r rscript jupyter papermill "
+    "sbatch srun scancel torchrun accelerate deepspeed ansible ansible-playbook packer pulumi vault serverless sam cdk firebase netlify railway render doppler goose flyway liquibase dbt airflow spark-submit "
+    "truncate shutdown reboot crontab tmux screen nohup open code vim nano tar zip unzip git-lfs pre-commit semantic-release twine lerna changeset playwright cypress k6 locust ollama huggingface-cli".split())
+
+
 def _command_like(tok: str) -> bool:
     t = _clean(tok)
     return bool(t) and t.lower() == t and t not in ENGLISH and not t.endswith("ing") and not t.startswith("-") and not re.search(r"\.(?:py|sh|js|ts|rb|ps1|bat)$", t) and not EDIT_VERB.fullmatch(t) and bool(re.match(r"^[a-z][\w.:/+-]*$", t)) or bool(re.match(r"^(?:\./|\.\./|/)[\w./-]+$|^[A-Za-z]:[\\/]", t))
@@ -233,6 +241,8 @@ def _command_when(clause: str) -> dict | None:
         if not acts or acts[0]["cmd"].lower() != _clean(words[j]).lower().lstrip("./").rsplit("/", 1)[-1].replace(".exe", "") and not acts[0]["cmd"].lower().startswith(_clean(words[j]).lower().rsplit("/", 1)[-1]):
             continue
         act = acts[0]
+        if "`" not in clause and not any(w.startswith("-") for w in span) and act["cmd"].split()[0] not in PROGRAMS:
+            continue  # "don't prioritize room": a word that is no known program is only a word
         when: dict = {"cmd": act["cmd"]}
         if flag := _flag_literal(span, act):
             when["flag"] = flag
@@ -312,7 +322,7 @@ def _when(body: str) -> dict:
     # an edit of a named file or folder
     if segs:
         edit = _edit_when(first)
-        if edit:
+        if edit and not re.fullmatch(r"\.(?:md|py|js|tsx?|json|ya?ml|txt|sh|toml|lock)", edit["path"]):  # half of a file name
             return {**edit, **({"branch": branch} if branch else {})}
     when = None
     for n, seg in enumerate(segs[:3]):
@@ -333,9 +343,37 @@ def _when(body: str) -> dict:
         else:
             return {}
     when = {k: v for k, v in when.items() if not k.startswith("_")}
+    named = {t.strip(".,;:!?)(\"'`") for t in first.split() if re.search(r"\w/\w|^/\w", t)} - {str(when.get("arg")), branch}
+    if any(t not in str(when.get("cmd")) for t in named) or re.search(r"\b(?:ALTER|DROP|DELETE|SELECT|INSERT|UPDATE|TRUNCATE) [A-Z]", first):
+        return {}  # the sentence narrows the act to a path or a statement that `when` does not hold
     if branch:
         when["branch"] = branch
     return when
+
+
+# Words about how the work is done. Without one, "it must always open upwards" or "never show sold-out items" is a wish about the product, not a rule for the agent; on messy
+# realistic messages those were most of the wrong proposals. What this misses, `/playbook:learn` can still find.
+WORK = re.compile(r"\b(?:me|my (?:ok|go|approval|permission|machine|laptop)|you|your|yourself|unless (?:i|we)|commits?|committing|push\w*|pull requests?|prs?|merg\w+|rebas\w+|squash\w*|amend\w*|branch\w*|diffs?|"
+                  r"git\w*|tests?|testing|readmes?|docs?|documentation|docstrings?|changelog|roadmap|code|coding|comments?|files?|folders?|director(?:y|ies)|scripts?|functions?|class(?:es)?|modules?|variables?|"
+                  r"types?|typed|typing|typescript|javascript|python|rust|java|imports?|lint\w*|format(?:ter|ting)|refactor\w*|dependenc\w+|librar\w+|packages?|install\w*|npm|npx|pnpm|yarn|bun|pip|uv|poetry|"
+                  r"conda|cargo|docker\w*|kubectl|terraform|deploy\w*|prod|production|staging|main|master|migrations?|schema|databases?|sql|quer(?:y|ies)|configs?|env|secrets?|tokens?|api keys?|credentials?|"
+                  r"claude|agents?|subagents?|models?|opus|sonnet|haiku|prompts?|plans?|planning|repl(?:y|ies)|answers?|explanations?|summar\w+|checkpoints?|hyperparameters?|notebooks?|logs?|logging|"
+                  r"mocks?|fixtures?|snapshots?|endpoints?|exceptions?|errors? handling|abstractions?|patterns?|naming|names?|conventions?|one-?liners?|todos?|releases?|versions?|tags?|ci|pipelines?|"
+                  r"black|ruff|prettier|eslint|mypy|pytest|jest|vitest|var|let|const|async|await|tabs|spaces|indent\w*|quotes|semicolons?|f-strings?|orm|rest|graphql|servers?|shell|terminal|bash|powershell|commands?)\b|`|(?<!\w)--?[a-z]\w|\w/|\bedit\w*|\w\.(?:py|js|ts|tsx|md|json|ya?ml|toml|sql|sh|go|rs|env|lock|ipynb)\b", re.I)
+PRODUCT = re.compile(r"\b(?:ensure|make sure|make it|make the|so that|add (?:a|an|the)|build (?:a|an|the|me)|create (?:a|an|the)|implement|pages?|buttons?|menu|dropdowns?|sidebar|cards?|columns?|icons?|"
+                     r"dashboards?|screens?|forms?|fields?|users?|customers?|visitors?|players?|charts?|popups?|modals?|tooltips?|homepage|headlines?|checkout|cart|scroll\w*|hover\w*|click\w*|scraper|search)\b", re.I)
+PROCESS = re.compile(r"\b(?:ask|show|tell|explain|check with|confirm with|run|test|commit|push|merge|review|write|code|files?|diff|docs?|readme|dependenc\w+|librar\w+|packages?|branch|repl\w+)\b", re.I)
+REPORT = re.compile(r"^(?:please\s+|pls\s+|always\s+)?(?:ask|show|tell|check with|warn|ping)\s+me\b.*\b(?:before|every time|whenever|each time|first|after every|when you(?:'re| are)? (?:not sure|unsure))\b.*\b(?:any|anything|new|a|files?|commit\w*|"
+                    r"delet\w+|chang\w+|big|every|each|unsure|not sure)\b|^(?:please\s+)?keep (?:your|the) (?:repl\w+|answers?|explanations?|summar\w+|messages?)\b|^prefer\b", re.I)
+
+
+STANDING = re.compile(r"\b(?:from now on|going forward|from here on|for (?:all|every) (?:future|my)|as a (?:general )?rule|in general|remember (?:that|this|to|for)|whenever you|every time you)\b", re.I)
+
+
+def _about_the_work(s: str) -> bool:
+    if PRODUCT.search(s):
+        return bool(re.search(r"\b(?:me|you|your|commit\w*|push\w*|readme|docs|tests?|files?|dependenc\w+|librar\w+|code)\b", s, re.I) and PROCESS.search(s) and not re.match(r"^\W*(?:make (?:it|the)|add|build|create|implement)\b", s, re.I))
+    return bool(WORK.search(s))
 
 
 def find(text: str, lenient: bool = False) -> list[Stated]:
@@ -349,6 +387,10 @@ def find(text: str, lenient: bool = False) -> list[Stated]:
         # a short clause that only says "this lasts" ("quick reminder for all future changes too") sets the mood of the clause after it
         lead_only = bool(EXPLICIT.search(s)) and not ALWAYS.search(s) and len(s.split()) < 9 and not re.search(rf"\b(?:{VERBS})\b", s, re.I) and bool(re.match(r"^(?:\W|hey|ok|okay|quick|one|just|a|note|reminder|heads|remember|general|btw|fyi|for|permanent|standing|as|so)\b", s, re.I))
         strength = _is_rule(s, explicit_lead, lenient)
+        if strength == 0 and REPORT.search(s) and not re.search(r"\b(?:this|that|these|today|now|here)\b", s, re.I):
+            strength = 0.7  # "ask me before you delete anything", "keep your replies short"
+        if strength and not lenient and not explicit_lead and not STANDING.search(s) and not _about_the_work(s):
+            strength = 0
         if strength == 0 and explicit_lead and not lead_only:
             strength = _is_rule(s, True, lenient)
         if lead_only:

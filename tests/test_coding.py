@@ -104,7 +104,9 @@ def test_decide_unknown_number_changes_nothing():
 
 def test_forget_removes_one():
     coding.merge(coding.propose([said(1, "never push to main"), said(2, "use black everywhere")]))
-    assert coding.forget(1, lambda *_: None) == 0 and [g.n for g in ev.read_guidance()] == [2]
+    assert coding.forget(1, lambda *_: None) == 0 and [(g.n, g.status, g.text == "") for g in ev.read_guidance()] == [(1, "rejected", True), (2, "proposed", False)]
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    assert [g.n for g in ev.read_guidance() if g.status == "proposed"] == [2], "a forgotten rule must not come back from the same remark"
     assert coding.forget(9, lambda *_: None) == 1
 
 
@@ -186,14 +188,15 @@ def _remark_store(tmp_path, monkeypatch):
     return ev
 
 
-def test_remarks_are_given_once_and_only_if_they_may_hold_a_preference(tmp_path, monkeypatch):
+def test_remarks_are_given_until_done_and_only_if_they_may_hold_a_preference(tmp_path, monkeypatch):
     """A reader must not get the same messages again at every call, nor chatter."""
     from playbook import coding
 
     _remark_store(tmp_path, monkeypatch)
     rows, left = coding.remarks(limit=1)
     assert [r["id"] for r in rows] == ["a"] and left == 1
-    assert [r["id"] for r in coding.remarks()[0]] == ["c"] and coding.remarks() == ([], 0) and len(coding.remarks(again=True)[0]) == 2
+    assert coding.remarks(limit=1)[0] == rows, "an interrupted reading gets the same batch again"
+    assert [r["id"] for r in coding.remarks(done=["a"])[0]] == ["c"] and coding.remarks(done=["c"]) == ([], 0) and len(coding.remarks(again=True)[0]) == 2
 
 
 def test_a_suggested_rule_is_a_proposal_that_quotes_the_person(tmp_path, monkeypatch):
@@ -249,12 +252,3 @@ def test_two_rules_from_one_message_stay_two_rules():
 def test_decision_with_no_known_project_does_not_widen_scope():
     got = coding.propose([said(1, "never push to main", "p1"), said(2, "never push to main", "")])
     assert got[0].scope == "p1"
-
-
-def test_forget_works_without_and_with_events_forget(monkeypatch):
-    coding.merge(coding.propose([said(1, "never push to main")]))
-    seen = []
-    monkeypatch.setattr(ev, "forget", lambda n: seen.append(n), raising=False)
-    assert coding.forget(1, lambda *_: None) == 0 and seen == [1]
-    monkeypatch.delattr(ev, "forget")
-    assert coding.forget(1, lambda *_: None) == 0 and ev.read_guidance() == []

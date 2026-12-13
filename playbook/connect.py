@@ -111,7 +111,7 @@ disable-model-invocation: true
 1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
 2. Propose each lasting preference, habit or prohibition with `propose_rule`: one clear sentence that still makes sense months later, with the exact command, file or
    style, the reason if one was given, and the ids of the remarks. Merge remarks that say the same. Leave out what concerned only one task.
-3. Repeat while `left` is above 0.
+3. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
 4. Show the proposed rules as a numbered list with the numbers the tool returned, and say that the engineer can type `playbook approve 1 3` or `playbook reject 2`.
    Never approve a rule for the engineer.
 """

@@ -52,7 +52,7 @@ def test_packaging_metadata_matches_the_code():
 
     meta = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8"))
     project = meta["project"]
-    assert project["name"] == "workflow-to-playbook" and project["version"] == playbook.__version__
+    assert project["name"] == "workflow-to-playbook" and "version" in project["dynamic"]  # read from playbook.__version__ at build time
     assert project["scripts"]["playbook"] == "playbook.__main__:main"
     core = " ".join(project["dependencies"])
     assert "mcp" in core and "opencv" not in core and "numpy" not in core and "openai" not in core

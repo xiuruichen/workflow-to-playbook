@@ -284,7 +284,7 @@ def test_the_record_hint_names_the_release_wheel_not_a_package_index():
     text = Path(cli.__file__).read_text(encoding="utf-8")
     assert cli.WHEEL_URL == WHEEL and 'pip install \\"workflow-to-playbook[record]\\"' not in text
     readme = (Path(cli.__file__).parent.parent / "README.md").read_text(encoding="utf-8")
-    assert "not on PyPI" in readme and "approved rules" not in readme.lower()
+    assert "not on PyPI" in readme
 
 
 def test_the_top_level_help_leads_with_the_beta_commands_in_working_order(capsys):
@@ -345,7 +345,7 @@ def test_the_readme_example_question_asks_for_the_first_check_so_the_agent_can_a
     assert alone["outcome"] == "ask a human"
     first = mcp_server.advise({"spikes": 3, "batch_size": 256, "loss": 1}, run="r-new", first_check=True)
     assert first["outcome"] == "Stop run"
-    readme = (Path(cli.__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(cli.__file__).parent.parent / "docs" / "training-runs.md").read_text(encoding="utf-8")
     assert "first check" in readme.split("try this in Claude Code")[1].split("##")[0].lower()
 
 

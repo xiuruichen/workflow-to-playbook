@@ -224,9 +224,6 @@ def fitted(events: list[Event]) -> list[Guidance]:
 
 # ---------------------------------------------------------------- store
 
-RETIRES = re.compile(r"Approving this one retires rule (\d+)\.")
-
-
 def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[Guidance]:
     """Put proposals into guidance.json. What the person did stays: status, their edits, the number. A rejected item never comes back, and an approved one
     is never rewritten: new evidence only raises its count and last day. `replaces` (from `_propose`) names the older rule a proposal contradicts; if the person
@@ -238,6 +235,7 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
                  and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS), None)
             prev = next((o for o in items if o.id == (replaces or {}).get(g.id) and o.status == "approved"), None)
             if prev:
+                g.retires = prev.n
                 g.note = f"This says the opposite of rule {prev.n}, which you approved: \"{prev.text[:120]}\". Approving this one retires rule {prev.n}. {g.note}".strip()
             if old is None:
                 items.append(g)
@@ -247,7 +245,7 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
             old.evidence = list(dict.fromkeys([*old.evidence, *g.evidence]))
             old.count, old.first, old.last = max(old.count, g.count, len(old.evidence)), min(x for x in (old.first, g.first) if x) if (old.first and g.first) else (old.first or g.first), max(old.last, g.last)
             if old.status != "approved" and not old.edited and old.origin != "taught":
-                old.text, old.when, old.action, old.scope, old.scope_name, old.note = g.text, g.when, g.action, g.scope, g.scope_name, g.note
+                old.text, old.when, old.action, old.scope, old.scope_name, old.note, old.retires = g.text, g.when, g.action, g.scope, g.scope_name, g.note, g.retires
     return ev.update_guidance(change)
 
 
@@ -289,20 +287,20 @@ CUE = re.compile(r"\b(?:don'?t|do not|never|no|not|always|use|using|instead|only
                  r"remember|again|every|each|wait|ask|first|as usual|like last time)\b", re.I)
 
 
-def remarks(limit: int = 60, again: bool = False) -> tuple[list[dict], int]:
+def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
-    passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. Each remark is given once."""
+    passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
     used = {i for g in ev.read_guidance() for i in g.evidence}
-    seen = set() if again else set(ev.read_json(ev.remarks_path(), {}).get("seen", []))
+    with _locked(ev.remarks_path()):
+        seen = (set() if again else set(ev.read_json(ev.remarks_path(), {}).get("seen", []))) | set(done or [])
+        if done or again:
+            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen)}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
         if text and e.id not in used and e.id not in seen and len(text.split()) >= 4 and (e.kind != "said" or CUE.search(text.replace("\u2019", "'"))):
             rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
     given = rows[:max(1, min(int(limit), 100))]
-    if given:
-        with _locked(ev.remarks_path()):
-            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen | {r["id"] for r in given})}))
     return given, len(rows) - len(given)
 
 
@@ -394,7 +392,7 @@ def decide(numbers: list[int], status: str, say) -> int:
             if g.n in numbers:
                 g.status = status
         if status == "approved":  # a rule that says the opposite of an approved one retires it
-            retired = {int(m[1]) for g in items if g.n in numbers and (m := RETIRES.search(g.note))}
+            retired = {g.retires for g in items if g.n in numbers and g.retires}
             for g in items:
                 if g.n in retired and g.status == "approved" and g.n not in numbers:
                     g.status = "rejected"
@@ -411,10 +409,7 @@ def forget(number: int, say=print) -> int:
     if number not in {g.n for g in ev.read_guidance()}:
         say(f"No rule is numbered {number}. Nothing was changed.")
         return 1
-    if hasattr(ev, "forget"):  # keeps a mark, so the next scan does not propose the rule again from the same remarks
-        ev.forget(number)
-    else:
-        ev.update_guidance(lambda items: items.__setitem__(slice(None), [g for g in items if g.n != number]))
+    ev.forget(number)  # keeps a mark, so the next scan does not propose the rule again from the same remarks
     say(f"Forgot {number}. If you say it again in a session, it can be proposed again.")
     return 0
 
