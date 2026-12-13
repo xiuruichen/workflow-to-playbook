@@ -303,7 +303,7 @@ def person_repeats(p: dict, work: Path, reader: str, approver: str) -> dict:
             if isinstance(x, dict) and x.get("instruction") and x.get("id") in {f"{k}.{n}" for k, n, _ in part}:
                 standing.append(x)
     j = judge(approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
-    repeats = [x for i, x in enumerate(standing) if j.get(i, {}).get("already_said")]
+    repeats = sorted((x for i, x in enumerate(standing) if j.get(i, {}).get("already_said")), key=lambda x: tuple(map(int, x["id"].split("."))))[:10]  # no person outweighs the others
     for x in repeats:
         k, n = map(int, x["id"].split("."))
         x["given"] = given(folder(sessions[k]), f"later{k}", sessions[k]["messages"][:n])
