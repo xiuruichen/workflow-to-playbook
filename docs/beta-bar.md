@@ -25,6 +25,18 @@ How it is run:
 - **Check 1, resuming.** The script stopped twice before it gave a result for check 1: once on a wrong import, once when the computer ran low on memory. A continued run keeps the rules that were already approved, it does not learn again.
 - **Check 3, resuming.** The run on the 30 engineers stopped after 20 of them when the usage limit of the account was reached. The 8 that were half done were started again from the beginning with the same code, and the last 2 followed. No answers to questions had been asked for before the stop.
 
+## The bar for v0.3.0b3
+
+Written on 13 December 2026, after v0.3.0b2 failed check 1 (3 of 13) and before anything new was measured.
+
+- **The six checks and their limits stay as they are, and all of them are run again on the final code.** What passed for v0.3.0b2 does not carry over.
+- **Check 1 is run again on the same person and the same split.** This is run 2. The misses of run 1 were read before the fixes, so a better number is optimistic, and it is published with this remark. There are at most 2 runs on this split; after that only newer sessions count.
+- **Check 7 is added, and it also has to pass: real engineers who had nothing to do with this project.** Some engineers publish the logs of their chats with a coding agent in public repositories. Their logs are split by person. One half is used for tuning. The other half is set aside by a fixed rule (below) before anyone looks at it, and is used once. Per person the logs are split by time at 70%, as in check 1, with the same definitions and judges. Pass: at least 50% of the repeated standing instructions of the set-aside people together are covered by an approved rule, and at least 75% of all proposals are approved.
+- **Who is set aside.** A person is the owner of the repository. The SHA-256 of `playbook-b3:` and the owner's name in lower case is even in its last hexadecimal digit: tuning. Odd: set aside.
+- **Who is used.** Logs in English with at least 4 sessions and 20 typed messages in total. If fewer than 10 set-aside repeats are found, check 7 has no result and counts as not passed.
+- **Privacy.** These are other people's words, although they are public. The logs are not committed, and only totals are published, without names or quotes.
+- Tuning on the author's sessions uses only the first part (learning from its earlier sessions, testing on its later ones).
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
