@@ -43,7 +43,7 @@ def test_the_server_offers_two_tools_whose_descriptions_say_what_an_agent_must_k
             return {t.name: t for t in (await c.list_tools()).tools}
 
     tools = asyncio.run(go())
-    assert set(tools) == {"judge", "log_decision"}
+    assert set(tools) == {"judge", "log_decision", "consult", "propose_rule", "past_remarks"}
     judge_text, log_text = tools["judge"].description, tools["log_decision"].description
     assert "advice" in judge_text and "ask a human" in judge_text and "ask the engineer" in judge_text and "do not invent" in judge_text.lower()
     assert "only" in log_text.lower() and "engineer" in log_text and "never" in log_text.lower()
@@ -130,3 +130,15 @@ def test_importing_the_core_does_not_import_mcp():
             "import playbook.__main__\nassert 'mcp' not in sys.modules, 'mcp imported'\n")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-500:]
+
+
+def test_a_taught_rule_judges_alone_and_before_the_fitted_ones(home):
+    """Judging used to need a learned judgment; and taught rules never reached `judge`."""
+    from playbook import teach
+
+    with pytest.raises(mcp_server.UserError):
+        mcp_server.advise({"spikes": 3})
+    teach.teach("stop at 2 or more spikes", True, None, None, lambda *_: None)
+    out = mcp_server.advise({"spikes": 3}, first_check=True)
+    assert out["outcome"] == "stop" and "you taught this rule on" in out["reason"]
+    assert mcp_server.advise({"spikes": 1}, first_check=True)["outcome"] == ASK

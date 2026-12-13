@@ -130,11 +130,15 @@ def test_review_edit_and_scope():
     assert g.text.startswith("never push to main or master") and g.action == "tell" and g.scope == ev.GLOBAL and g.status == "approved" and g.edited
 
 
+from playbook import transcripts as real_transcripts  # noqa: E402
+
+
 def fake_transcripts(monkeypatch, events=(), checks=()):
     log = []
     res = types.SimpleNamespace(events=list(events), checks=list(checks), unknown=0, recognised=3, finished=1, projects=1, files=2, commit=lambda: log.append("commit"))
     mod = types.ModuleType("playbook.transcripts")
     mod.read_new = lambda again: (log.append(("read", again)), res)[1]
+    mod.consent = real_transcripts.consent
     monkeypatch.setitem(sys.modules, "playbook.transcripts", mod)
     return log
 
@@ -143,6 +147,13 @@ def test_scan_needs_agreement(monkeypatch):
     log = fake_transcripts(monkeypatch)
     out = []
     assert coding.scan(False, out.append) == 1 and "playbook connect" in " ".join(out) and not log
+
+
+def test_scan_reads_nothing_after_consent_is_withdrawn(monkeypatch):
+    """sources.json with agreed false but other keys (what disconnect leaves) is not agreement: nothing is read."""
+    ev.sources_path().write_text('{"agreed": false, "excluded": [], "files": {"s.jsonl": 99}}', encoding="utf-8")
+    log = fake_transcripts(monkeypatch, [said(1, "never push to main")])
+    assert coding.scan(False, lambda *_: None) == 1 and not log
 
 
 def test_scan_stores_proposes_and_commits_last(monkeypatch):
@@ -198,3 +209,52 @@ def test_a_suggested_rule_is_a_proposal_that_quotes_the_person(tmp_path, monkeyp
     assert ev.approved(ev.read_guidance(), "p1") == []
     with pytest.raises(Exception, match="No stored remark"):
         coding.suggest("x y z", ["nope"])
+
+
+def _approve_all():
+    ev.update_guidance(lambda items: [setattr(g, "status", "approved") for g in items])
+
+
+def test_scan_never_rewrites_an_approved_rule_only_counts_evidence():
+    """A second project saying the same used to widen an approved rule to everywhere and replace its text."""
+    coding.merge(coding.propose([said(1, "never push to main", "p1")]))
+    _approve_all()
+    before = ev.read_guidance()[0]
+    coding.merge(coding.propose([said(1, "never push to main", "p1"), said(2, "never push to main", "p2", "blog")]))
+    after = ev.read_guidance()
+    assert len(after) == 1 and after[0].status == "approved" and (after[0].scope, after[0].text, after[0].when) == (before.scope, before.text, before.when)
+    assert after[0].count == 2 and after[0].last > before.last
+
+
+def test_opposite_of_an_approved_rule_is_a_new_proposal_that_retires_it():
+    evs = [said(1, "always add comments to public functions")]
+    coding.merge(*coding._propose(evs))
+    _approve_all()
+    evs.append(said(2, "stop adding comments to public functions"))
+    coding.merge(*coding._propose(evs))
+    old, new = ev.read_guidance()
+    assert old.status == "approved" and new.status == "proposed" and f"retires rule {old.n}" in new.note
+    out = []
+    coding.decide([new.n], "approved", out.append)
+    assert [g.status for g in ev.read_guidance()] == ["rejected", "approved"] and "stop adding comments" in out[0]
+
+
+def test_two_rules_from_one_message_stay_two_rules():
+    """Evidence shared by two rules used to make the second overwrite the first."""
+    a = Guidance(id="g-a", text="never push to main", when={"cmd": "git push", "branch": "main"}, evidence=["s1"], origin="stated")
+    b = Guidance(id="g-b", text="always run the linter before committing", evidence=["s1"], origin="stated")
+    assert len(coding.merge([a, b])) == 2
+
+
+def test_decision_with_no_known_project_does_not_widen_scope():
+    got = coding.propose([said(1, "never push to main", "p1"), said(2, "never push to main", "")])
+    assert got[0].scope == "p1"
+
+
+def test_forget_works_without_and_with_events_forget(monkeypatch):
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    seen = []
+    monkeypatch.setattr(ev, "forget", lambda n: seen.append(n), raising=False)
+    assert coding.forget(1, lambda *_: None) == 0 and seen == [1]
+    monkeypatch.delattr(ev, "forget")
+    assert coding.forget(1, lambda *_: None) == 0 and ev.read_guidance() == []

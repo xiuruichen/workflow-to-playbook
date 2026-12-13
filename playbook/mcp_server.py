@@ -15,7 +15,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from . import learn, store
+from . import learn, store, teach
 from .decisions import slug
 from .judgment import _COND, InputError, judge as apply_rules
 from .store import UserError
@@ -60,10 +60,11 @@ def previous_for(run: str) -> dict | None:
     return store.last_check(run)
 
 
-def advise(readouts, run=None, words=None, facts=None, previous=None, first_check=False) -> dict:
-    """The `judge` tool, without the protocol around it."""
+def advise(readouts, run=None, words=None, facts=None, previous=None, first_check=False, project="") -> dict:
+    """The `judge` tool, without the protocol around it. Rules the engineer taught (`playbook teach`) come before the fitted ones and work alone, without a learned judgment."""
     data = store.read_judgment()
-    if data is None:
+    judgment = teach.with_taught(data["judgment"] if data else None, project)
+    if judgment is None:
         raise UserError("No rules have been learned yet. Ask the engineer to run `playbook learn` and then `playbook review`.")
     used, note = None, None
     if run and previous is None and not first_check:
@@ -75,20 +76,20 @@ def advise(readouts, run=None, words=None, facts=None, previous=None, first_chec
         else:
             note = (f"No check of run {run} is stored, so no previous check was used and none was assumed. If this is the run's first check, call again with "
                     "first_check true; otherwise pass `previous`.")
-    out = apply_rules(data["judgment"], readouts, words, previous, facts=facts, first_check=first_check)
-    names = data["judgment"]["basis"].get("readouts_seen")
+    out = teach.say_taught(apply_rules(judgment, readouts, words, previous, facts=facts, first_check=first_check), judgment)
+    names = judgment["basis"].get("readouts_seen")
     if out["unrecognised"] and names:
         note = ((note + " ") if note else "") + f"Not recognised: {', '.join(out['unrecognised'])}. The readouts in the engineer's log are called: {', '.join(names)}."
-    if data["judgment"]["basis"].get("includes_sample"):
+    if judgment["basis"].get("includes_sample"):
         note = ((note + " ") if note else "") + "These rules include simulated sample checks, not only the engineer's own: tell the engineer to run `playbook data --delete-sample` and `playbook learn`."
-    relied = {slug(str(k)): v for k, v in facts.items() if any(slug(str(k)) == _COND.match(c)["f"] for r in data["judgment"]["rules"] for c in r["when"] if _COND.match(c))} if isinstance(facts, dict) else {}
+    relied = {slug(str(k)): v for k, v in facts.items() if any(slug(str(k)) == _COND.match(c)["f"] for r in judgment["rules"] for c in r["when"] if _COND.match(c))} if isinstance(facts, dict) else {}
     if relied:  # only if the answer would have been another without them
-        bare = apply_rules(data["judgment"], readouts, words, previous, first_check=first_check)
+        bare = apply_rules(judgment, readouts, words, previous, first_check=first_check)
         relied = relied if (bare["outcome"], bare["rule"]) != (out["outcome"], out["rule"]) else {}
     if relied:  # a small model was seen to pass a fact nobody had stated
         said = ", ".join(f"{k} = {'true' if v else 'false'}" for k, v in relied.items())
         note = ((note + " ") if note else "") + f"This answer relies on what you passed as a fact ({said}). If the engineer did not say so about this run, call again without it."
-    out.update(previous_check=used, note=note, rule_version=data.get("rule_version"))
+    out.update(previous_check=used, note=note, rule_version=(data or {}).get("rule_version"))
     if out["outcome"] == store.NONE:
         out["meaning"] = MEANING  # `none` is a label; say what it means so a reader does not take it for "no answer"
     return out
@@ -139,9 +140,12 @@ def past_remarks(again=False) -> dict:
 
 
 def build_server():
-    from mcp.server import MCPServer
-    from mcp.server.mcpserver.exceptions import ToolError
-    from mcp.types import ToolAnnotations
+    try:
+        from mcp.server import MCPServer
+        from mcp.server.mcpserver.exceptions import ToolError
+        from mcp.types import ToolAnnotations
+    except ImportError:
+        raise UserError("The MCP package is not installed. Install it with: python -m pip install mcp") from None
 
     server = MCPServer("playbook", instructions=INSTRUCTIONS)
 
