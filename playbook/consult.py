@@ -6,9 +6,6 @@ precedent has to share enough of the situation's words to count, so unrelated te
 
 from __future__ import annotations
 
-import math
-from collections import Counter
-
 from . import events as ev
 from . import transcripts
 from .actions import describe, fits, show
@@ -17,28 +14,9 @@ from .hooks import branch_of
 from .security import redact
 
 MAX_RULES_ALL, MAX_SIMILAR = 8, 4
-MIN_SHARE = 0.3  # of the situation's words (weighted) a precedent must contain
 
 
-def _bm25(docs: list[list[str]], query: list[str], k1: float = 1.5, b: float = 0.75) -> list[tuple[float, int]]:
-    """For each doc: its score as a share (0..1) of the best a doc could get from the query words that occur anywhere, and how many query words it has.
-    Words nobody has used do not count against it: a situation is usually worded more widely than the past."""
-    n = len(docs)
-    avg = (sum(map(len, docs)) / n) if n else 1.0
-    df = Counter(w for d in docs for w in set(d))
-    seen = [w for w in set(query) if df[w]]
-    idf = {w: math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5)) for w in seen}
-    best = sum(idf[w] * (k1 + 1) / (1 + k1 * (1 - b)) for w in seen) or 1.0
-    out = []
-    for d in docs:
-        tf = Counter(d)
-        score = sum(idf[w] * tf[w] * (k1 + 1) / (tf[w] + k1 * (1 - b + b * len(d) / avg)) for w in seen if tf[w])
-        out.append((score / best, sum(1 for w in seen if tf[w])))
-    return out
-
-
-def _enough(share: float, matched: int, query: list[str]) -> bool:
-    return share >= MIN_SHARE and matched >= min(2, len(set(query)))
+_bm25, _enough = ev.bm25, ev.enough
 
 
 def _clean(text: str, cap: int = 300) -> str:
