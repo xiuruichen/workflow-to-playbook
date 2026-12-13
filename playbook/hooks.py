@@ -191,8 +191,9 @@ def _evidence(items: list) -> dict:
     return out
 
 
-def _repeat_line(items: list, project: str) -> str:
-    """One line for the person about the proposal they repeated most and have not been told of twice; "" when none or one was shown in the last 12 hours."""
+def _repeat_line(items: list, project: str) -> tuple[str, bool]:
+    """(line, whether a repeat is waiting): one line for the person about the proposal they repeated most and have not been told of twice; no line
+    while one was shown in the last 12 hours."""
     path = home() / "repeats.json"
     try:
         st = json.loads(path.read_text(encoding="utf-8"))
@@ -202,18 +203,18 @@ def _repeat_line(items: list, project: str) -> str:
     shown = st.get("shown") if isinstance(st.get("shown"), dict) else {}
     now = time.time()
     last = events._num(st.get("t"))
-    if 0 <= now - last < REPEAT_EVERY:
-        return ""
     g = next((g for g in events.repeats(items, _evidence(items)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
     if g is None:
-        return ""
+        return "", False
+    if 0 <= now - last < REPEAT_EVERY:
+        return "", True
     shown[str(g.n)] = events._num(shown.get(str(g.n))) + 1
     try:
         write_atomic(path, json.dumps({"t": now, "shown": shown}), shared=True)
     except Exception:  # noqa: BLE001
-        return ""  # not noted: showing it again every start would be worse than saying nothing
+        return "", True  # not noted: showing it again every start would be worse than saying nothing
     text = _line(g.text, 160).replace('"', "'")
-    return f'playbook: you have said this {int(events._num(g.count))} times: "{text}". Type "playbook approve {g.n}" to make it a rule, or "playbook reject {g.n}".'
+    return f'playbook: you have said this {int(events._num(g.count))} times: "{text}". Type "playbook approve {g.n}" to make it a rule, or "playbook reject {g.n}".', True
 
 
 def _note_path(sid: str) -> Path:
@@ -252,8 +253,8 @@ def session_start(data: dict) -> dict | None:
                 write_atomic(_note_path(sid), json.dumps({"left": ids, "given": [i for i in old.get("given", []) if i in ids]}), shared=True)
         except Exception:  # noqa: BLE001  without a note the rules that did not fit are only not added later
             pass
-    msg = _repeat_line(items, project)
-    if not msg:
+    msg, waiting_repeat = _repeat_line(items, project)
+    if not msg and not waiting_repeat:
         waiting = sum(1 for g in items if g.status == "proposed")
         if waiting and _hint_due():
             msg = f"playbook: {waiting} proposed working rule{'s' if waiting != 1 else ''} from your past decisions wait for your review (`playbook review`). None is in force yet."
@@ -364,7 +365,7 @@ def _late(data: dict) -> dict | None:
     if not left or not query_text.strip():
         return None
     rules = events.approved(events.read_guidance(), _scope(str(data.get("cwd") or "")))  # withdrawn, rejected or out-of-scope rules are gone here
-    stems = lambda t: {w[:4] for w in re.findall(r"[a-z0-9]{4,}", str(t).lower())}  # noqa: E731
+    stems = lambda t: {w[:3] for w in re.findall(r"[a-z0-9][a-z0-9_.+-]*", str(t).lower())}  # noqa: E731  stem() never cuts a word below 3 letters
     if not stems(query_text) & set().union(*(stems(g.text) for g in rules if g.id in left)):
         return None  # no shared word at all: skip importing the matcher (the import is the costly part)
     from .coding import tokens

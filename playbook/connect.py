@@ -265,7 +265,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     def tell(msg: str) -> None:
         m = re.match(r"Read (\d+) session files(?: from (\d+) projects)?(.*)", msg, re.S)
         if m and (int(m.group(1)) != listed or (m.group(2) and int(m.group(2)) != len(projects))):
-            msg += f"\n(The list above counted {listed} sessions in {len(projects)} projects; a session can have several files, and a folder inside a project can count as its own.)"
+            msg += f"\n(The list above counted {listed} sessions in {len(projects)} projects; a session can have several files, and a file can hold rows of other projects than the one it starts in.)"
         if not msg.startswith("Next:"):  # one next step only, at the end
             say(msg)
 

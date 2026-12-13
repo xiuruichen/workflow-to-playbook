@@ -136,7 +136,7 @@ def test_repeat_line_once_per_12_hours_and_twice_per_rule_ever(store, monkeypatc
     first = start(monkeypatch, capsys)["systemMessage"]
     assert "rule a" in first
     second = start(monkeypatch, capsys, sid="s2")  # within 12 hours: no repeat line (the daily hint was not due either)
-    assert second is None or "said this" not in second.get("systemMessage", "")
+    assert second is None  # and no waiting-proposals hint either: a repeat is only throttled, not absent
     shown = []
     for _ in range(4):
         st = json.loads((store / "repeats.json").read_text())
