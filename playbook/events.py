@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -248,3 +250,38 @@ def approved(items: list[Guidance], project: str) -> list[Guidance]:
 def conflicts(items: list[Guidance], acts: list[dict], project: str) -> list[Guidance]:
     """Approved guidance that asks to pause before one of these acts."""
     return [g for g in approved(items, project) if g.action == "ask" and g.when and any(fits(g.when, a) for a in acts)]
+
+
+# ---- matching and repeats, shared by consult and the hooks ------------------------------------------------------------------------------------
+
+MIN_SHARE = 0.3  # of the query's words (weighted) a text must contain to count as matching
+
+
+def bm25(docs: list[list[str]], query: list[str], k1: float = 1.5, b: float = 0.75) -> list[tuple[float, int]]:
+    """For each doc: its score as a share (0..1) of the best a doc could get from the query words that occur anywhere, and how many query words it has.
+    Words nobody has used do not count against it: a situation is usually worded more widely than the past."""
+    n = len(docs)
+    avg = (sum(map(len, docs)) / n) if n else 1.0
+    df = Counter(w for d in docs for w in set(d))
+    seen = [w for w in set(query) if df[w]]
+    idf = {w: math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5)) for w in seen}
+    best = sum(idf[w] * (k1 + 1) / (1 + k1 * (1 - b)) for w in seen) or 1.0
+    out = []
+    for d in docs:
+        tf = Counter(d)
+        score = sum(idf[w] * tf[w] * (k1 + 1) / (tf[w] + k1 * (1 - b + b * len(d) / avg)) for w in seen if tf[w])
+        out.append((score / best, sum(1 for w in seen if tf[w])))
+    return out
+
+
+def enough(share: float, matched: int, query: list[str]) -> bool:
+    return share >= MIN_SHARE and matched >= min(2, len(set(query)))
+
+
+def _num(x, default=0.0) -> float:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf") else default
+
+
+def order(rules: list[Guidance], project: str) -> list[Guidance]:
+    """This project's rules first, then by how often they were said, then the most recent."""
+    return sorted(rules, key=lambda g: (g.scope != project, -_num(g.count), -_num(g.last)))

@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from . import __version__
@@ -127,9 +130,9 @@ disable-model-invocation: true
 3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
    commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
    (one shell command, or `edit PATH`) so Claude Code pauses before it. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
-4. `past_remarks` may also return `to_check`: proposals that word patterns found, with the remark each came from. Judge each: keep it (do nothing), reword it with `propose_rule` and the same
-   remark ids (it replaces the proposal), or, when it is not a lasting rule for how the engineer works (a wish about the product, one task), pass its number in `not_rules` on your next `past_remarks` call.
-   Do this even when there are no new remarks.
+4. `past_remarks` may also return `to_check`: raw proposals that word patterns found, often wrong or badly worded. Go through every one. If it is a lasting rule for how you should
+   work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
+   product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
 5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
 6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
@@ -208,7 +211,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
         return 1
     kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
     skip |= kept
-    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects:")
+    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects (the biggest are listed):")
     for p in projects[:TOP]:
         say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if _out(p, skip) else ""))
     if len(projects) > TOP:
@@ -271,12 +274,32 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     from . import coding
 
     say("Reading your sessions. The first time this can take a minute.")
-    if coding.scan(False, say):
+    listed = sum(p.sessions for p in projects)
+
+    def tell(msg: str) -> None:
+        m = re.match(r"Read (\d+) session files(?: from (\d+) projects)?(.*)", msg, re.S)
+        if m and (int(m.group(1)) != listed or (m.group(2) and int(m.group(2)) != len(projects))):
+            msg += f"\n(The list above counted {listed} sessions in {len(projects)} projects; a session can have several files, and a file can hold rows of other projects than the one it starts in.)"
+        if not msg.startswith("Next:"):  # one next step only, at the end
+            say(msg)
+
+    done, tick = threading.Event(), time.monotonic()
+
+    def progress() -> None:
+        while not done.wait(5):
+            say(f"  still reading... {int(time.monotonic() - tick)} s")
+
+    ticker = threading.Thread(target=progress, daemon=True)
+    ticker.start()
+    try:
+        failed = coding.scan(False, tell)
+    finally:
+        done.set()
+    if failed:
         say("The plugin is installed, but reading your sessions failed. Run `playbook scan` to see why.")
         return 1
-    say("Connected. Restart Claude Code so it loads the plugin. Then run `playbook review` to look at the rules proposed from your past decisions; nothing is in force until you approve it.\n"
-        "In Claude Code, type `/playbook:learn` once, so that Claude reads your earlier remarks and proposes more rules from them (most habits are said in passing), then approve with `playbook approve 1 3`.\n"
-        "`playbook doctor` checks that everything works and `playbook disconnect` removes it.")
+    say("Connected. Next step: restart Claude Code, then type `/playbook:learn`.\n"
+        "If something does not work: `playbook doctor`.")
     return 0
 
 

@@ -430,17 +430,22 @@ def pause_from_example(text: str, example: str) -> tuple[dict, str]:
     return when, ""
 
 
-def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: str | None = None) -> tuple[Guidance, str]:
+def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: str | None = None, replaces: list[int] | None = None) -> tuple[Guidance, str]:
     """Store a rule Claude worded from the person's own remarks, as a proposal; (the item, what happened: new, known, widened or rejected).
     `everywhere`: True when it is a habit of the person, False when it is about this code base, None to follow where the remarks were said.
     A rule that an earlier one already says is not stored again: its evidence grows, a proposed one holds everywhere once it was said in a second project.
-    `example`: a command or `edit PATH` the rule forbids or wants asked about first; it gives the pause only where `pause_from_example` finds it safe."""
+    `example`: a command or `edit PATH` the rule forbids or wants asked about first; it gives the pause only where `pause_from_example` finds it safe.
+    `replaces`: numbers of unapproved word-pattern proposals this rule says better; their remarks move to it and they are dropped."""
     if everywhere is not None and not isinstance(everywhere, bool):
         raise UserError("everywhere must be true or false.")
     if example is not None and not isinstance(example, str):
         raise UserError("example must be text: one command or `edit PATH`.")
     if not isinstance(text, str) or not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise UserError("Give the rule as text and the remark ids as a list of text.")
+    if replaces is not None and not (isinstance(replaces, list) and all(isinstance(n, int) and not isinstance(n, bool) for n in replaces)):
+        raise UserError("replaces must be a list of numbers from `to_check`.")
+    if replaces:
+        ids = [*ids, *(i for g in ev.read_guidance() if g.n in replaces and _unchecked(g) for i in g.evidence if i not in ids)]
     text = " ".join(redact(text).split())[:ev.MAX_TEXT]
     by_id = {e.id: e for e in ev.read_events()}
     missing = [i for i in ids if i not in by_id]
@@ -470,7 +475,11 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
         same = next((o for o in items if o.status != "rejected" and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
-        swap = next((o for o in items if o.status == "proposed" and o.origin == "stated" and not o.edited and o.check != "checked" and o.evidence and set(o.evidence) & set(g.evidence)), None)
+        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.check != "checked" and set(o.evidence) & set(g.evidence))]
+        swap = max(raw, key=lambda o: jaccard(set(tokens(o.text)), set(order)), default=None)  # one remark can hold two rules: the one that reads most like this
+        for o in raw if replaces else []:
+            if o is not swap or same not in (None, swap):
+                o.status = ev.DROPPED
         if swap is not None and same in (None, swap):  # the reader words again what a word pattern found from the same remarks: it replaces that unapproved proposal
             union = list(dict.fromkeys([*swap.evidence, *g.evidence]))
             where = {by_id[i].project for i in union if i in by_id and by_id[i].project}
@@ -498,6 +507,11 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     return next(o for o in items if o.id == g.id), state[0]
 
 
+def _unchecked(g: Guidance) -> bool:
+    """A word-pattern proposal the person has not decided on or edited: the only kind a reader may reword or drop."""
+    return g.status == "proposed" and g.origin == "stated" and not g.edited
+
+
 def proposed() -> list[Guidance]:
     """Proposed rules, strongest first: said in more sessions, on more days, then more recent. The numbers do not change with the order."""
     by_id = {e.id: e for e in ev.read_events()}
@@ -522,19 +536,19 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None) -> tu
             g = next((x for x in items if x.n == n), None)
             if g is None:
                 refused.append({"number": n, "why": "no rule has this number"})
-            elif g.status == "proposed" and g.origin == "stated" and not g.edited:
+            elif _unchecked(g):
                 g.status = ev.DROPPED
                 dropped.append(n)
             else:
                 refused.append({"number": n, "why": "only a proposal from a word pattern that nobody approved, rejected or edited can be dropped"})
-        for g in [g for g in items if g.status == "proposed" and g.origin == "stated" and not g.edited and g.check != "checked"][:40]:
+        for g in [g for g in items if _unchecked(g) and g.check != "checked"][:40]:
             g.check = "offered"
     items = ev.update_guidance(change)
     by_id = {e.id: e for e in ev.read_events()}
     rows = []
     for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
-        rows.append({"number": g.n, "rule": g.text, "remark": " ".join(((e.text or e.reason) if e else "").split())[:300], "where": _scope_text(g)})
+        rows.append({"number": g.n, "rule": g.text, "remark": " ".join(((e.text or e.reason) if e else "").split())[:300], "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
     return rows, dropped, refused
 
 

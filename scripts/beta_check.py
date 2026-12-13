@@ -89,7 +89,7 @@ def learn(reader: str) -> None:
         drop = None
         if not got["remarks"] and not got.get("to_check"):
             return
-        extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "\"a command, or empty\"")) if k in takes)
+        extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "\"a command, or empty\""), ("replaces", "[numbers from to_check, or empty]")) if k in takes)
         check = got.get("to_check", [])
         reply = call(reader, connect.LEARN.split("---", 2)[-1] + "\n\n" + got["note"] + (("\n\n" + got["to_check_note"]) if check else "") + "\n\nYou have no tools here. This is one batch that `past_remarks` returned. "
                      "Instead of calling `propose_rule`, reply only with a JSON list of {\"text\": rule, \"remark_ids\": [ids]" + extra + "} for the rules, and {\"not_rule\": number} "
@@ -98,7 +98,7 @@ def learn(reader: str) -> None:
                      + "\n\n" + json.dumps({"remarks": got["remarks"], "to_check": check}, ensure_ascii=False))
         for r in (x for x in reply if isinstance(x, dict) and "text" in x):
             try:
-                args = {k: r[k] for k in ("everywhere", "example") if k in takes and r.get(k) not in (None, "")}
+                args = {k: r[k] for k in ("everywhere", "example", "replaces") if k in takes and r.get(k) not in (None, "", [])}
                 mcp_server.propose_rule(str(r["text"]), [str(x) for x in r["remark_ids"]], **args)
                 said.append(str(r["text"]))
             except Exception as e:  # noqa: BLE001  the tool tells Claude what was wrong; here the rule is lost
@@ -113,7 +113,7 @@ def decide(model: str) -> tuple[list, list]:
 
     texts = {e.id: (e.text if e.kind == "said" else e.reason) or "" for e in read_events()}
     items = [g for g in read_guidance() if g.status == "proposed"]
-    shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{' '.join(texts.get(i, '').split())[:500]}\"" for i in g.evidence[-4:]) for g in items]
+    shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{' '.join(texts.get(i, '').split())[:500]}\"" for i in g.evidence[-10:]) for g in items]
     said = judge(model, APPROVE, shown)
     ok = {g.id: bool(said.get(i, {}).get("approve")) for i, g in enumerate(items)}
 

@@ -94,16 +94,16 @@ def test_session_start_lists_project_rules_first_newest_first_and_cuts_whole_rul
     assert ctx.index("project new") < ctx.index("project old") < ctx.index("global old")
     assert "other project" not in ctx and "proposed one" not in ctx
     assert "consult" in ctx and "ask the engineer" in ctx
-    put([rule(f"x{i}", f"rule number {i} " + "w" * 150, last=100 + i) for i in range(30)])
+    put([rule(f"x{i}", f"rule number {i} " + "w" * 150, last=100 + i) for i in range(60)])
     ctx = run_main(monkeypatch, capsys, "session-start", {"cwd": cwd})["hookSpecificOutput"]["additionalContext"]
-    assert len(ctx) <= 1500
-    assert "more: use the consult tool)" in ctx
-    assert not any("rule number" in l and not l.endswith("w" * 150) for l in ctx.splitlines())  # no rule is cut in the middle
+    assert len(ctx) <= hooks.MAX_CONTEXT
+    assert "more: use the consult tool" in ctx
+    assert not any("rule number" in l and not l.endswith("w" * 150 + '"') for l in ctx.splitlines())  # no rule is cut in the middle
 
 
 def test_session_start_hints_at_proposed_rules_once_a_day(store, monkeypatch, capsys):
     put([rule("p1", "a", status="proposed"), rule("p2", "b", status="proposed")])
-    first = run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"})["hookSpecificOutput"]["additionalContext"]
+    first = run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"})["systemMessage"]  # for the person, so not in the context Claude gets
     assert "2 proposed" in first and "playbook review" in first
     assert run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"}) is None
 
@@ -128,7 +128,7 @@ def fake_coding(monkeypatch):
 @pytest.mark.parametrize("text, want", [("playbook approve 1 3", ([1, 3], "approved")), ("/Playbook REJECT 2", ([2], "rejected")), ("playbook approve 1, 3,4", ([1, 3, 4], "approved"))])
 def test_prompt_commands_are_answered_and_blocked(store, monkeypatch, capsys, fake_coding, text, want):
     out = run_main(monkeypatch, capsys, "prompt", {"prompt": text})
-    assert out["decision"] == "block" and out["reason"].startswith(want[1])
+    assert out["decision"] == "block" and out["reason"].startswith("Done.") and want[1] in out["reason"] and "Claude was not asked" in out["reason"]
     assert fake_coding == [want]
 
 
@@ -328,9 +328,9 @@ def test_git_dash_c_does_not_use_this_projects_branch(store, monkeypatch, capsys
 
 def test_a_shorter_rule_still_fits_after_a_long_one_that_did_not(store):
     """The text stopped at the first rule that did not fit, dropping shorter ones that would have."""
-    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(5)] + [rule("s", "short rule", last=1)]
+    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(25)] + [rule("s", "short rule", last=1)]
     text = hooks.session_text(items, events.GLOBAL)
-    assert "short rule" in text and text.count("x" * 290) == 4 and "(1 more" in text and len(text) <= 1500
+    assert "short rule" in text and 0 < text.count("x" * 290) < 25 and "more:" in text and len(text) <= hooks.MAX_CONTEXT
 
 
 def test_a_torn_pause_note_does_not_block_later_notes(store):

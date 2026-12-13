@@ -285,3 +285,30 @@ def test_rewording_never_touches_an_approved_pattern_rule():
     coding.decide([g.n], "approved", lambda *_: None)
     mcp_server.propose_rule("Do not push to main without asking me.", ["w1"])
     assert only()[0].text == "never push to main" and only()[0].status == "approved"
+
+
+def test_the_reader_gets_the_ids_and_one_clean_rule_replaces_several_raw_ones():
+    from playbook import mcp_server
+
+    evs = [ev.Event(id=f"s{i}#0", t=1_790_000_000.0 + i * 90_000, session=f"s{i}", project="p1", project_name="shop", kind="said", text=t)
+           for i, t in enumerate(["ALWAYS use the short format when you write to me", "from now on always use the short format for text you write to me pls"])]
+    ev.add_events(evs)
+    ev.update_guidance(lambda items: items.extend(ev.Guidance(id=f"g-{i}", text=e.text, when={}, action="tell", scope="p1", scope_name="shop", origin="stated", evidence=[e.id], count=1, first=e.t, last=e.t)
+                                                  for i, e in enumerate(evs)))
+    raw = mcp_server.past_remarks()["to_check"]
+    assert {i for r in raw for i in r["remark_ids"]} == {e.id for e in evs}
+    out = mcp_server.propose_rule("Use the short format in every text written to the engineer.", raw[0]["remark_ids"], True, None, [r["number"] for r in raw])
+    live = [g for g in ev.read_guidance() if g.status == "proposed"]
+    assert len(live) == 1 and live[0].n == out["stored"] and live[0].scope == ev.GLOBAL and set(live[0].evidence) == {e.id for e in evs}
+
+
+def test_replaces_never_touches_what_the_person_decided():
+    from playbook import mcp_server
+
+    e = ev.Event(id="s1#0", t=1_790_000_000.0, session="s1", project="p1", project_name="shop", kind="said", text="always use pnpm here")
+    ev.add_events([e])
+    ev.update_guidance(lambda items: items.append(ev.Guidance(id="g-1", text="always use pnpm here", when={}, action="tell", scope="p1", scope_name="shop", status="approved", origin="stated", evidence=[e.id], count=1, first=e.t, last=e.t)))
+    n = ev.read_guidance()[0].n
+    mcp_server.propose_rule("Write tests before the code.", [], True, None, [n])
+    g = next(g for g in ev.read_guidance() if g.n == n)
+    assert g.status == "approved" and g.text == "always use pnpm here"
