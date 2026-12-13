@@ -321,12 +321,12 @@ NEGATED = re.compile(r"\b(?:never|don'?t|do not|not|no|avoid|stop|cannot|\w+n't)
 
 def _when(body: str) -> dict:
     """Conditions on an act, only when the sentence plainly names it; {} when unsure."""
-    s = LEAD.sub("", body).replace("’", "'").strip()
+    s = re.sub(r"(?<=[^\s.])[.!?\u2026]+(?=[\"'`)]*$)", "", LEAD.sub("", body).replace("’", "'").strip())  # the full stop of the sentence is not part of the command ("git add ." keeps its dot)
     if REQUIRE.search(s) or re.search(r"\b(?:at the (?:repo )?root|top-?level|root of)\b", s, re.I):
         return {}
     branch, rest = _branch_of(s)
     rest = rest.strip()
-    first = re.split(r"\s+[—–-]\s+|(?<=\w)[.;]\s|;\s|\?\s", rest)[0]  # what follows a dash or a full stop is the reason
+    first = re.split(r"\s+[—–-]\s+|(?<=[\w`/)])[.;]\s|;\s|[?!]\s", rest)[0]  # what follows a dash or a full stop is the reason
     segs = [x.strip() for x in first.split(",") if x.strip()]
     low = rest.lower()
     # "use X, not Y" and "use X instead of Y" prohibit Y: look at what comes after the negation first

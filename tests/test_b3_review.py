@@ -248,3 +248,23 @@ def test_a_rejected_rule_stays_rejected_when_a_new_version_finds_another_pause()
     ev.update_guidance(lambda items: setattr(items[0], "status", "rejected"))
     coding.merge([ev.Guidance(id="new", text="Never push to main", when={"cmd": "git push", "branch": "main"}, action="ask", scope="*", origin="stated", status="proposed", evidence=["a"])])
     assert [g.status for g in ev.read_guidance()] == ["rejected"]
+
+
+@pytest.mark.parametrize("text,when", [
+    ("Don't use git push --force.", {"cmd": "git push", "flag": "--force"}),
+    ("Never run npm publish.", {"cmd": "npm publish"}),
+    ("Never run `npm publish`. It goes live at once.", {"cmd": "npm publish"}),
+    ("Never use git commit --no-verify!", {"cmd": "git commit", "flag": "--no-verify"}),
+    ("Never use `rm -rf`.", {"cmd": "rm", "flag": "--recursive"}),
+    ("Never edit files in migrations/.", {"tool": "edit", "path": "migrations/*"}),
+])
+def test_the_full_stop_of_the_sentence_is_not_part_of_the_command(text, when):
+    assert [(g.action, g.when) for g in find(text)] == [("ask", when)]
+
+
+def test_a_pause_approved_with_a_full_stop_in_it_works_after_the_upgrade():
+    from playbook.actions import describe, fits
+
+    assert fits({"cmd": "git push", "flag": "--force."}, describe("Bash", {"command": "git push --force"}, "", "main")[0])
+    assert fits({"cmd": "npm publish."}, describe("Bash", {"command": "npm publish"}, "", "main")[0])
+    assert not fits({"cmd": "git push", "flag": "--force."}, describe("Bash", {"command": "git push"}, "", "main")[0])

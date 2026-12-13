@@ -359,6 +359,8 @@ def fits(when: dict, act: dict) -> bool:
         return False
     for k, want in when.items():
         want = str(want)
+        if k in ("cmd", "flag"):
+            want = want.rstrip(".!?")  # v0.3.0b2 and older took the full stop of "never use git push --force." into the flag, so the pause never came
         if k == "branch" and act.get("cmd") == "git push" and {"--all", "--mirror", "--branches"} & set(act.get("flags", ())):
             continue  # every branch is pushed
         if k == "cmd":
