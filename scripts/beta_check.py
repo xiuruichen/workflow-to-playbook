@@ -242,7 +242,7 @@ def made_up(a) -> int:
 # ---- your own sessions --------------------------------------------------------------------------------------------------------------------
 
 def closest(text: str, rows: list[tuple[str, str]], k: int = 25) -> list[str]:
-    from playbook.stated import tokens
+    from playbook.coding import tokens
 
     df = Counter(t for _, r in rows for t in set(tokens(r)))
     q = set(tokens(text))
