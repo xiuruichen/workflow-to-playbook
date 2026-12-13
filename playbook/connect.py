@@ -130,9 +130,9 @@ disable-model-invocation: true
 3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
    commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
    (one shell command, or `edit PATH`) so Claude Code pauses before it. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
-4. `past_remarks` may also return `to_check`: proposals that word patterns found, with the remark each came from. Judge each: keep it (do nothing), reword it with `propose_rule` and the same
-   remark ids (it replaces the proposal), or, when it is not a lasting rule for how the engineer works (a wish about the product, one task), pass its number in `not_rules` on your next `past_remarks` call.
-   Do this even when there are no new remarks.
+4. `past_remarks` may also return `to_check`: raw proposals that word patterns found, often wrong or badly worded. Go through every one. If it is a lasting rule for how you should
+   work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
+   product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
 5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
 6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
