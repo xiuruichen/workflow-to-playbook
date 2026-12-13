@@ -41,7 +41,7 @@ MAX_ACTS, MAX_ARGS = 60, 6
 
 SECRET_ARG = re.compile(r"(?i)(?<![\w-])(--?(?:[a-z]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key))(?:=(?:[ \t]*\\(?:\r?\n|\r)[ \t]*)*|(?:[ \t]|\\(?:\r?\n|\r))+(?!-))(?!\\(?:\r?\n|\r))(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)")  # --password x: the value is dropped
 SECRET_ARG_PS = re.compile(SECRET_ARG.pattern.replace(r"\\(?:\r?\n|\r)", r"\\(?:\r?\n|\r)|`(?:\r?\n|\r)"))
-USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|[ \t]*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
+USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|(?:[ \t]|[\\`]\r?\n)*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
 SET_SECRET = re.compile(r"(?i)(\bconfig(?:ure)?[ \t]+set[ \t]+[^\s;|&]*(?:passw?|token|secret|key)[^\s;|&=]*)(?:[ \t]+|=)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)|(\bpass:)[^\s;|&]+")  # aws configure set NAME value, openssl -pass pass:value
 P_IS_PASSWORD = {"mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump", "sshpass", "docker login", "podman login", "redis-cli"}
 
@@ -375,6 +375,9 @@ def fits(when: dict, act: dict) -> bool:
         elif k == "path":
             p, want = str(act.get("path", "")).lower(), want.lower()  # two of the three systems ignore case in file names
             if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], "*" + want if want.startswith(".") and want.count(".") > 1 else want) or p.startswith(want.rstrip("/*") + "/") or p == want.rstrip("/*")):
+                return False
+        elif k == "branch" and act.get("cmd") == "git push":  # one push can change several branches: git push origin main dev
+            if not any(fnmatch(b, want) for b in [str(act.get(k, "")), *(str(a).lstrip("+").rsplit(":", 1)[-1].removeprefix("refs/heads/") for a in (act.get("args") or [])[1:])]):
                 return False
         elif not fnmatch(str(act.get(k, "")), want):
             return False

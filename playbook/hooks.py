@@ -203,7 +203,8 @@ def _repeat_line(items: list, project: str) -> tuple[str, bool]:
     shown = st.get("shown") if isinstance(st.get("shown"), dict) else {}
     now = time.time()
     last = events._num(st.get("t"))
-    g = next((g for g in events.repeats(items, _evidence(items)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
+    sound = [g for g in items if isinstance(g.evidence, list) and all(isinstance(i, str) for i in g.evidence)]  # one damaged rule must not hide the approved ones
+    g = next((g for g in events.repeats(sound, _evidence(sound)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
     if g is None:
         return "", False
     if 0 <= now - last < REPEAT_EVERY:

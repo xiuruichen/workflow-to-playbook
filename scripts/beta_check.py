@@ -323,6 +323,9 @@ def people(a) -> int:
     yes, n = sum(x[0] == "approved" for x in rules), sum(x["covered"] for x in repeats)
     print(f"{len(rows)} of {len(files)} people finished. Proposals {len(rules)}, approved by the blind judge {yes} ({yes / max(1, len(rules)):.0%}), {sum(x[0] == 'approved' and x[1] == '*' for x in rules)} of them hold everywhere")
     print(f"Check 7. Later standing instructions {sum(r['standing'] for r in rows)}, already given before {len(repeats)}, of these covered by an approved rule {n} ({n / max(1, len(repeats)):.0%})")
+    if len(repeats) < 10:
+        print("Check 7 has no result: fewer than 10 repeated instructions were found. That counts as not passed.")
+        return 1
     return 0 if len(rows) == len(files) else 1
 
 

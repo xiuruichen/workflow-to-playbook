@@ -249,10 +249,10 @@ def drop_projects(keys) -> int:
     """Delete the stored events of these projects (the person stopped sharing them) and the rules that came only from them; how many events were removed.
     What the person taught directly stays."""
     path, keys = events_path(), set(keys)
-    gone = {e.id for e in read_events() if e.project in keys}
+    left = {e.id for e in read_events() if e.project not in keys}
 
     def change(items: list[Guidance]) -> None:
-        items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and set(g.evidence) <= gone))]
+        items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and not set(g.evidence) & left))]
     if guidance_path().is_file():
         update_guidance(change)
     with _locked(path):

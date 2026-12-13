@@ -62,9 +62,9 @@ def _newest_session(root: Path, excluded=()) -> Path | None:
     if excluded:
         from . import events, transcripts
 
-        head_cwd, chain = getattr(transcripts, "_head_cwd", None), events.project_chain
+        head_cwd, chain = transcripts._head_cwds, events.project_chain
     for _, f in sorted(found, key=lambda x: -x[0]):
-        if head_cwd and (cwd := head_cwd(f)) and chain(str(cwd)) & excluded:
+        if head_cwd and ((cwds := head_cwd(str(f))) == [] or any(chain(str(c)) & excluded for c in cwds)):  # a file whose folder is not known is not opened either
             continue
         return f
     return None

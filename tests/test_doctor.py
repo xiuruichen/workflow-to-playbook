@@ -191,7 +191,7 @@ def test_doctor_skips_excluded_newest_session(env, monkeypatch):
     row['cwd'] = '/work/secret'
     p.write_text(json.dumps(row) + '\n')
     tr = sys.modules['playbook.transcripts']
-    tr._head_cwd = lambda path: '/work/secret'
+    tr._head_cwds = lambda path: ['/work/secret']
     tr.project_chain = events.project_chain
     tr.consent = lambda: {'agreed': True, 'excluded': [events.project_key('/work/secret')], 'files': {}}
     monkeypatch.setattr(doctor, '_recognised', lambda path: (_ for _ in ()).throw(AssertionError('excluded session read')))

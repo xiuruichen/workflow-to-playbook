@@ -127,19 +127,27 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
     """`propose`, and for each proposal that says the opposite of an older statement: its id -> the id the older statement's rule has."""
     events = sorted(events, key=lambda e: e.t)
     clusters: list[list[dict]] = []
+    holds: dict[str, list[int]] = defaultdict(list)  # word -> the clusters whose first statement has it: only those can be alike
     for st in _statements(events):
-        for c in clusters:
-            head = c[0]
+        for i in sorted({i for w in st["words"] for i in holds[w]}):
+            head = clusters[i][0]
             if head["s"].negative == st["s"].negative and head["when"] == st["when"] and jaccard(head["words"], st["words"]) >= SAME_WORDS:
-                c.append(st)
+                clusters[i].append(st)
                 break
         else:
+            for w in st["words"]:
+                holds[w].append(len(clusters))
             clusters.append([st])
     # a later statement that says the opposite about the same thing replaces the older one, unless each was said in a project of its own
     where = [None if any(EVERYWHERE.search(x["s"].text) for x in c) or not (known := {x["e"].project for x in c if x["e"].project}) else known for c in clusters]
+    about: dict[str, list[int]] = defaultdict(list)
+    for j, b in enumerate(clusters):
+        for w in b[0]["topic"]:
+            about[w].append(j)
     dropped: dict[int, int] = {}  # index of the replaced cluster -> index of the one that replaces it
     for i, a in enumerate(clusters):
-        for j, b in enumerate(clusters):
+        for j in range(len(clusters)) if a[0]["when"] else sorted({j for w in a[0]["topic"] for j in about[w]}):
+            b = clusters[j]
             if i == j or i in dropped or j in dropped or a[0]["s"].negative == b[0]["s"].negative:
                 continue
             same = (a[0]["when"] and a[0]["when"] == b[0]["when"]) or jaccard(a[0]["topic"], b[0]["topic"]) >= SAME_TOPIC
@@ -413,7 +421,7 @@ def _example_act(example: str) -> tuple[dict | None, str]:
 def pause_from_example(text: str, example: str | list[str]) -> tuple[dict, str]:
     """Like `_pause_from_one`, for a rule that names up to 4 acts ("never commit or push"): the words of the other acts do not count as "more than the example shows"."""
     many = list(dict.fromkeys(str(x).strip() for x in ([example] if isinstance(example, str) else example)))[:4]
-    words = {x: {stem(w) for a in [_example_act(x)[0]] if a for w in re.findall(r"[a-z0-9]+", " ".join([a.get("cmd", ""), *a.get("flags", []), *a.get("args", []), a.get("path", "")]).lower())} for x in many}
+    words = {x: {stem(w) for a in [_example_act(x)[0]] if a for w in re.findall(r"[a-z0-9]+", " ".join([a.get("cmd", ""), *a.get("flags", []), a.get("path", "")]).lower())} for x in many}  # not its arguments: "apply on prod or push to prod" narrows both
     found, why = [], ""
     for x in many:
         when, no = _pause_from_one(text, x, set().union(*(w for y, w in words.items() if y != x)))

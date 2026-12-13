@@ -108,3 +108,31 @@ def test_taking_back_a_damaged_agreement_does_not_hide_the_damage():
     ev.sources_path().write_text("{", encoding="utf-8")
     tr.withdraw()
     assert tr.consent().get("damaged") and not tr.consent()["agreed"]
+
+
+def test_a_pause_of_two_acts_keeps_what_narrows_each():
+    assert coding.pause_from_example("Never run terraform apply on prod or push to prod.", ["terraform apply", "git push origin prod"])[0] == {"cmd": "git push", "branch": "prod"}
+
+
+def test_a_push_of_two_branches_and_a_flag_of_another_program():
+    from playbook.actions import describe, fits
+
+    act = describe("Bash", {"command": "git push origin main dev"}, "/r", "dev")[0]
+    assert fits({"cmd": "git push", "branch": "main"}, act) and fits({"cmd": "git push", "branch": "dev"}, act) and not fits({"cmd": "git push", "branch": "prod"}, act)
+    assert find("never use npm install --force, ask me before you push")[0].when != {"cmd": "git push", "flag": "--force"}
+
+
+def test_a_rule_goes_when_the_last_of_its_projects_is_left_out():
+    tr.agree([])
+    a, b = project_key("/work/a"), project_key("/work/b")
+    ev.add_events([Event(id=f"e{p}", t=1.0, session=p, project=p, project_name="x", kind="said", text="never push to main") for p in (a, b)])
+    coding.merge(*coding._propose(ev.read_events()))
+    ev.drop_projects({a})
+    assert len(ev.read_guidance()) == 1
+    ev.drop_projects({b})
+    assert not ev.read_guidance()
+
+
+def test_an_exception_on_its_own_line_stays_with_its_rule():
+    text = "Never push to main\nunless I say so\n" + "The page has a header and a footer.\n" * 60
+    assert "Never push to main unless I say so" in tr.short(text, 300)

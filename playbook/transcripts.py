@@ -209,7 +209,10 @@ def short(text: str, limit: int = MAX_TEXT) -> str:
     lines = [x for x in (re.sub(r"\s+", " ", x).strip() for x in _own(text).splitlines()) if x]
     if len(text := " ".join(lines)) <= limit:
         return text
-    parts = [s for x in lines for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", x, flags=re.I) if s]  # "Never push. Unless I say so." is one rule
+    parts = [s for x in lines for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", x, flags=re.I) if s]
+    for i in range(len(parts) - 1, 0, -1):
+        if re.match(r"(?:unless|except|otherwise)\b", parts[i], re.I):  # on a line of its own it still belongs to the rule before it
+            parts[i - 1] += " " + parts.pop(i)  # "Never push. Unless I say so." is one rule
     left, picked = limit, set()
     for want in (True, False):
         for i, s in enumerate(parts):
