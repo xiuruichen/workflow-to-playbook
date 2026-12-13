@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from . import __version__
@@ -208,7 +211,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
         return 1
     kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
     skip |= kept
-    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects:")
+    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects (the biggest are listed):")
     for p in projects[:TOP]:
         say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if _out(p, skip) else ""))
     if len(projects) > TOP:
@@ -271,12 +274,32 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     from . import coding
 
     say("Reading your sessions. The first time this can take a minute.")
-    if coding.scan(False, say):
+    listed = sum(p.sessions for p in projects)
+
+    def tell(msg: str) -> None:
+        m = re.match(r"Read (\d+) session files(?: from (\d+) projects)?(.*)", msg, re.S)
+        if m and (int(m.group(1)) != listed or (m.group(2) and int(m.group(2)) != len(projects))):
+            msg += f"\n(The list above counted {listed} sessions in {len(projects)} projects; a session can have several files, and a file can hold rows of other projects than the one it starts in.)"
+        if not msg.startswith("Next:"):  # one next step only, at the end
+            say(msg)
+
+    done, tick = threading.Event(), time.monotonic()
+
+    def progress() -> None:
+        while not done.wait(5):
+            say(f"  still reading... {int(time.monotonic() - tick)} s")
+
+    ticker = threading.Thread(target=progress, daemon=True)
+    ticker.start()
+    try:
+        failed = coding.scan(False, tell)
+    finally:
+        done.set()
+    if failed:
         say("The plugin is installed, but reading your sessions failed. Run `playbook scan` to see why.")
         return 1
-    say("Connected. Restart Claude Code so it loads the plugin. Then run `playbook review` to look at the rules proposed from your past decisions; nothing is in force until you approve it.\n"
-        "In Claude Code, type `/playbook:learn` once, so that Claude reads your earlier remarks and proposes more rules from them (most habits are said in passing), then approve with `playbook approve 1 3`.\n"
-        "`playbook doctor` checks that everything works and `playbook disconnect` removes it.")
+    say("Connected. Next step: restart Claude Code, then type `/playbook:learn`.\n"
+        "If something does not work: `playbook doctor`.")
     return 0
 
 
