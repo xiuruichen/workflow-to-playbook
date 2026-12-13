@@ -115,11 +115,18 @@ disable-model-invocation: true
 # Find rules in earlier remarks
 
 1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
-2. Propose each lasting preference, habit or prohibition with `propose_rule`: one clear sentence that still makes sense months later, with the exact command, file or
-   style, the reason if one was given, and the ids of the remarks. Merge remarks that say the same. Leave out what concerned only one task.
-3. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
-4. Show the proposed rules as a numbered list with the numbers the tool returned, and say that the engineer can type `playbook approve 1 3` or `playbook reject 2`.
-   Never approve a rule for the engineer.
+2. Propose a rule with `propose_rule` only when it is something the engineer said or plainly showed, is meant to last beyond the task, is one idea, names the exact
+   command, file or style, and makes sense alone months later. Merge remarks that say the same and pass all their ids. What they repeat, on different days or in
+   different sessions, matters most. Leave out wishes about the product being built, instructions for one task, facts about the code, and what any good engineer does anyway.
+   - Good: "Write dates as 2026-01-31 in notes." / "Commit in small steps, one change each." / "Run the tests with `pytest -q`, not `pytest`."
+   - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Write clean code." (any good engineer does)
+3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
+   commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
+   (one shell command, or `edit PATH`) so Claude Code pauses before it. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
+4. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
+5. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
+   "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
+   Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.
 """
 
 

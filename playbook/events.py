@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -176,6 +177,28 @@ def update_guidance(change) -> list[Guidance]:
                 g.n = top
         _write_unlocked(path, json.dumps({"version": 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
     return items
+
+
+def spread(g: Guidance, by_id: dict) -> tuple[int, int]:
+    """(different sessions, different days) the rule was said on, from the events its evidence names."""
+    seen = [by_id[i] for i in g.evidence if i in by_id]
+    return len({e.session for e in seen if e.session}), len({time.strftime("%Y-%m-%d", time.localtime(e.t)) for e in seen if e.t})
+
+
+def strength(g: Guidance, by_id: dict) -> tuple:
+    """Sort key, strongest first: more sessions, more days, then more recent. The number breaks ties, so the order is stable."""
+    sessions, days = spread(g, by_id)
+    return (-sessions, -days, -g.last, g.n)
+
+
+def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
+    """Proposed rules said on at least 2 different days or in 2 different sessions, strongest first. Pure and light: a hook may call it
+    (pass `by_id`, event id -> Event, to save a second reading of events.jsonl)."""
+    wanted = [g for g in items if g.status == "proposed" and g.evidence]
+    if not wanted:
+        return []
+    by_id = {e.id: e for e in read_events()} if by_id is None else by_id
+    return sorted((g for g in wanted if max(spread(g, by_id)) >= 2), key=lambda g: strength(g, by_id))
 
 
 def forget(n: int) -> bool:
