@@ -116,3 +116,12 @@ def test_strength_between_zero_and_one():
     for s in RULES:
         for g in find(s):
             assert 0 < g.strength <= 1
+
+
+def test_attributed_speech_unless_clause_dotfiles_force_with_lease_and_until_weekday():
+    """'the docs say: always x' was mined as the person's rule; 'Unless I say so.' was dropped; `.github/` lost its dot; --force-with-lease became --force; 'until Tuesday' was permanent."""
+    assert find("the docs say: always use black") == [] and find("my boss said never push to main") == []
+    assert find("never push to main. Unless I say so.")[0].text == "never push to main. Unless I say so."
+    assert find("don't edit .github/workflows/ci.yml")[0].when == {"tool": "edit", "path": ".github/workflows/ci.yml"}
+    assert find("never use --force-with-lease on main")[0].when["flag"] == "--force-with-lease"
+    assert find("don't use var until Tuesday") == [] and find("always avoid editing vendor/")[0].negative

@@ -90,6 +90,12 @@ _SECRET_PATTERNS = [
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
+    re.compile(r"(?i)\b(?:Bearer|Basic)\s+(?=[A-Za-z0-9._~+/=-]*[\d./+=])[A-Za-z0-9._~+/=-]{8,}"),  # a short one must look like a token, not a word
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?"),  # JWT
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bxapp-[A-Za-z0-9-]{10,}"),
+    re.compile(r"(?i)(?P<pre>--(?:password|passwd|token|secret|api-key|access-token|auth-token)(?:\s+|=))(?!-|\[REDACTED|(?:flag|option|argument|parameter|and|is|to|the)\b)[^\s\"']{6,}"),
     re.compile(r"(?P<pre>\b[a-z][a-z0-9+.-]*://)[^\s/:@\"']+:[^\s/@\"']+(?=@)", re.I),  # scheme://user:password@host
     re.compile(rf"(?i)(?P<pre>\b{_NAME}[\"']?\s*[:=]\s*)(?:(?P<q>[\"'])(?!\[REDACTED\])[^\"'\n]{{4,}}(?P=q)|(?!\[REDACTED)[^\s\"',;)\]}}>]{{8,}})"),  # not a value already redacted: redact(redact(x)) == redact(x)
     # A 40-hex string is a W&B key or a git hash: keep hashes, remove one named as a key.
@@ -105,8 +111,15 @@ def _replace(m: re.Match) -> str:
     return (groups.get("pre") or "") + q + "[REDACTED]" + q
 
 
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_HOME = re.compile(r"(?i)(?<![\w~.])(?:[A-Z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\\/\s\"'`:;,)]+")  # a home folder, and the user's name in it
+
+
 def redact(text: str) -> str:
-    """Replace likely secrets in text with [REDACTED]."""
+    """Replace likely secrets in text with [REDACTED], home folders (and the user name in them) with ~, and remove control characters."""
+    text = _CONTROL.sub("", _ANSI.sub("", text))
+    text = _HOME.sub("~", text)
     for pat in _SECRET_PATTERNS:
         text = pat.sub(_replace, text)
     return text

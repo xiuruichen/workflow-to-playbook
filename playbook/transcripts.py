@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from .actions import describe
 from .base import _locked, _write_unlocked
-from .events import MAX_TEXT, Event, asked_path, project_key, project_name, read_json, sources_path
+from .events import MAX_TEXT, Event, asked_path, drop_projects, project_key, project_name, read_json, sources_path
 from .security import redact
 
 MAX_LINE = 64 * 1024 * 1024  # a longer line is skipped and counted
@@ -34,6 +35,7 @@ HOME = re.compile(r"(?<![\w.])(?:[A-Za-z]:)?[\\/]+(?:Users|home)[\\/]+[^\\/\s\"'
 STRIP = (re.compile(r"<pasted_content\b[^>]*>.*?(?:</pasted_content>|$)", re.S), re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.S), re.compile(r"```.*?(?:```|$)", re.S),
          re.compile(r"\[(?:Pasted text|Image) #\d+[^\]]*\]"))
 PROMPT = re.compile(r"(?<![\w@/.-])(?!git@)[\w.-]+@[\w.-]+(?=\s+(?:MINGW\d*|MSYS|UCRT64|CLANG\d*)\b|:[~/]\S*\s*[$#%](?:\s|$)|:\s*[$#%](?:\s|$)|\s+[~/]\S*\s*[$#%](?:\s|$))")  # a shell prompt: jo@host MINGW64 ~/x, jo@host:~$
+COMMAND = re.compile(r"playbook\s+(?:approve|reject|forget|scan|connect|review|rules|list)\b", re.I)  # a command typed to this tool, not a remark
 RECOMMENDED = re.compile(r"\s*\(Recommended\)", re.I)
 
 
@@ -117,7 +119,8 @@ def consent() -> dict:
     raw = raw if isinstance(raw, dict) else {}
     files = raw.get("files")
     excluded = raw.get("excluded")
-    return {"agreed": raw.get("agreed") is True, "excluded": [str(k) for k in excluded] if isinstance(excluded, list) else [], "files": files if isinstance(files, dict) else {}}
+    return {"agreed": raw.get("agreed") is True, "excluded": [str(k) for k in excluded] if isinstance(excluded, list) else [], "files": files if isinstance(files, dict) else {},
+            "gen": str(raw.get("gen") or "")}
 
 
 def _save(change) -> None:
@@ -131,16 +134,22 @@ def _save(change) -> None:
 
 
 def agree(excluded: list[str] | None = None) -> None:
+    dropped: set = set()
+
     def go(d):
-        d["agreed"], d["excluded"] = True, sorted({str(k) for k in excluded or []})
+        new = {str(k) for k in excluded or []}
+        dropped.update(new - set(d["excluded"]))
+        d["agreed"], d["excluded"], d["gen"] = True, sorted(new), secrets.token_hex(4)
 
     _save(go)
+    if dropped:
+        drop_projects(dropped)  # what was read from a project the person now leaves out is deleted, not only ignored from now on
 
 
 def withdraw() -> None:
     """Stop reading. The saved offsets go too, so nothing about the files is kept."""
     def go(d):
-        d["agreed"], d["excluded"], d["files"] = False, [], {}
+        d["agreed"], d["excluded"], d["files"], d["gen"] = False, [], {}, secrets.token_hex(4)
 
     _save(go)
 
@@ -167,7 +176,7 @@ def short(text: str, limit: int = MAX_TEXT) -> str:
     text = re.sub(r"\s+", " ", _own(text)).strip()
     if len(text) <= limit:
         return text
-    parts = [s for s in re.split(r"(?<=[.!?])\s+", text) if s]
+    parts = [s for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", text, flags=re.I) if s]  # "Never push. Unless I say so." is one rule
     left, picked = limit, set()
     for want in (True, False):
         for i, s in enumerate(parts):
@@ -212,6 +221,7 @@ class Scan:
     recognised: int = 0  # user / assistant rows understood; 0 with lines > 0 means the format is not one this version knows
     agreed: bool = True
     _state: dict = field(default_factory=dict, repr=False)
+    _gen: str = field(default="", repr=False)  # the consent this scan was read under: a scan that finishes after withdraw or a new agree is dropped
 
     def commit(self) -> None:
         """Remember how far each file was read. Call it after the events are stored: a crash in between only means reading the same lines again (ids make that harmless)."""
@@ -219,11 +229,19 @@ class Scan:
             return
 
         def go(d):
-            if d["agreed"]:
+            if d["agreed"] and d["gen"] == self._gen:
                 d["files"].update(self._state)
 
         _save(go)
         self._state = {}
+
+
+def _clean_pending(saved) -> dict:
+    """Saved pending calls, rebuilt: anything not shaped like a call is dropped and strings are redacted again (the file may come from an older version)."""
+    if not isinstance(saved, dict):
+        return {}
+    return {str(k)[:80]: {**_own_data({a: v for a, v in c.items() if a != "acts"}), "acts": _own_data(c.get("acts") if isinstance(c.get("acts"), list) else [])}
+            for k, c in saved.items() if isinstance(c, dict)}
 
 
 def _clip_pending(pending: dict) -> dict:
@@ -246,7 +264,7 @@ class _File:
             self.keys[cwd] = project_key(cwd)
         return self.keys[cwd]
 
-    def event(self, row: dict, n: int, kind: str, use: str = "", **kw) -> None:
+    def event(self, row: dict, n: int | str, kind: str, use: str = "", **kw) -> None:
         cwd = str(row.get("cwd") or self.cwd)
         base = row.get("uuid") or f"{row.get('sessionId', '')}@{row.get('timestamp', '')}"
         self.scan.events.append(Event(id=f"{base}#{n}", t=_time(row, self.mtime), session=str(row.get("sessionId") or Path(self.path).stem)[:80], project=self.project(cwd), kind=kind,
@@ -267,7 +285,7 @@ class _File:
             for b in content:
                 if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id"):
                     acts = describe(str(b.get("name") or ""), b.get("input"), cwd, str(row.get("gitBranch") or ""))
-                    call = {"tool": str(b.get("name") or "")[:80], "acts": _own_data(acts)}
+                    call = {"tool": _own(str(b.get("name") or ""))[:80], "acts": _own_data(acts)}
                     if call["tool"] == "AskUserQuestion":
                         call["q"] = self.asked_questions(b.get("input"))
                     self.pending[str(b["id"])] = call
@@ -286,16 +304,25 @@ class _File:
         results = [b for b in blocks if b.get("type") == "tool_result"]
         if not results:
             if persons_words(content).startswith("[Request interrupted by user") or any(str(b.get("text", "")).startswith("[Request interrupted by user") for b in blocks):
+                if not self.person(row):
+                    return
                 use = next(reversed(self.pending), "")
                 self.event(row, 0, "interrupted", use, acts=self.pending.pop(use, {}).get("acts", []))
             else:
                 self.said(row, content)
             return
-        decision = row.get("permissionDecision") if isinstance(row.get("permissionDecision"), dict) else {}
-        denied = row.get("toolDenialKind") == "user-rejected"
-        accepted = decision.get("decision") == "accept" and str(decision.get("source", "")).startswith("user_")
-        for b in results:
+        if not self.person(row):
+            for b in results:
+                self.pending.pop(str(b.get("tool_use_id") or ""), None)
+            return
+        for bi, b in enumerate(results):
+            at = lambda k: b[k] if k in b else row.get(k)  # noqa: E731  a result block may carry its own verdict; the row's is the fallback
+            decision = at("permissionDecision") if isinstance(at("permissionDecision"), dict) else {}
+            source = str(decision.get("source", ""))
+            denied = at("toolDenialKind") == "user-rejected" and (not source or source.startswith("user"))
+            accepted = decision.get("decision") == "accept" and source.startswith("user_")
             use = str(b.get("tool_use_id") or "")
+            ids = (lambda n: n) if bi == 0 else (lambda n: f"{bi}.{n}")  # the first block keeps its old ids
             call = self.pending.pop(use, {})
             tool, acts = call.get("tool", ""), call.get("acts", [])
             res = row.get("toolUseResult")
@@ -304,24 +331,31 @@ class _File:
                 if denied:
                     q = (call.get("q") or [{}])[0]
                     labels = q.get("options", [])
-                    self.event(row, 0, "rejected", use, question=q.get("question", ""), options=[RECOMMENDED.sub("", x).strip() for x in labels],
-                               recommended=next((RECOMMENDED.sub("", x).strip() for x in labels if RECOMMENDED.search(x)), ""), reason=short(str(row.get("userFeedback") or "")))
+                    self.event(row, ids(0), "rejected", use, question=q.get("question", ""), options=[RECOMMENDED.sub("", x).strip() for x in labels],
+                               recommended=next((RECOMMENDED.sub("", x).strip() for x in labels if RECOMMENDED.search(x)), ""), reason=short(str(at("userFeedback") or "")))
                 else:
-                    self.answered(row, res, use)
+                    self.answered(row, res, use, ids)
             elif denied:
-                self.event(row, 0, "plan_rejected" if plan else "rejected", use, acts=acts, reason=short(str(row.get("userFeedback") or "")))
+                self.event(row, ids(0), "plan_rejected" if plan else "rejected", use, acts=acts, reason=short(str(at("userFeedback") or "")))
             elif accepted:
-                self.event(row, 0, "plan_approved" if plan else "approved", use, acts=acts)
+                self.event(row, ids(0), "plan_approved" if plan else "approved", use, acts=acts)
+
+    @staticmethod
+    def person(row: dict, typed: bool = False) -> bool:
+        """The row is from the person: not meta, not a compact summary, not another origin or prompt source. Typed words must also say so (`origin` human)."""
+        origin = row.get("origin")
+        if row.get("isMeta") or row.get("isCompactSummary") or row.get("promptSource", "typed") not in ("typed", "queued"):
+            return False
+        return origin.get("kind") == "human" if isinstance(origin, dict) else not typed and origin is None
 
     def said(self, row: dict, content) -> None:
-        origin = row.get("origin")
-        if row.get("isMeta") or row.get("isCompactSummary") or not isinstance(origin, dict) or origin.get("kind") != "human" or row.get("promptSource", "typed") not in ("typed", "queued"):
+        if not self.person(row, typed=True):
             return
         text = persons_words(content)
-        if text and not text.startswith(("<", "/", "!", "[Request interrupted")):
+        if text and not text.startswith(("<", "/", "!", "[Request interrupted")) and not COMMAND.match(text):
             self.event(row, 0, "said", text=short(text))
 
-    def answered(self, row: dict, res, use: str) -> None:
+    def answered(self, row: dict, res, use: str, ids=lambda n: n) -> None:
         if not isinstance(res, dict):
             return
         answers = res.get("answers")
@@ -333,7 +367,7 @@ class _File:
             if not chosen:
                 continue
             rec = next((RECOMMENDED.sub("", x).strip() for x in labels if RECOMMENDED.search(x)), "")
-            self.event(row, i, "answered", use, question=short(str(q.get("question", ""))), options=[short(RECOMMENDED.sub("", x).strip()) for x in labels][:12],
+            self.event(row, ids(i), "answered", use, question=short(str(q.get("question", ""))), options=[short(RECOMMENDED.sub("", x).strip()) for x in labels][:12],
                        chosen=short(RECOMMENDED.sub("", chosen).strip()), recommended=short(rec))
 
 
@@ -418,7 +452,7 @@ def _head_hash(path: str, n: int) -> str:
 def read_new(again: bool = False, budget_s: float | None = None, progress=None) -> Scan:
     """New decisions in every agreed, not excluded project. `again` ignores the saved offsets. With `budget_s` it stops between chunks, newest files first."""
     scan, state = Scan(), consent()
-    scan.agreed = state["agreed"]
+    scan.agreed, scan._gen = state["agreed"], state["gen"]
     if not scan.agreed:
         return scan
     deadline = None if budget_s is None else time.monotonic() + budget_s
@@ -462,10 +496,8 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
             scan.finished = False
             break
         pending = saved.get("session_state", {}).get("pending") if isinstance(saved.get("session_state"), dict) else None
-        cwd = _head_cwd(path)
-        if cwd and project_key(cwd) in excluded:
-            continue
-        f = _File(path, cwd, dict(pending) if isinstance(pending, dict) else {}, asked, excluded, scan, runs.Proposer() if runs else None)
+        cwd = _head_cwd(path)  # a file can hold rows of several projects: each row is checked against the exclusions
+        f = _File(path, cwd, _clean_pending(pending), asked, excluded, scan, runs.Proposer() if runs else None)
         f.mtime = mtime
         before = scan.lines
         try:

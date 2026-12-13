@@ -19,7 +19,7 @@ ONE_OFF = re.compile(
     r"\bnever\s?mind\b|\bfor now\b|\bfor today\b|\btoday\b|\btonight\b|\btomorrow\b|\bthis (?:time|once|week|sprint|morning|afternoon|session|round|turn|run|pr|branch|ticket|one|task|fix|change|commit|file)\b"
     r"|\bnext (?:week|sprint|time i|release)\b|\bright now\b|\bat the moment\b|\bfor the (?:moment|time being|demo|release|rest of|duration)\b|\bjust (?:this|for|once|here for)\b"
     r"|\bone-?offs?\b|\bmy wip\b|\b(?:that|it|this) again\b|(?<!we )\b(?:do|use|run|touch|say|delete|commit|push|change|edit|add|remove)\s+(?:that|it|this|them)\b(?!\s+(?:in|for|on|when|if|unless)\b.*\b(?:repo|project|codebase|everywhere))"
-    r"|\bonly for\b|\bone[- ]time\b|\btemporar\w+|\bthrowaway\b|\buntil (?:i|we|the|friday|monday|tomorrow|further|then|later)\b|\bthis once\b|\bfor a (?:while|bit|sec)\b|\bfor the moment\b"
+    r"|\bonly for\b|\bone[- ]time\b|\btemporar\w+|\bthrowaway\b|\buntil (?:i|we|the|next|tomorrow|further|then|later|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\bthis once\b|\bfor a (?:while|bit|sec)\b|\bfor the moment\b"
     r"|\b(?:just )?for (?:this|that|these|those)\b|\bthis \w+ only\b|\bonly (?:in|on|for) (?:this|that)\b|\bjust to (?:test|check|see|try)\b|\bfor (?:testing|reproducing|debugging)\b|\bin this (?:pr|branch|ticket|run|fix)\b",
     re.I)
 EXPLICIT = re.compile(
@@ -41,6 +41,12 @@ VERBS = ("use|keep|run|add|write|ask|prefer|avoid|make|ensure|check|default|put|
 IMPERATIVE = re.compile(rf"^(?:{VERBS}|don'?t|do not|never|always|stop|no|not|only|every|default|for|in|when|with|before|after|unless|all)\b", re.I)
 
 
+# "the docs say: always x", "my boss said never y": someone else's rule, not the person's own
+ATTRIBUTED = re.compile(r"\b(?:docs?|documentation|readme|manual|guide|wiki|spec|ticket|boss|manager|lead|teammate|colleague|coworker|he|she|they|someone|everyone|people|stack ?overflow|chatgpt)\s+(?:\w+\s+)?"
+                        r"(?:says?|said|wrote|writes?|states?|stated|told|tells|claims?|recommends?|suggested|suggests)\b|\baccording to\b", re.I)
+EXCEPTION = re.compile(r"^(?:unless|except|otherwise)\b", re.I)
+
+
 @dataclass
 class Stated:
     text: str
@@ -53,10 +59,13 @@ class Stated:
 def _sentences(text: str) -> list[str]:
     """Sentences and clauses: people type without punctuation, so a dash, a colon after a lead-in, `also` and `btw` split too."""
     out = []
-    for part in re.split(r"(?<=[.!?])\s+|\n+|;\s+|\s[-—–]\s|\s[-—–]{1,2}(?=\s)|\b(?:also|btw|oh and|and also)\b[,:]?\s+|(?<=\w):\s+", text.replace("’", "'")):
-        part = (part or "").strip(" \t\"'`")
-        if len(part) > 3:
-            out.append(part)
+    for chunk in re.split(r"(?<=[.!?])\s+|\n+", text.replace("’", "'")):
+        if ATTRIBUTED.search(chunk):
+            continue  # the colon would otherwise cut the quoted rule loose from "the docs say"
+        for part in re.split(r";\s+|\s[-—–]\s|\s[-—–]{1,2}(?=\s)|\b(?:also|btw|oh and|and also)\b[,:]?\s+|(?<=\w):\s+", chunk):
+            part = (part or "").strip(" \t\"'`")
+            if len(part) > 3:
+                out.append(part)
     return out
 
 
@@ -125,9 +134,9 @@ def _negative(body: str) -> bool:
     b = LEAD.sub("", body)
     if PAUSE_RX.search(b):
         return True
-    if re.match(r"^(?:always|every)\b", b, re.I) and not re.search(r",\s*not\b|\bnever\b|instead of|rather than|don'?t", b, re.I):
+    if re.match(r"^(?:always|every)\b", b, re.I) and not re.search(r",\s*not\b|\bnever\b|instead of|rather than|don'?t|avoid", b, re.I):
         return False
-    return bool(NEG.search(b)) and not re.match(r"^(?:always|make sure|ensure)\b[^,]*$", b, re.I)
+    return bool(NEG.search(b)) and not (re.match(r"^(?:always|make sure|ensure)\b[^,]*$", b, re.I) and not re.search(r"\b(?:never|don'?t|do not|not|avoid)\b", b, re.I))
 
 
 # ---- `when`: the act a prohibition is about. Built from the words of the sentence, not from a list of programs: the span after run/use/before/no/never is
@@ -266,7 +275,7 @@ def _edit_when(s: str) -> dict | None:
         rest = s[m.end():].replace("`", " ")
         toks = rest.split()
         for k, t in enumerate(toks[:6]):
-            tok = t.strip(".,;:!?)(\"'")
+            tok = t.strip(",;:!?)(\"'").rstrip(".")  # a leading dot is part of the name (.github/, .env)
             if tok.lower() in ("in", "under", "inside", "of", "the", "real", "actual", "anything", "any", "all", "files", "file", "by", "hand", "directly", "that"):
                 continue
             if tok.startswith("/") and not tok.startswith("//") and tok.count("/") >= 2 and not tok.startswith(("/src", "/app")):
@@ -313,8 +322,10 @@ def _when(body: str) -> dict:
         if when:
             break
     if not when:
-        if re.search(r"\bforce[- ]?push|--force\b", rest, re.I):
+        if re.search(r"\bforce[- ]?push", rest, re.I):
             when = {"cmd": "git push", "flag": "--force"}
+        elif m := re.search(r"--force(?:-with-lease)?(?![\w-])", rest, re.I):  # --force-with-lease is its own flag
+            when = {"cmd": "git push", "flag": m[0].lower()}
         elif m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", rest, re.I):
             when = {"cmd": f"git {m[1].lower()}"}  # "don't push unless I ask": the act itself, not a file or a message
         elif branch and (m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)\w*\b", s, re.I)):
@@ -333,7 +344,7 @@ def find(text: str, lenient: bool = False) -> list[Stated]:
         return []
     sents = _sentences(re.sub(r"^(?:no|nope|wait|hmm|ugh|actually no)[,.!]?\s+", "", text.strip(), flags=re.I) if lenient else text)
     out: list[Stated] = []
-    explicit_lead = False
+    explicit_lead = prev_kept = False
     for s in sents:
         # a short clause that only says "this lasts" ("quick reminder for all future changes too") sets the mood of the clause after it
         lead_only = bool(EXPLICIT.search(s)) and not ALWAYS.search(s) and len(s.split()) < 9 and not re.search(rf"\b(?:{VERBS})\b", s, re.I) and bool(re.match(r"^(?:\W|hey|ok|okay|quick|one|just|a|note|reminder|heads|remember|general|btw|fyi|for|permanent|standing|as|so)\b", s, re.I))
@@ -344,6 +355,10 @@ def find(text: str, lenient: bool = False) -> list[Stated]:
             explicit_lead = True
             continue
         explicit_lead = False
+        if EXCEPTION.match(s) and out and prev_kept:
+            out[-1].text += " " + s  # "never push to main. Unless I say so." is one rule
+            continue
+        prev_kept = strength > 0
         if strength <= 0:
             continue
         body = re.sub(r"^(?:(?:and|also|btw|please|pls|so)\b[\s,:]*)+", "", LEAD.sub("", s) if re.match(r"^(?:hey|hi|ok|okay|btw|also|quick|note|reminder|heads up|remember|by the way|one more)", s, re.I) else s, flags=re.I).strip()

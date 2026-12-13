@@ -38,7 +38,7 @@ def test_not_agreed_reads_nothing(env):
     tr.agree([])
     assert [e.kind for e in tr.read_new().events] == ["said"]
     tr.withdraw()
-    assert tr.consent() == {"agreed": False, "excluded": [], "files": {}}
+    assert {k: v for k, v in tr.consent().items() if k != "gen"} == {"agreed": False, "excluded": [], "files": {}}
     assert tr.read_new().events == []
 
 
@@ -374,3 +374,87 @@ def test_shell_prompts_lose_the_user_name_but_packages_stay(env):
     tr.agree([])
     t = scan().events[0].text
     assert "jo@" not in t and "@scope/pkg" in t and "git@github.com:org/r.git" in t and "@property" in t and t.startswith("~ MINGW64 ~/x")
+
+
+def test_decision_rows_from_peers_and_meta_are_not_the_persons(env):
+    """An approval row from a peer, sdk or meta prompt, and a rejection by a classifier, became the engineer's decisions."""
+    s = Session(env)
+    s.call("Bash", {"command": "git push"}, "approved", origin={"kind": "peer"})
+    s.call("Bash", {"command": "git push"}, "approved", promptSource="sdk")
+    s.call("Bash", {"command": "git push"}, "approved", isMeta=True)
+    s.call("Bash", {"command": "git push"}, "blocked")
+    s.call("Bash", {"command": "git push"}, "approved")
+    s.say("playbook approve 1 3")
+    s.write()
+    tr.agree([])
+    assert kinds(scan()) == [("approved", "")]
+
+
+def test_parallel_tool_results_each_get_their_own_event(env):
+    """Two tool_results in one row both got id `uuid#0` and the row's verdict, so one decision was lost."""
+    s = Session(env)
+    s.row("assistant", {"role": "assistant", "content": [{"type": "tool_use", "id": f"t{i}", "name": "Bash", "input": {"command": c}} for i, c in enumerate(("git push", "rm -rf build"), 1)]})
+    s.row("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok", "permissionDecision": {"decision": "accept", "source": "user_prompt"}},
+                                               {"type": "tool_result", "tool_use_id": "t2", "content": "no", "toolDenialKind": "user-rejected", "permissionDecision": {"decision": "reject", "source": "user_reject"}}]})
+    s.write()
+    tr.agree([])
+    r = scan()
+    assert [e.kind for e in r.events] == ["approved", "rejected"] and len({e.id for e in r.events}) == 2
+
+
+def test_excluded_cwd_row_inside_a_mixed_file_is_skipped_and_the_rest_read(env):
+    """A file whose first row was in an excluded project was skipped whole, so later rows of an included project were never read."""
+    s = Session(env, cwd="/work/secret")
+    s.say("secret remark")
+    s.cwd = "/work/shop"
+    s.say("shop remark")
+    s.write()
+    tr.agree([ev.project_key("/work/secret")])
+    assert kinds(scan()) == [("said", "shop remark")]
+
+
+def test_a_scan_started_before_withdraw_cannot_bring_the_offsets_back(env):
+    """commit() of a scan read before `withdraw` wrote the saved offsets back, undoing the withdrawal."""
+    s = Session(env)
+    s.say("always use pytest")
+    s.write()
+    tr.agree([])
+    r = tr.read_new()
+    tr.withdraw()
+    r.commit()
+    assert tr.consent()["files"] == {} and not tr.consent()["agreed"]
+
+
+def test_leaving_out_a_project_deletes_what_was_read_from_it(env):
+    """Excluding a project later only ignored it from then on; its stored events stayed."""
+    a, b = Session(env, cwd="/work/shop", sid="a"), Session(env, cwd="/work/secret", sid="b")
+    a.say("keep this"), b.say("drop this")
+    a.write(), b.write()
+    tr.agree([])
+    ev.add_events(scan().events)
+    tr.agree([ev.project_key("/work/secret")])
+    assert [e.text for e in ev.read_events()] == ["keep this"]
+
+
+def test_short_keeps_the_unless_clause_with_its_rule(env):
+    """A long remark kept 'Never push to main.' and dropped 'Unless I say so.', turning a conditional rule into an absolute one."""
+    text = "Some filler about the weather and the office plants, nothing to keep here. " * 3 + "Never push to main. Unless I say so. " + "More filler about lunch plans and trains. " * 5
+    out = tr.short(text, 80)
+    assert "Never push to main. Unless I say so." in out
+
+
+def test_saved_pending_state_is_redacted_when_loaded(env):
+    """Pending calls saved by an older version were reused as they stood, secrets included."""
+    p = tr._clean_pending({"t1": {"tool": "Bash", "acts": [{"cmd": "curl --token abcdef123456"}]}, "t2": "junk"})
+    assert list(p) == ["t1"] and "abcdef123456" not in str(p)
+
+
+def test_forgotten_guidance_does_not_come_back_and_its_number_is_not_reused(env):
+    """Deleting a rule let the next scan propose it again from the same evidence, and the number was handed out twice."""
+    from playbook import coding
+    g = ev.Guidance(id="g1", text="never push to main", origin="stated", evidence=["e1"])
+    coding.merge([g])
+    assert ev.forget(1)
+    coding.merge([ev.Guidance(id="g1", text="never push to main", origin="stated", evidence=["e1"]), ev.Guidance(id="g2", text="use black", origin="stated", evidence=["e2"])])
+    items = ev.read_guidance()
+    assert [(x.n, x.status) for x in items] == [(1, "rejected"), (2, "proposed")] and items[0].text == ""
