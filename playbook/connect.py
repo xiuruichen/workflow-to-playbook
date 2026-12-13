@@ -23,7 +23,7 @@ MARKET, PLUGIN = "playbook-local", "playbook"
 REF = f"{PLUGIN}@{MARKET}"
 MATCHER = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"
 TOP = 12
-BENIGN = ("not found", "not installed", "no such", "unknown", "does not exist", "not added", "not registered", "no marketplace")
+BENIGN = ("not found", "not installed", "no such", "unknown plugin", "unknown marketplace", "does not exist", "not added", "not registered", "no marketplace")
 
 
 def plugin_dir() -> Path:
@@ -48,7 +48,11 @@ def run_claude(args: list[str]) -> tuple[int, str]:
     if not exe:
         return 127, "claude was not found"
     try:
-        cmd = [os.environ.get("COMSPEC") or "cmd.exe", "/c", exe, *args] if exe.lower().endswith((".cmd", ".bat")) else [exe, *args]  # a batch shim runs through cmd.exe
+        if exe.lower().endswith((".cmd", ".bat")):  # a batch shim runs through cmd.exe, which splits at a bare & in a path: one quoted command line
+            inner = " ".join(f'"{x}"' for x in (exe, *args))  # none of our arguments holds a quote; with /s cmd.exe drops only the outer pair
+            cmd = f'"{os.environ.get("COMSPEC") or "cmd.exe"}" /d /s /c "{inner}"'
+        else:
+            cmd = [exe, *args]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return 124, "claude did not answer within 3 minutes"
@@ -79,13 +83,21 @@ def _out(p, skip: set) -> bool:
 def pick(projects: list, names: list[str]) -> tuple[set[str], list[str]]:
     """Keys of the projects the names point at (folder path, folder name or key), and the names that point at none."""
     keys, unknown = set(), []
+    paths = {p.key: _norm(os.path.abspath(os.path.expanduser(p.cwd))) for p in projects}
     for name in names:
         n = _norm(name)
-        full = _norm(os.path.expanduser(name))  # a listed folder is shown with ~ for the home folder; both forms are accepted
-        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key)) or full == _norm(os.path.expanduser(p.cwd))]
+        full = _norm(os.path.abspath(os.path.expanduser(name)))  # a listed folder is shown with ~ for the home folder, and may be relative; both forms are accepted
+        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key)) or full == paths[p.key] or paths[p.key].startswith(full + "/")]
         keys.update(p.key for p in hit)
         if not hit:
             unknown.append(name)
+    widened = True
+    while widened:  # leaving a folder out leaves out the folders inside it
+        widened = False
+        for p in projects:
+            if p.key not in keys and keys & set(getattr(p, "chain", set()) or set()):
+                keys.add(p.key)
+                widened = True
     return keys, unknown
 
 
@@ -156,8 +168,9 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
     python = python or sys.executable
     final = plugin_dir()
     root, old = final.with_name(final.name + ".new"), final.with_name(final.name + ".old")  # built beside the live folder, swapped in when complete
-    for stale in (root, old):
-        shutil.rmtree(stale, ignore_errors=True)
+    if not final.exists() and not final.is_symlink() and old.exists():
+        os.replace(old, final)  # a swap interrupted half way left the working plugin here: put it back before anything else can lose it
+    shutil.rmtree(root, ignore_errors=True)  # the old folder goes only when the new build is complete and swapped in
     where = [] if home_env is None else ["--home", home_env]  # hooks do not inherit PLAYBOOK_HOME: pass it as an argument
     files = {
         ".claude-plugin/marketplace.json": {"name": MARKET, "owner": {"name": "playbook"}, "plugins": [{"name": PLUGIN, "source": "./playbook"}]},
@@ -177,6 +190,7 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
     if final.is_symlink() or final.is_file():
         final.unlink()
     if final.exists():
+        shutil.rmtree(old, ignore_errors=True)
         os.replace(final, old)
     try:
         os.replace(root, final)
@@ -210,6 +224,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     if unknown or unknown2:
         say(f"No project is named {', '.join(unknown + unknown2)}. The projects are: " + ", ".join(p.name for p in projects))
         return 1
+    back |= {p.key for p in projects if _out(p, back)}  # letting a folder back in lets the folders inside it back in too
     kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
     skip |= kept
     say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects (the biggest are listed):")
@@ -264,13 +279,14 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     code, text = run(install)
     if code and "already" in text.lower():
         code, text = run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy
-        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "latest", "no update")):
+        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "at the latest version", "on the latest version", "is the latest version", "already the latest", "no update")):
             code = 0
     if code:
         say(f"Claude Code could not install or update the plugin: {last_line(text)}\nRun this yourself, then `playbook connect` again:\n  claude {' '.join(install)}")
         return 1
     if run(["mcp", "get", PLUGIN])[0] == 0:
         say("An older registration of the playbook MCP server exists. The plugin has its own, so remove the old one to avoid two copies: `claude mcp remove playbook --scope user`. It was left alone.")
+    skip |= {p.key for p in projects if _out(p, skip)}  # folders inside a left-out folder are stored as left out too, so their saved decisions are dropped
     transcripts.agree(sorted(skip))
     from . import coding
 

@@ -17,6 +17,7 @@ import importlib
 import json
 import re
 from collections import defaultdict
+from dataclasses import asdict
 from datetime import datetime
 from difflib import SequenceMatcher
 
@@ -59,12 +60,17 @@ def jaccard(a: set, b: set) -> float:
 
 
 def day(t: float) -> str:
-    return datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else "an unknown day"
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not t:
+        return "an unknown day"
+    try:
+        return datetime.fromtimestamp(t).strftime("%Y-%m-%d")
+    except (OverflowError, OSError, ValueError):
+        return "an unknown day"
 
 
 def when_text(when: dict) -> str:
     """The conditions of a rule as one short line: `git push --force`, `edit db/migrations/*`, `git commit (branch main)`."""
-    if not when:
+    if not isinstance(when, dict) or not when:
         return ""
     if isinstance(when.get("any"), list):
         return " or ".join(when_text(w) for w in when["any"] if isinstance(w, dict))
@@ -130,7 +136,7 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
         else:
             clusters.append([st])
     # a later statement that says the opposite about the same thing replaces the older one, unless each was said in a project of its own
-    where = [None if any(EVERYWHERE.search(x["s"].text) for x in c) or not all(x["e"].project for x in c) else {x["e"].project for x in c} for c in clusters]
+    where = [None if any(EVERYWHERE.search(x["s"].text) for x in c) or not (known := {x["e"].project for x in c if x["e"].project}) else known for c in clusters]
     dropped: dict[int, int] = {}  # index of the replaced cluster -> index of the one that replaces it
     for i, a in enumerate(clusters):
         for j, b in enumerate(clusters):
@@ -239,10 +245,11 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
             old = next((o for o in items if o.id == g.id), None) or next(
                 (o for o in items if o.origin == g.origin == "stated" and o.when == g.when and o.action == g.action and set(o.evidence) & set(g.evidence)
                  and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS), None)
-            prev = next((o for o in items if o.id == (replaces or {}).get(g.id) and o.status == "approved"), None)
+            prev = next((o for o in items if o.id == (replaces or {}).get(g.id)), None)
             if prev:
                 g.retires = prev.n
-                g.note = f"This says the opposite of rule {prev.n}, which you approved: \"{prev.text[:120]}\". Approving this one retires rule {prev.n}. {g.note}".strip()
+                if prev.status == "approved":
+                    g.note = f"This says the opposite of rule {prev.n}, which you approved: \"{prev.text[:120]}\". Approving this one retires rule {prev.n}. {g.note}".strip()
             if old is None:
                 items.append(g)
                 continue
@@ -269,10 +276,21 @@ def scan(again: bool, say) -> int:
     if transcripts.consent().get("gen") != consent.get("gen"):  # the agreement changed while the files were read: what was read under the old one is not stored
         say("What you agreed to changed during the reading, so nothing was stored. Run `playbook scan` again.")
         return 1
+    have = {e.id for e in ev.read_events()}
     added = ev.add_events(result.events)
+    fresh_ids = {e.id for e in result.events} - have
     before = {g.id for g in ev.read_guidance()}
     allowed = [e for e in ev.read_events() if e.project not in consent["excluded"]]
-    items = merge(*_propose(allowed))
+    proposals = _propose(allowed)
+    if transcripts.consent().get("gen") != consent.get("gen"):  # the agreement changed while proposing: what was read under the old one is not stored
+        if fresh_ids:
+            path = ev.events_path()
+            with _locked(path):
+                keep = [e for e in ev.read_events() if e.id not in fresh_ids]
+                _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in keep))
+        say("What you agreed to changed while the rules were being proposed, so nothing was stored. Run `playbook scan` again.")
+        return 1
+    items = merge(*proposals)
     waiting = [g for g in items if g.status == "proposed"]
     fresh = [g for g in items if g.id not in before]
     checks = list(getattr(result, "checks", []) or [])
@@ -286,6 +304,8 @@ def scan(again: bool, say) -> int:
     unknown = getattr(result, "unknown", 0)
     if unknown:
         say(f"{unknown} lines were in a shape this version does not know and were skipped.")
+    if unknown and unknown == getattr(result, "lines", 0):
+        say("Session lines were read but the session format was not recognised, so no decisions could be read from them. Run `playbook doctor` or update playbook, then try again.")
     say(f"{len(fresh)} new rules proposed, {len(waiting)} waiting for you." if waiting else "Nothing to approve yet.")
     if waiting:
         say("Next: `playbook review` to go through them one at a time, or `playbook review --list` to see them all.")
@@ -301,7 +321,9 @@ def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None)
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
     used = {i for g in ev.read_guidance() if g.status != ev.DROPPED for i in g.evidence}  # a dropped proposal leaves its remark free for another rule
     with _locked(ev.remarks_path()):
-        seen = (set() if again else set(ev.read_json(ev.remarks_path(), {}).get("seen", []))) | set(done or [])
+        raw = {} if again else ev.read_json(ev.remarks_path(), {})
+        saved = raw.get("seen") if isinstance(raw, dict) else []
+        seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
             _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen)}))
     rows = []
@@ -516,9 +538,11 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         same.count = max(same.count, len(same.evidence))
         same.first = min((x for x in (same.first, g.first) if x), default=0.0)
         same.last = max(same.last, g.last)
-        if same.status == "proposed" and not same.edited and same.scope != GLOBAL and (everywhere or projects - {same.scope}):
+        union_projects = {by_id[i].project for i in same.evidence if i in by_id and by_id[i].project}
+        if same.status == "proposed" and not same.edited and same.scope != GLOBAL and (everywhere or projects - {same.scope} or len(union_projects) > 1):
             same.scope, same.scope_name = GLOBAL, ""
-            state[0] = "widened"
+            if everywhere or same.text != text:  # the same words again are known, even when wider evidence widens it
+                state[0] = "widened"
     items = ev.update_guidance(change)
     return next(o for o in items if o.id == g.id), state[0]
 
@@ -632,7 +656,7 @@ def decide(numbers: list[int], status: str, say) -> int:
         if status == "approved":  # a rule that says the opposite of an approved one retires it
             retired = {g.retires for g in items if g.n in numbers and g.retires}
             for g in items:
-                if g.n in retired and g.status == "approved" and g.n not in numbers:
+                if g.n in retired and g.status in ("approved", "proposed") and g.n not in numbers:
                     g.status = "rejected"
     items = ev.update_guidance(change)
     for g in sorted((g for g in items if g.n in numbers), key=lambda g: g.n):
@@ -686,6 +710,12 @@ def review(ask, say) -> int:
                 return QUIT
             if word == "skip":
                 break
+            if word in ("approve", "reject", "edit", "scope"):
+                current = next((x for x in ev.read_guidance() if x.n == g.n), None)
+                if current is None or current.status != "proposed":
+                    break
+                if (current.text, current.when, current.action, current.scope) != (g.text, g.when, g.action, g.scope):
+                    continue
             if word in ("approve", "reject"):
                 decide([g.n], "approved" if word == "approve" else "rejected", say)
                 break

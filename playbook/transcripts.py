@@ -135,12 +135,15 @@ def projects() -> list[Project]:
 # --------------------------------------------------------------------------- consent
 
 def consent() -> dict:
-    raw = read_json(home() / "sources.json", {})  # reading never creates the folder
+    path = home() / "sources.json"
+    raw = read_json(path, None)  # reading never creates the folder
+    damaged = path.is_file() and not isinstance(raw, dict)
     raw = raw if isinstance(raw, dict) else {}
     files = raw.get("files")
     excluded = raw.get("excluded")
-    return {"agreed": raw.get("agreed") is True, "excluded": [str(k) for k in excluded] if isinstance(excluded, list) else [], "files": files if isinstance(files, dict) else {},
+    out = {"agreed": raw.get("agreed") is True, "excluded": [str(k) for k in excluded] if isinstance(excluded, list) else [], "files": files if isinstance(files, dict) else {},
             "gen": str(raw.get("gen") or "")}
+    return {**out, "damaged": True} if damaged else out
 
 
 def _save(change) -> None:
@@ -148,6 +151,7 @@ def _save(change) -> None:
     with _locked(path):
         data = consent()
         change(data)
+        data.pop("damaged", None)
         import json
 
         _write_unlocked(path, json.dumps(data, ensure_ascii=False, indent=1))

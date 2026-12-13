@@ -192,7 +192,7 @@ def spread(g: Guidance, by_id: dict) -> tuple[int, int]:
 def strength(g: Guidance, by_id: dict) -> tuple:
     """Sort key, strongest first: more sessions, more days, then more recent. The number breaks ties, so the order is stable."""
     sessions, days = spread(g, by_id)
-    return (-sessions, -days, -g.last, g.n)
+    return (-sessions, -days, -_num(g.last), g.n)
 
 
 def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
