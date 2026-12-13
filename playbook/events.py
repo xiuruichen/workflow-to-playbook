@@ -127,7 +127,7 @@ class Guidance:
     edited: bool = False
     n: int = 0  # the number a person types to approve it; given once by update_guidance and never reused
     retires: int = 0  # number of the approved rule this one contradicts; approving this one rejects that one
-    check: str = ""  # a word-pattern proposal and the reader: "" not looked at, "offered" given to Claude to judge, "checked" judged
+    check: str = ""  # a word-pattern proposal and the reader: "" not looked at, "offered" given to Claude to judge, "checked" judged, then "weighing" and "weighed" for the last check
     note: str = ""  # for a person: why it is proposed, or how well it held on decisions left out
 
 
@@ -237,11 +237,6 @@ def update_guidance(change) -> list[Guidance]:
                 g.n = top
         _write_unlocked(path, json.dumps({"version": 1, "next_n": top + 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
     return items
-
-
-def held(g: Guidance) -> bool:
-    """A proposal from a single remark: kept and listed, but not put in front of the person until they say it again. A ban with a pause is shown at once."""
-    return g.status == "proposed" and g.action != "ask" and not g.edited and g.origin in ("stated", "suggested") and len(g.evidence) == 1 and _num(g.count) < 2
 
 
 def spread(g: Guidance, by_id: dict) -> tuple[int, int]:

@@ -79,6 +79,34 @@ def judge(model: str, head: str, items: list[str], size: int = 20) -> dict[int, 
     return out
 
 
+def votes(model: str, head: str, items: list[str], key: str, size: int) -> list[list[bool]]:
+    """Every item asked three times: its three answers. Two of three decide; the first alone is the way of counting used up to v0.3.0b3."""
+    got = [judge(model, head, items, size) for _ in range(3)] if items else []
+    return [[bool(j.get(i, {}).get(key)) for j in got] for i in range(len(items))]
+
+
+def mark_repeats(model: str, standing: list[dict], older: list[tuple[str, str]]) -> None:
+    """Sets on every instruction `repeat` (two of three votes say an earlier remark gave it, and two of three that those remarks, read as rules, already tell it) and `repeat_old`."""
+    near = [[passage(r, x["instruction"]) for r in closest(x["instruction"], older)] for x in standing]
+    said = votes(model, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {r}" for r in rs) for x, rs in zip(standing, near)], "already_said", 5)
+    tell = votes(model, COVERED, [f"Instruction: {x['instruction']}\n   Text given before:\n" + ("\n".join(f"- {r}" for r in rs) or "(nothing)") for x, rs in zip(standing, near)], "already_told", 4)
+    for x, a, b in zip(standing, said, tell):
+        x["repeat"], x["repeat_old"] = sum(a) >= 2 and sum(b) >= 2, a[0]
+
+
+def mark_covered(model: str, repeats: list[dict]) -> None:
+    got = votes(model, COVERED, [f"Instruction: {x['instruction']}\n   Text given before:\n{x['given'] or '(nothing)'}" for x in repeats], "already_told", 4)
+    for x, v in zip(repeats, got):
+        x["covered"], x["covered_old"] = sum(v) >= 2, v[0]
+
+
+def both_ways(repeats: list[dict]) -> tuple[int, int, str]:
+    """(repeats, covered, the sentence with the old way of counting)."""
+    new, old = [x for x in repeats if x["repeat"]], [x for x in repeats if x["repeat_old"]]
+    a, b = sum(x["covered"] for x in new), sum(x["covered_old"] for x in old)
+    return len(new), a, f"already given before {len(new)}, of these covered by an approved rule {a} ({a / max(1, len(new)):.0%}); counted the old way {b} of {len(old)} ({b / max(1, len(old)):.0%})"
+
+
 def learn(reader: str) -> None:
     """What the learn skill does, without the tool protocol: read the remarks in batches, judge the word-pattern proposals, propose rules through the real function."""
     from playbook import connect, mcp_server
@@ -116,10 +144,10 @@ def passage(*a, **k) -> str:
 
 def decide(model: str) -> tuple[list, list]:
     """The blind judge approves or rejects every proposal. (approved, rejected with the reason)"""
-    from playbook.events import held, read_events, read_guidance, update_guidance
+    from playbook.events import read_events, read_guidance, update_guidance
 
     texts = {e.id: (e.text if e.kind == "said" else e.reason) or "" for e in read_events()}
-    items = [g for g in read_guidance() if g.status == "proposed" and not held(g)]  # what the person is asked about
+    items = [g for g in read_guidance() if g.status == "proposed"]
     shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{passage(' '.join(texts.get(i, '').split()), g.text, 700)}\"" for i in g.evidence[-10:]) for g in items]
     said = judge(model, APPROVE, shown)
     ok = {g.id: bool(said.get(i, {}).get("approve")) for i, g in enumerate(items)}
@@ -291,15 +319,17 @@ def person_repeats(p: dict, work: Path, reader: str, approver: str) -> dict:
         for x in call(reader, STANDING + "\n\n" + json.dumps([{"id": f"{k}.{n}", "text": m} for k, n, m in part], ensure_ascii=False)):
             if isinstance(x, dict) and x.get("instruction") and x.get("id") in {f"{k}.{n}" for k, n, _ in part}:
                 standing.append(x)
-    j = judge(approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
-    repeats = sorted((x for i, x in enumerate(standing) if j.get(i, {}).get("already_said")), key=lambda x: tuple(map(int, x["id"].split("."))))[:10]  # no person outweighs the others
+    mark_repeats(approver, standing, older)
+    standing.sort(key=lambda x: tuple(map(int, x["id"].split("."))))
+    for way in ("repeat", "repeat_old"):  # the first 10 in each way of counting: no person outweighs the others
+        for x in [x for x in standing if x[way]][10:]:
+            x[way] = False
+    repeats = [x for x in standing if x["repeat"] or x["repeat_old"]]
     for x in repeats:
         k, n = map(int, x["id"].split("."))
         x["given"] = given(folder(sessions[k]), f"later{k}", sessions[k]["messages"][:n])
         x["earlier"] = closest(x["instruction"], older, 6)
-    j = judge(approver, COVERED, [f"Instruction: {x['instruction']}\n   Text given before:\n{x['given'] or '(nothing)'}" for x in repeats], 4)
-    for i, x in enumerate(repeats):
-        x["covered"] = bool(j.get(i, {}).get("already_told"))
+    mark_covered(approver, repeats)
     return {"rules": [[g.status, g.scope, g.action, g.count, g.text] for g in rules], "standing": len(standing), "repeats": repeats, "later": len(sessions) - cut}
 
 
@@ -322,10 +352,10 @@ def people(a) -> int:
     with ThreadPoolExecutor(a.width) as ex:
         rows = [r for r in ex.map(one, files) if r]
     rules, repeats = [x for r in rows for x in r["rules"]], [x for r in rows for x in r["repeats"]]
-    yes, n = sum(x[0] == "approved" for x in rules), sum(x["covered"] for x in repeats)
+    yes, (found, _, text) = sum(x[0] == "approved" for x in rules), both_ways(repeats)
     print(f"{len(rows)} of {len(files)} people finished. Proposals {len(rules)}, approved by the blind judge {yes} ({yes / max(1, len(rules)):.0%}), {sum(x[0] == 'approved' and x[1] == '*' for x in rules)} of them hold everywhere")
-    print(f"Check 7. Later standing instructions {sum(r['standing'] for r in rows)}, already given before {len(repeats)}, of these covered by an approved rule {n} ({n / max(1, len(repeats)):.0%})")
-    if len(repeats) < 10:
+    print(f"Check 7. Later standing instructions {sum(r['standing'] for r in rows)}, {text}")
+    if found < 10:
         print("Check 7 has no result: fewer than 10 repeated instructions were found. That counts as not passed.")
         return 1
     return 0 if len(rows) == len(files) else 1
@@ -385,23 +415,18 @@ def mine(a) -> int:
             got = list(ex.map(lambda part: call("sonnet", STANDING + "\n\n" + json.dumps([{"id": e.id, "text": text_of(e)} for e in part], ensure_ascii=False)), parts))
         standing = [x for part in got for x in part if isinstance(x, dict) and x.get("id") in {e.id for e in said}]
         older = [(e.id, text_of(e)) for e in early if text_of(e)]
-        j = judge(a.approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
-        for i, x in enumerate(standing):
-            x["repeat"] = bool(j.get(i, {}).get("already_said"))
+        mark_repeats(a.approver, standing, older)
         f.write_text(json.dumps(standing, ensure_ascii=False, indent=0), encoding="utf-8")
     by_id, sessions = {e.id: e for e in said}, defaultdict(list)
     for e in said:
         sessions[e.session].append(e)
     calls, cwds = later_calls(real, set(sessions) | {s for s in order if first[s] >= cut}, until)
-    repeats = [x for x in standing if x["repeat"]]
+    repeats = [x for x in standing if x["repeat"] or x["repeat_old"]]
     for x in repeats:
         e = by_id[x["id"]]
         x["given"] = given(cwds.get(e.session, ""), e.session, [text_of(o) for o in sessions[e.session] if o.t < e.t])
-    j = judge(a.approver, COVERED, [f"Instruction: {x['instruction']}\n   Text given before:\n{x['given'] or '(nothing)'}" for x in repeats], 4)
-    for i, x in enumerate(repeats):
-        x["covered"] = j.get(i, {})
-    n = sum(bool(x["covered"].get("already_told")) for x in repeats)
-    print(f"Check 1. Later standing instructions {len(standing)}, already given before {len(repeats)}, of these covered by an approved rule {n} ({n / max(1, len(repeats)):.0%})", flush=True)
+    mark_covered(a.approver, repeats)
+    print(f"Check 1. Later standing instructions {len(standing)}, {both_ways(repeats)[2]}", flush=True)
 
     stops = []
     for c in calls:

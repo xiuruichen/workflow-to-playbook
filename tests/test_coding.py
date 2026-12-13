@@ -116,8 +116,7 @@ def answers(*given):
 
 
 def test_review_walks_through_one_at_a_time():
-    coding.merge(coding.propose([said(1, "never push to main"), said(2, "never push to main"), said(3, "use black for formatting in this repo"), said(4, "always write tests first here"),
-                                   said(5, "use black for formatting in this repo"), said(6, "always write tests first here")]))
+    coding.merge(coding.propose([said(1, "never push to main"), said(2, "never push to main"), said(3, "use black for formatting in this repo"), said(4, "always write tests first here")]))
     out = []
     coding.review(answers("a", "r", "k", "q"), out.append)
     text = "\n".join(out)

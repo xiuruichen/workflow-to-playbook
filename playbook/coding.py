@@ -304,9 +304,8 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
         ev.drop_projects(set(transcripts.consent()["excluded"]))
         say("What you agreed to changed while the rules were being stored. Run `playbook scan` again.")
         return 1
-    waiting = [g for g in items if g.status == "proposed" and not ev.held(g)]
-    once = sum(map(ev.held, items))
-    fresh = [g for g in items if g.id not in before and g.status == "proposed" and not ev.held(g)]
+    waiting = [g for g in items if g.status == "proposed"]
+    fresh = [g for g in items if g.id not in before]
     checks = list(getattr(result, "checks", []) or [])
     if checks:
         from . import store
@@ -321,13 +320,12 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     if unknown and unknown == getattr(result, "lines", 0):
         say("Session lines were read but the session format was not recognised, so no decisions could be read from them. Run `playbook doctor` or update playbook, then try again.")
     say(f"{len(fresh)} new rules proposed, {len(waiting)} waiting for you." if waiting else "Nothing to approve yet.")
-    if once:
-        say(f"{once} more you said only once: kept until you say them again (`playbook review --list` shows them).")
     if waiting:
         say("Next: `playbook review` to go through them one at a time, or `playbook review --list` to see them all.")
     return 0
 
 
+WEIGH = 8  # proposals in one group of the last check
 BATCH_CHARS = 12000  # a reader of many messages at once leaves demands out
 
 
@@ -340,7 +338,10 @@ def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None)
         saved = raw.get("seen") if isinstance(raw, dict) else []
         seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
-            _write_unlocked(ev.remarks_path(), json.dumps({**(raw if isinstance(raw, dict) else {}), "seen": sorted(seen)}))
+            old = raw if isinstance(raw, dict) else {}
+            once = {i for i in old.get("once") or [] if isinstance(i, str)} if isinstance(old.get("once"), list) else set()
+            once |= set(done or []) - ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set())  # read once, by this version: they get the second reading
+            _write_unlocked(ev.remarks_path(), json.dumps({**old, "seen": sorted(seen), "once": sorted(once)}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
@@ -353,6 +354,26 @@ def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None)
             break
         given.append(r)
     return given, len(rows) - len(given)
+
+
+def second_reading(done: list[str] | None = None) -> tuple[list[dict], int]:
+    """The remarks read once, again and in larger batches, and how many are left: one reading leaves out demands, and other ones each time. Only ids given here count as done here."""
+    by_id = {e.id: e for e in ev.read_events()}
+    with _locked(ev.remarks_path()):
+        raw = ev.read_json(ev.remarks_path(), {})
+        raw = raw if isinstance(raw, dict) else {}
+        once, given = ({i for i in raw.get(name) or [] if isinstance(i, str)} if isinstance(raw.get(name), list) else set() for name in ("once", "again"))
+        once -= given & set(done or [])
+        out, size = [], 0
+        for e in sorted((by_id[i] for i in once if i in by_id), key=lambda e: e.t):
+            text = e.text if e.kind == "said" else e.reason
+            size += len(text) + 120
+            if out and (size > 2 * BATCH_CHARS or len(out) >= 40):
+                break
+            out.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text})
+        if once or given:
+            _write_unlocked(ev.remarks_path(), json.dumps({**raw, "once": sorted(once & set(by_id)), "again": [r["id"] for r in out]}))
+    return out, len(once & set(by_id)) - len(out)
 
 
 def repeated(most: int = 60, done: bool = False) -> list[dict]:
@@ -592,7 +613,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
         same = next((o for o in items if o.status not in ("rejected", ev.DROPPED) and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
-        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence)
+        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check in ("", "offered") and set(o.evidence) & set(g.evidence)
                                                 and _about_the_same(o.text, text))]
         swap = max(raw, key=lambda o: (o is same, jaccard(set(tokens(o.text)), set(order))), default=None)  # one remark can hold two rules: the one that reads most like this
         for o in raw if replaces else []:
@@ -603,7 +624,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
             where = {by_id[i].project for i in union if i in by_id and by_id[i].project}
             swap.scope = GLOBAL if everywhere or len(where) != 1 else next(iter(where))
             swap.scope_name = "" if swap.scope == GLOBAL else next((by_id[i].project_name for i in union if i in by_id and by_id[i].project_name), "")
-            swap.text, swap.when, swap.action, swap.origin, swap.note, swap.check, swap.evidence = g.text, g.when, g.action, "suggested", g.note, "checked", union
+            swap.text, swap.when, swap.action, swap.origin, swap.note, swap.check, swap.evidence = g.text, g.when, g.action, "suggested", g.note, "weighed" if swap.check in ("weighing", "weighed") else "checked", union
             swap.count, swap.last = max(swap.count, len(union)), max(swap.last, g.last)
             g.id, state[0] = swap.id, "reworded"
             return
@@ -632,10 +653,10 @@ def _unchecked(g: Guidance) -> bool:
     return g.status == "proposed" and g.origin in ("stated", "suggested") and not g.edited
 
 
-def proposed(held: bool = False) -> list[Guidance]:
-    """Proposed rules, strongest first: said in more sessions, on more days, then more recent. The numbers do not change with the order. `held`: those said only once instead."""
+def proposed() -> list[Guidance]:
+    """Proposed rules, strongest first: said in more sessions, on more days, then more recent. The numbers do not change with the order."""
     by_id = {e.id: e for e in ev.read_events()}
-    return sorted((g for g in ev.read_guidance() if g.status == "proposed" and ev.held(g) == held), key=lambda g: ev.strength(g, by_id))
+    return sorted((g for g in ev.read_guidance() if g.status == "proposed"), key=lambda g: ev.strength(g, by_id))
 
 
 def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
@@ -650,8 +671,8 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
 
     def change(items):
         for g in items:
-            if done and g.check == "offered":
-                g.check = "checked"
+            if done and g.check in ("offered", "weighing"):
+                g.check = "checked" if g.check == "offered" else "weighed"
         for n in not_rules or []:
             g = next((x for x in items if x.n == n), None)
             if g is None:
@@ -661,16 +682,24 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
                 dropped.append(n)
             else:
                 refused.append({"number": n, "why": "only a proposal that nobody approved, rejected, edited or taught can be dropped"})
-        for g in [g for g in items if _unchecked(g) and g.check != "checked" and (last or g.origin == "stated")][:80 if last else 40]:  # proposals that say the same can only be joined when they are seen together
+        for g in [g for g in items if _unchecked(g) and g.check in ("", "offered") and (last or g.origin == "stated")][:80 if last else 40]:  # proposals that say the same can only be joined when they are seen together
             g.check = "offered"
+        if last and not any(g.check == "offered" and _unchecked(g) for g in items):  # joined: now each one is held against its own remarks, few at a time
+            for g in [g for g in items if _unchecked(g) and g.check in ("checked", "weighing")][:WEIGH]:
+                g.check = "weighing"
     items = ev.update_guidance(change)
     by_id = {e.id: e for e in ev.read_events()}
     rows = []
-    for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
+    for g in sorted((g for g in items if g.check in ("offered", "weighing") and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
-        more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 200) for i in g.evidence[-3:] if i in by_id] if g.origin == "suggested" else []
+        more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 500 if g.check == "weighing" else 200) for i in g.evidence[-6 if g.check == "weighing" else -3:] if i in by_id] if g.origin == "suggested" else []
         rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "sessions": ev.spread(g, by_id)[0], "where": _scope_text(g)})
     return rows, dropped, refused
+
+
+def weighing() -> bool:
+    """Whether the proposals given last are in their last check."""
+    return any(g.check == "weighing" for g in ev.read_guidance())
 
 
 def effect(g: Guidance) -> str:
@@ -710,8 +739,8 @@ def listing(say, everything: bool = False) -> int:
         return 0
     by_id = {e.id: e for e in ev.read_events()}
     say("Coding rules (from your coding sessions):")
-    for title, status in (("Waiting for your decision", "proposed"), ("Said only once (kept until you say it again; you can approve it now)", "held"), ("Approved", "approved"), ("Dropped (judged not to be a working rule; you did not reject them)", ev.DROPPED)):
-        rows = [g for g in proposed() if g.n in {x.n for x in items}] if status == "proposed" else proposed(held=True) if status == "held" else sorted((g for g in items if g.status == status), key=lambda g: g.n)
+    for title, status in (("Waiting for your decision", "proposed"), ("Approved", "approved"), ("Dropped (judged not to be a working rule; you did not reject them)", ev.DROPPED)):
+        rows = [g for g in proposed() if g.n in {x.n for x in items}] if status == "proposed" else sorted((g for g in items if g.status == status), key=lambda g: g.n)
         if rows:
             say(f"{title}:")
         for g in rows:
@@ -770,8 +799,7 @@ def review(ask, say) -> int:
     """One proposed rule at a time: approve, edit, reject, scope, skip or quit (then it returns QUIT, so a caller can stop there too)."""
     todo = proposed()
     if not todo:
-        once = len(proposed(held=True))
-        say("Nothing is waiting for you." + (f" {once} said only once: `playbook review --list` shows them." if once else ""))
+        say("Nothing is waiting for you.")
         return 0
     by_id = {e.id: e for e in ev.read_events()}
     for first in todo:

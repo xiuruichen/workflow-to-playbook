@@ -192,7 +192,7 @@ def test_proposed_is_strongest_first_and_numbers_do_not_change():
     coding.suggest("Weak one: ask me before deleting branches.", ["w1"])
     coding.suggest("Strong one: never amend pushed commits.", ["s1", "s2", "s3"])
     coding.suggest("Middle one: keep replies short.", ["m1", "m2"])
-    assert [g.n for g in coding.proposed()] == [2, 3] and [g.n for g in coding.proposed(held=True)] == [1]
+    assert [g.n for g in coding.proposed()] == [2, 3, 1]
     assert [g.n for g in only()] == [1, 2, 3]
     lines = []
     coding.listing(lines.append)
@@ -338,32 +338,41 @@ def test_an_ending_with_two_dots_covers_every_such_file():
     assert fits({"tool": "edit", "path": ".gen.go"}, {"tool": "edit", "path": "api/routes.gen.go"}) and not fits({"tool": "edit", "path": ".env"}, {"tool": "edit", "path": "shop.env"})
 
 
-def test_a_rule_said_once_waits_until_it_is_said_again():
-    store(remark("a", session="s1"), remark("b", session="s2"))
-    g, _ = coding.suggest("Run the linter before every commit.", ["a"])
-    assert [x.n for x in coding.proposed()] == [] and [x.n for x in coding.proposed(held=True)] == [g.n]
-    out = []
-    coding.review(lambda q: pytest.fail("a rule said once must not be asked about"), out.append)
-    coding.listing(out.append)
-    assert "1 said only once" in out[0] and any("Run the linter" in x for x in out)
-    coding.suggest("Run the linter before every commit.", ["b"])
-    assert [x.n for x in coding.proposed()] == [g.n] and coding.proposed(held=True) == []
-
-
-def test_a_rule_said_once_can_be_approved_by_number():
-    store(remark("a"))
-    g, _ = coding.suggest("Run the linter before every commit.", ["a"])
-    assert coding.decide([g.n], "approved", lambda *_: None) == 0 and only()[0].status == "approved"
-
-
-def test_a_ban_with_a_pause_is_shown_at_once():
-    store(remark("a", text="never push to main"))
-    g, _ = coding.suggest("Never push to main.", ["a"])
-    assert g.action == "ask" and [x.n for x in coding.proposed()] == [g.n]
-
-
 def test_nearly_the_same_request_in_two_sessions_is_one_repeat():
     store(remark("a", session="s1", text="update memory bank and commit"), remark("b", session="s2", day=1, text="update memory bank commit changes"), remark("c", session="s3", day=2, text="rename the login page"))
     rows = coding.repeated()
     assert len(rows) == 1 and rows[0]["sessions"] == 2 and set(rows[0]["remark_ids"]) == {"a", "b"}
     assert {rows[0]["said"], *rows[0]["also_said"]} == {"update memory bank and commit", "update memory bank commit changes"}
+
+
+def test_every_proposal_is_checked_once_more_in_small_groups():
+    names = "linter formatter compiler debugger profiler bundler minifier packager validator generator translator".split()
+    store(*(remark(f"r{i}", session=f"s{i}", text=f"{name} first, then release") for i, name in enumerate(names)))
+    for i, name in enumerate(names):
+        coding.suggest(f"Start the {name} before every release.", [f"r{i}"])
+    mcp_server.past_remarks([f"r{i}" for i in range(11)])
+    joined = mcp_server.past_remarks([f"r{i}" for i in range(11)])
+    assert len(joined["to_check"]) == 11 and joined["to_check_note"] == mcp_server.SECOND_LOOK
+    first = mcp_server.past_remarks([])
+    assert len(first["to_check"]) == 8 and first["to_check_note"] == mcp_server.SELF_CHECK
+    a, b = (first["to_check"][i] for i in (0, 1))
+    g, _ = coding.suggest("Before a release, start this tool and read its output.", a["remark_ids"], replaces=[a["number"]])
+    second = mcp_server.past_remarks([], not_rules=[b["number"]])
+    assert g.n == a["number"] and len(second["to_check"]) == 3 and second["dropped"] == [b["number"]]
+    assert "to_check" not in mcp_server.past_remarks([]) and len(coding.proposed()) == 10
+
+
+def test_remarks_are_read_a_second_time_and_only_once_more():
+    store(remark("a", text="please use tabs in the parser"), remark("b", session="s2", text="rename the login page now"))
+    first = mcp_server.past_remarks()
+    ids = [r["id"] for r in first["remarks"]]
+    second = mcp_server.past_remarks(ids)
+    assert second["note"] == mcp_server.SECOND_READING and {r["id"] for r in second["remarks"]} == {"a", "b"}
+    assert mcp_server.past_remarks(["a"])["remarks"][0]["id"] == "b", "what was not finished is given again"
+    assert mcp_server.past_remarks(["b"])["remarks"] == [] and mcp_server.past_remarks([])["remarks"] == []
+
+
+def test_remarks_read_by_an_older_version_are_not_read_again(tmp_path):
+    store(remark("a", text="please use tabs in the parser"))
+    ev.remarks_path().write_text('{"seen": ["a"]}', encoding="utf-8")
+    assert mcp_server.past_remarks()["remarks"] == []
