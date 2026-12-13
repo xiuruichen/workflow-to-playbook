@@ -9,8 +9,9 @@ from __future__ import annotations
 from . import events as ev
 from . import transcripts
 from .actions import describe, fits, show
+from .base import home
 from .coding import day, tokens, when_text
-from .hooks import branch_of
+from .hooks import GIT_ELSEWHERE, branch_of
 from .security import redact
 
 MAX_RULES_ALL, MAX_SIMILAR = 8, 4
@@ -24,23 +25,40 @@ def _clean(text: str, cap: int = 300) -> str:
     return " ".join(redact(str(text)).split())[:cap]
 
 
+def _ok(g) -> bool:
+    """A stored rule well-formed enough to show: one damaged rule is skipped, the others still returned."""
+    return (isinstance(g.text, str) and isinstance(g.when, dict) and all(isinstance(v, str) or k in ("any", "run") and isinstance(v, list) for k, v in g.when.items())
+            and isinstance(g.evidence, (list, tuple)) and all(isinstance(i, str) for i in g.evidence)
+            and isinstance(g.last, (int, float)) and not isinstance(g.last, bool))
+
+
 def _precedent(e: ev.Event) -> tuple[str, str] | None:
     """(what the person chose, text to match) for one past decision, or None."""
     if e.kind == "answered" and e.chosen:
+        if not isinstance(e.question, str) or not isinstance(e.chosen, str) or not isinstance(e.options, (list, tuple)) or any(not isinstance(o, str) for o in e.options):
+            return None
         others = [o for o in e.options if o != e.chosen]
         what = f"chose \"{e.chosen}\"" + (f" over {', '.join(chr(34) + o + chr(34) for o in others[:3])}" if others else "")
         return what + f" when asked: {e.question}", " ".join([e.question, e.chosen, *e.options])
     if e.kind in ("rejected", "plan_rejected"):
-        acts = "; ".join(show(a) for a in e.acts)
+        if not isinstance(e.acts, (list, tuple)) or any(not isinstance(a, dict) for a in e.acts) or not isinstance(e.options, (list, tuple)) or any(not isinstance(o, str) for o in e.options) or not all(isinstance(x, str) for x in (e.question, e.reason, e.text)):
+            return None
+        try:
+            acts = "; ".join(show(a) for a in e.acts)
+        except (AttributeError, KeyError, TypeError):
+            return None
         what = ("rejected the plan" if e.kind == "plan_rejected" else f"rejected `{acts}`" if acts else "rejected a tool call") + (f", saying: {e.reason}" if e.reason else "")
-        return what, " ".join([e.reason, e.text, acts])
+        if e.question:
+            what += f" when asked: {e.question}" + (f" (options: {', '.join(e.options)})" if e.options else "")
+        return what, " ".join([e.question, *e.options, e.reason, e.text, acts])
     return None
 
 
 def _acts(command, path, cwd) -> list[dict]:
     acts = []
     if command:
-        acts += describe("Bash", {"command": str(command)}, cwd or "", branch_of(cwd))
+        branch = "" if GIT_ELSEWHERE.search(str(command)) else branch_of(cwd)
+        acts += describe("Bash", {"command": str(command)}, cwd or "", branch)
     if path:
         acts += describe("Edit", {"file_path": str(path)}, cwd or "", branch_of(cwd))
     return acts
@@ -50,17 +68,20 @@ def consult(situation: str, project_cwd=None, command=None, path=None) -> dict:
     situation = str(situation or "")
     query = tokens(" ".join(x for x in (situation, str(command or ""), str(path or "")) if x))
     acts = _acts(command, path, str(project_cwd or ""))
-    excluded = set(transcripts.consent()["excluded"])
+    consent = transcripts.consent()
+    if consent.get("damaged") or ((home() / "sources.json").is_file() and not consent.get("agreed")):
+        return {"rules": [], "similar": [], "advice": "ask the engineer"}
+    excluded = set(consent["excluded"])
     left = bool(project_cwd) and bool(ev.project_chain(str(project_cwd)) & excluded)
     project = ev.project_of(str(project_cwd)) if project_cwd and not left else ""  # a project left out gets only the rules for everywhere
     guidance = ev.read_guidance()  # one reading for the rules and the precedents
     every = ev.read_events()
-    events = [e for e in every if e.project not in excluded]
-    left_out = {e.id for e in every if e.project in excluded}
+    events = [e for e in every if isinstance(e.project, str) and e.project not in excluded]
+    left_out = {e.id for e in every if isinstance(e.project, str) and isinstance(e.id, str) and e.project in excluded}
     here = lambda g: g.scope == ev.GLOBAL or (bool(project) and g.scope == project)  # noqa: E731  without a known project only the rules for everywhere
     # a rule worked out from decisions in an excluded project is not used either
     allowed = lambda g: not (g.evidence and all(i in left_out for i in g.evidence))  # noqa: E731
-    items = [g for g in guidance if g.status == "approved" and "run" not in g.when and here(g) and allowed(g)]
+    items = [g for g in guidance if _ok(g) and g.status == "approved" and "run" not in g.when and here(g) and allowed(g)]
     rules = []
     if len(items) <= MAX_RULES_ALL:
         chosen = items
@@ -72,11 +93,13 @@ def consult(situation: str, project_cwd=None, command=None, path=None) -> dict:
                       "approved_by_engineer": True})
     docs = []  # (project, time, what, tokens, label)
     for e in events:
+        if not isinstance(e.t, (int, float)) or isinstance(e.t, bool):
+            continue
         p = _precedent(e)
         if p:
             docs.append((e.project, e.t, e.project_name, p[0], tokens(p[1]), ""))
     for g in guidance:
-        if g.status == "proposed" and g.origin in ("stated", "suggested") and here(g) and allowed(g):
+        if _ok(g) and g.status == "proposed" and g.origin in ("stated", "suggested") and here(g) and allowed(g):
             if g.origin == "suggested":
                 docs.append((g.scope, g.last, g.scope_name, f"Claude worded this, not the engineer: \"{g.text}\"", tokens(g.text), "worded by Claude, not confirmed as a rule"))
             else:

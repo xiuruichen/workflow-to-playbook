@@ -273,7 +273,7 @@ def _drop_torn_tail(path: Path) -> None:
     if path.is_file() and path.stat().st_size:
         data = path.read_bytes()
         if not data.endswith(b"\n"):
-            path.write_bytes(data[: data.rfind(b"\n") + 1])
+            os.truncate(path, data.rfind(b"\n") + 1)  # in place under the caller's lock, so an interruption keeps the complete lines
 
 
 def _note_pause(path: Path, line: str, wait: float = 0.3) -> None:
@@ -316,15 +316,17 @@ def _note_pause(path: Path, line: str, wait: float = 0.3) -> None:
         os.close(fd)
 
 
-GIT_ELSEWHERE = re.compile(r"\bgit\b[^;&|\n]*?\s(?:-C|--git-dir|--work-tree)[\s=]")
+GIT_ELSEWHERE = re.compile(r"\bgit\b[^;&|\n]*?\s(?:-C|--git-dir|--work-tree)[\s=][^;&|\n]*")
 
 
 def pre_action(data: dict) -> dict | None:
     cwd = str(data.get("cwd") or "")
     given = data.get("tool_input")
-    command = str(given.get("command") or "") if isinstance(given, dict) else ""
-    branch = "" if GIT_ELSEWHERE.search(command) else branch_of(cwd)  # `git -C other ...` acts on another repository: this one's branch does not apply
-    acts = describe(str(data.get("tool_name") or ""), given, cwd, branch)
+    command, tool, branch = str(given.get("command") or "") if isinstance(given, dict) else "", str(data.get("tool_name") or ""), branch_of(cwd)
+    if GIT_ELSEWHERE.search(command):  # `git -C other ...` acts on another repository: this one's branch applies only to the rest of the line
+        acts = describe(tool, given, cwd, "") + describe(tool, {"command": GIT_ELSEWHERE.sub("true", command)}, cwd, branch)
+    else:
+        acts = describe(tool, given, cwd, branch)
     if not acts:
         return None
     if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])) for a in acts):
@@ -399,8 +401,12 @@ def prompt(data: dict) -> dict | None:
             live = [g for g in events.read_guidance() if g.status == "approved"]
             out += [f"Proposed rules ({len(wait)}): `playbook approve N` or `playbook reject N`." if wait else "No proposed rules wait for review."]
             out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in wait[:30]]
+            if len(wait) > 30:
+                out.append(f"  ... and {len(wait) - 30} more proposed rule{'s' if len(wait) > 31 else ''} (`playbook review --list`).")
             out += [f"Approved rules ({len(live)}):" if live else "No rules are approved yet."]
             out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in live[:30]]
+            if len(live) > 30:
+                out.append(f"  ... and {len(live) - 30} more approved rule{'s' if len(live) > 31 else ''} (`playbook review --list`).")
     except Exception as exc:  # noqa: BLE001
         if not isinstance(exc, UserError):
             raise
@@ -434,7 +440,7 @@ def scan(force: bool = False) -> None:
     try:
         from . import coding
 
-        coding.scan(False, lambda *a: None)
+        coding.scan(False, lambda *a: None, budget_s=120)  # leaves time to store what was read before Claude Code ends this hook
         stamp.write_text(str(now), encoding="ascii")  # only after a scan that worked, so a failed one is tried again at the next event
     finally:
         try:

@@ -21,19 +21,26 @@ SUBCOMMANDS = {"git", "npm", "pnpm", "yarn", "bun", "pip", "pip3", "uv", "docker
 TWO_LEVELS = {"gh", "aws", "gcloud", "az", "supabase", "docker compose", "docker system", "docker image", "docker volume", "docker container", "docker network", "docker buildx",
               "uv pip", "uv tool", "npm run", "pnpm run", "yarn run", "bun run", "kubectl rollout", "kubectl config", "prisma migrate", "prisma db", "git stash", "git remote",
               "git worktree", "git submodule", "git bisect"}
-VALUE_FLAGS = {"git": {"-C", "-c", "--git-dir", "--work-tree"}, "docker": {"--context", "-H", "--host", "-f", "--file", "-p", "--project-name", "--env-file"},
-               "kubectl": {"-n", "--namespace", "--context", "--kubeconfig"}, "npm": {"--prefix", "-w", "--workspace"}, "pnpm": {"--filter", "-F", "-C", "--dir"}, "yarn": {"--cwd"},
-               "gh": {"-R", "--repo", "--hostname"}, "make": {"-C", "-f"}, "uv": {"--directory", "--project"}, "helm": {"-n", "--namespace", "--kube-context"}, "mvn": {"-f", "--file", "-pl", "-s"}, "gradle": {"-p", "-b"}, "terraform": {"-chdir"}}
+VALUE_FLAGS = {"git": {"-C", "-c", "--git-dir", "--work-tree", "--source", "--pathspec-from-file"}, "docker": {"--context", "-H", "--host", "-f", "--file", "-p", "--project-name", "--env-file", "--config"},
+               "kubectl": {"-n", "--namespace", "--context", "--kubeconfig", "-c", "--container"}, "npm": {"--prefix", "-w", "--workspace"}, "pnpm": {"--filter", "-F", "-C", "--dir"}, "yarn": {"--cwd"},
+               "gh": {"-R", "--repo", "--hostname"}, "make": {"-C", "-f"}, "uv": {"--directory", "--project"}, "helm": {"-n", "--namespace", "--kube-context"}, "mvn": {"-f", "--file", "-pl", "-s"}, "gradle": {"-p", "-b"}, "terraform": {"-chdir"},
+               "aws": {"--region", "--profile", "--endpoint-url", "--project", "--subscription"}, "gcloud": {"--project", "--region", "--profile", "--endpoint-url", "--subscription"}, "az": {"--subscription", "--region", "--profile", "--project", "--endpoint-url"},
+               "conda": {"-n", "--name", "-p", "--prefix"}, "set-content": {"-Value", "-value", "-Encoding", "-encoding"}, "add-content": {"-Value", "-value", "-Encoding", "-encoding"},
+               "out-file": {"-InputObject", "-inputobject", "-Encoding", "-encoding", "-Width", "-width"}}
+CARRIER_VALUES = {"ssh": {"-b", "-c", "-D", "-e", "-F", "-I", "-i", "-J", "-l", "-L", "-m", "-O", "-o", "-p", "-R", "-S", "-W", "-w"},
+                  "docker": {"-e", "--env", "-u", "--user", "-w", "--workdir", "-v", "--volume", "--name", "--network", "--entrypoint", "--hostname", "-h", "--pull", "--platform"},
+                  "uv": {"--with", "--with-requirements", "--with-editable", "--env-file"}, "watch": {"-n", "--interval"}, "srun": {"-n", "--ntasks", "-p", "--partition", "-t", "--time"}}
 WRAPPER_VALUES = {"sudo": {"-u", "-g", "-h", "-p", "-C"}, "xargs": {"-n", "-I", "-P", "-L", "-a", "-d", "-s"}, "timeout": {"-s", "-k"}, "nice": {"-n"}, "env": {"-u", "-C"}}
 CARRIERS = {"uv run", "poetry run", "pipenv run", "hatch run", "conda run", "pnpm exec", "npm exec", "yarn exec", "bundle exec", "srun", "watch", "docker exec", "kubectl exec",
             "docker run", "docker compose exec", "docker compose run"}  # they run another command, given after their own options
 HARMLESS = {"--dry-run", "--dryrun", "--help", "--version", "--abort", "--check"}  # the same command, but it changes nothing (or undoes itself)
 ALIASES = {"npm i": "npm install", "npm in": "npm install", "pnpm i": "pnpm install", "npm t": "npm test", "bun i": "bun install", "docker-compose": "docker compose", "pip3 install": "pip install"}
 SAFE_WORD = re.compile(r"^[A-Za-z0-9@._/:~^=+-]{1,60}$")
-MAX_ACTS, MAX_ARGS = 12, 6
+MAX_ACTS, MAX_ARGS = 60, 6
 
 
-SECRET_ARG = re.compile(r"(?i)(?<![\w-])(--?(?:[a-z]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key))(?:=|[ \t]+(?!-))(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)")  # --password x: the value is dropped
+SECRET_ARG = re.compile(r"(?i)(?<![\w-])(--?(?:[a-z]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key))(?:=(?:[ \t]*\\(?:\r?\n|\r)[ \t]*)*|(?:[ \t]|\\(?:\r?\n|\r))+(?!-))(?!\\(?:\r?\n|\r))(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)")  # --password x: the value is dropped
+SECRET_ARG_PS = re.compile(SECRET_ARG.pattern.replace(r"\\(?:\r?\n|\r)", r"\\(?:\r?\n|\r)|`(?:\r?\n|\r)"))
 USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|[ \t]*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
 P_IS_PASSWORD = {"mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump", "sshpass", "docker login", "podman login", "redis-cli"}
 
@@ -42,16 +49,17 @@ class Quoted(str):
     """A quoted word with a space in it: text, not something to compare. Used only as a program path or as the command line given to `bash -c`."""
 
 
-def _words(command: str) -> list[list[str]]:
+def _words(command: str, shell: str = "") -> list[list[str]]:
     """The simple commands of a shell line as lists of words. Operators, subshells and `{ }` split."""
+    powershell = shell is True or (isinstance(shell, str) and shell.lower().startswith(("powershell", "pwsh")))
     def document(m):  # a here-document is data, unless a shell reads it; the rest of its first line is still command
         return f" {m[3]}\n" + (m[4] if re.search(r"(^|[\s;&|/])(bash|sh|zsh)(\s+-\w+)*\s*$", command[max(0, m.start() - 60):m.start()]) else "")
 
-    command = SECRET_ARG.sub(r"\1", USER_PASS.sub(r"\1", command))
+    command = (SECRET_ARG_PS if powershell else SECRET_ARG).sub(r"\1", USER_PASS.sub(r"\1", command))
     if command.count("<<") <= 40:  # more is not a real command, and would take seconds
         command = re.sub(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n([\s\S]*?)^[ \t]*\2[ \t]*$", document, command, flags=re.M)
     command = re.sub(r"[<>]\(", "; ", command)  # <(command)
-    command = re.sub(r"(^|[;\n(]\s*)\$[\w:]+\s*=\s*(?=\S)", r"\1; ", command)  # PowerShell: $x = command
+    command = re.sub(r"(^|[;\n(]\s*)\$[\w:]+\s*=\s*(?!@?['\x22])(?=\S)", r"\1; ", command)  # PowerShell: $x = command
     out: list[list[str]] = [[]]
     i, n, word, quoted = 0, len(command), "", False
     started, substituted = False, []
@@ -74,14 +82,17 @@ def _words(command: str) -> list[list[str]]:
             i = j + 1
             continue
         if ch == "\\" and i + 1 < n:
-            if command[i + 1] == "\n":
-                i += 2
+            if command[i + 1] in "\n\r":
+                i += 3 if command[i + 1:i + 3] == "\r\n" else 2
                 continue
             if command[i + 1] in " \"'$&|;()":
                 word, started = word + command[i + 1], True
                 i += 2
                 continue
             word, started = word + ch, True  # a Windows path
+        elif powershell and ch == "`" and i + 1 < n and command[i + 1] in "\n\r":
+            i += 3 if command[i + 1:i + 3] == "\r\n" else 2
+            continue
         elif ch == "#" and not started:
             while i < n and command[i] != "\n":
                 i += 1
@@ -99,10 +110,10 @@ def _words(command: str) -> list[list[str]]:
             word, started = word + ch, True
         i += 1
     end()
-    return [w for w in out if w] + [w for text in substituted[:10] for w in _words(text)]  # "... $(command) ..."
+    return [w for w in out if w] + [w for text in substituted[:10] for w in _words(text, shell)]  # "... $(command) ..."
 
 
-def _act(words: list[str]) -> dict | None:
+def _lead(words: list[str]) -> list[str]:
     kept, skip = [], False
     for w in words:  # without redirections: `> out.txt`, `2>&1`, `<in`
         if skip:
@@ -115,9 +126,63 @@ def _act(words: list[str]) -> dict | None:
     while words and (re.match(r"^[A-Za-z_]\w*=", words[0]) or words[0] in WRAPPERS or (wrapped and (words[0].startswith("-") or re.match(r"^\d+[smh]?$", words[0])))):
         wrapped, wrapper = True, words[0] if words[0] in WRAPPERS else wrapper
         words = words[2:] if words[0] in WRAPPER_VALUES.get(wrapper, ()) else words[1:]
+    return words
+
+
+def _prog(word: str) -> str:
+    return re.sub(r"\.(exe|cmd|ps1|bat)$", "", str(word).replace("\\", "/").rsplit("/", 1)[-1], flags=re.I).lower()
+
+
+def _opts(words: list[str], prog: str) -> list[str]:
+    """Leading options removed, with the separate value of a value option: `conda run -n NAME`, `uv run --directory DIR`."""
+    vals = VALUE_FLAGS.get(prog, set()) | CARRIER_VALUES.get(prog, set())
+    while words and words[0][:1] == "-" and words[0] not in ("-", "--"):
+        w, words = words[0], words[1:]
+        if "=" in w:
+            continue
+        if w in vals:
+            words = words[1:]
+        elif len(w) > 2 and not w.startswith("--") and w[:2] in vals:
+            continue  # attached value: -p22, -nNAME
+        elif re.match(r"^-[A-Za-z]{2,}$", w) and f"-{w[-1]}" in vals:
+            words = words[1:]  # combined booleans ending in a value flag: -itn NAME
+    return words
+
+
+def _carrier_rest(words: list[str], cmd: str) -> list[str]:
+    """Words after a carrier (or ssh) command: its options skipped, and for docker/kubectl/ssh its container, image, pod, service or destination skipped too."""
+    words = _lead(words)
+    if not words:
+        return []
+    prog = _prog(words[0])
+    if prog == "docker-compose":
+        words, prog = ["docker", "compose", *words[1:]], "docker"
+    tokens = cmd.split()
+    if prog != tokens[0]:
+        return []
+    rest = words[1:]
+    for token in tokens[1:]:
+        rest = _opts(rest, prog)
+        if not rest or _prog(rest[0]) != token:
+            return []
+        rest = rest[1:]
+    if tokens[0] in ("docker", "kubectl") or cmd == "ssh":
+        rest = _opts(rest, prog)
+        if rest and rest[0] == "--":
+            rest = rest[1:]
+        rest = rest[1:] if rest else []
+        if cmd != "ssh":
+            rest = _opts(rest, prog)
+        return rest[1:] if rest and rest[0] == "--" else rest
+    rest = _opts(rest, prog)
+    return rest[1:] if rest and rest[0] == "--" else rest
+
+
+def _act(words: list[str]) -> dict | None:
+    words = _lead(words)
     if not words:
         return None
-    prog = re.sub(r"\.(exe|cmd|ps1|bat)$", "", words[0].replace("\\", "/").rsplit("/", 1)[-1], flags=re.I).lower()
+    prog = _prog(words[0])
     rest, first = words[1:], prog
     if prog == "docker-compose":
         prog, rest = "docker", ["compose", *rest]
@@ -135,6 +200,8 @@ def _act(words: list[str]) -> dict | None:
         return None
     via = first if first in RUNNERS else ""
     cmd, flags, args, skip = prog, [], [], False
+    script = prog in ("sed", "perl")
+    script_flags = {"-e", "--expression", "-f", "--file"} if prog == "sed" else {"-e"} if prog == "perl" else set()
     levels = 1 if prog in SUBCOMMANDS else 0
     if prog in P_IS_PASSWORD or f"{prog} {rest[0] if rest else ''}" in P_IS_PASSWORD:  # -pSECRET, -p SECRET, redis-cli -a SECRET
         attached = prog not in ("docker", "podman", "sshpass", "redis-cli")
@@ -145,8 +212,18 @@ def _act(words: list[str]) -> dict | None:
             continue
         if isinstance(w, Quoted):
             continue
+        if not w.startswith("-"):
+            w = w.replace("\\", "/")
         if w.startswith("-") and len(w) > 1:
             name = w.split("=", 1)[0]
+            if w.lower().endswith(("=false", "=no", "=0")):
+                continue  # --force=false is no --force
+            if name in script_flags:
+                script = False
+            if len(name) > 2 and ((prog in ("sed", "perl") and name.startswith("-e")) or (prog == "sed" and name.startswith("-f"))):
+                script = False
+                flags.append(name[:2])
+                continue
             if name in VALUE_FLAGS.get(prog, ()) and "=" not in w:
                 skip = True
                 continue
@@ -155,7 +232,7 @@ def _act(words: list[str]) -> dict | None:
             elif SAFE_WORD.match(name):
                 flags.append(name)
             continue
-        if levels and SAFE_WORD.match(w):
+        if levels and "=" not in w and SAFE_WORD.match(w):
             cmd, levels = f"{cmd} {w.lower()}", levels - 1
             if cmd in TWO_LEVELS or (prog in TWO_LEVELS and cmd.count(" ") == 1):
                 levels = 1
@@ -178,20 +255,25 @@ def _written(words: list[str], act: dict | None) -> list[str]:
         if not isinstance(w, Quoted) and (m := re.match(r"^(\d|&)?>>?(.*)$", w)):
             files.append(m[2] or (words[k + 1] if k + 1 < len(words) else ""))
     args, cmd, flags = (act or {}).get("args", []), (act or {}).get("cmd"), (act or {}).get("flags", [])
-    if cmd in ("tee", "out-file", "set-content", "add-content", "rm", "del", "remove-item", "truncate", "touch", "git rm"):
+    if cmd in ("set-content", "add-content", "out-file"):  # -Value/-InputObject is content, not a file
+        named = next((words[k + 1] for k, w in enumerate(words) if str(w).lower() in ("-path", "-filepath", "-literalpath") and k + 1 < len(words) and not str(words[k + 1]).startswith("-")), "")
+        files += [named] if named else args[:1]
+    elif cmd in ("tee", "rm", "del", "remove-item", "truncate", "touch", "git rm"):
         files += args
     elif cmd in ("cp", "mv", "copy", "move", "copy-item", "move-item", "git mv", "rsync", "ln"):
         files += args if "m" in cmd.split()[-1][:1] else args[-1:]
     elif cmd in ("sed", "perl") and any(f.startswith(("-i", "-pi", "--in-place")) for f in flags):
         files += args
-    elif cmd in ("git checkout", "git restore") and "--" in words:
+    elif cmd == "git restore":
+        files += args
+    elif cmd == "git checkout" and "--" in words:
         files += [w for w in words[words.index("--") + 1:] if not isinstance(w, Quoted)]
     return [f for f in files if f and SAFE_WORD.match(f.replace("\\", "/")) and f not in ("/dev/null", "NUL", "$null") and not f.startswith("&")][:MAX_ARGS]
 
 
-def _acts(command: str, depth: int = 0, cwd: str = "") -> list[dict]:
+def _acts(command: str, depth: int = 0, cwd: str = "", shell: str = "") -> list[dict]:
     out = []
-    for words in _words(command):
+    for words in _words(command, shell):
         act = _act(words)
         if act:
             out.append(act)
@@ -204,15 +286,27 @@ def _acts(command: str, depth: int = 0, cwd: str = "") -> list[dict]:
         rest: list[str] = []
         if act["cmd"] == "find" and (k := next((n for n, w in enumerate(words) if w in ("-exec", "-execdir", "-ok")), 0)):
             rest = words[k + 1:]
-        elif act["cmd"] in CARRIERS:
-            if "--" in words:
-                rest = words[words.index("--") + 1:]
-            elif act["cmd"].split()[0] not in ("docker", "kubectl"):  # there the first word after the options is an image or a container
-                rest = words[len(act["cmd"].split()):]
-                while rest and rest[0].startswith("-"):
-                    rest = rest[1:]
-        more = _act(rest) if rest else None
-        out += [more] if more else []
+        elif act["cmd"] in CARRIERS or act["cmd"] == "ssh":
+            rest = _carrier_rest(words, act["cmd"])
+        for _ in range(8):
+            if not rest:
+                break
+            more = _act(rest)
+            if not more:
+                break
+            out.append(more)
+            inner = [w for w in rest[1:] if isinstance(w, Quoted)]
+            if more["cmd"] in INNER and inner and depth < 3:
+                out += _acts(inner[-1], depth + 1, cwd)
+            if more["cmd"] == "find" and (k := next((n for n, w in enumerate(rest) if w in ("-exec", "-execdir", "-ok")), 0)):
+                rest = rest[k + 1:]
+            elif more["cmd"] in CARRIERS or more["cmd"] == "ssh":
+                nxt = _carrier_rest(rest, more["cmd"])
+                if len(nxt) >= len(rest):
+                    break
+                rest = nxt
+            else:
+                break
     return out
 
 
@@ -232,7 +326,7 @@ def describe(tool: str, tool_input: dict | None, cwd: str = "", branch: str = ""
     low = tool.lower()
     extra = {"branch": branch[:60]} if branch and SAFE_WORD.match(branch) else {}
     if low in SHELLS:
-        acts = _acts(str(given.get("command") or "")[:20000], 0, cwd)
+        acts = _acts(str(given.get("command") or "")[:20000], 0, cwd, low)
         unique: list[dict] = []
         for a in acts:
             a.update(extra)
