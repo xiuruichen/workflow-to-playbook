@@ -1,6 +1,6 @@
 # The bar for calling playbook a beta
 
-Written and committed on 13 December 2026, before any of the tests below were run on v0.3.0b2. The bar does not move afterwards. Results, with the number of runs they took, go to [does it help?](does-it-help.md).
+Written and committed on 12 December 2026 (late evening, New York), before any of the tests below were run on v0.3.0b2. The section "Definitions" was added minutes later, also before any run. The bar does not move afterwards. Results, with the number of runs they took, go to [does it help?](does-it-help.md).
 
 Playbook exists to stop an engineer repeating instructions to their coding agent, so the bar is about repeated instructions. v0.3.0b1 had a different bar, predicting an engineer's later choices. It failed that one, and this result stays published. Choices are measured again here and published, but they do not decide the label.
 
@@ -18,3 +18,14 @@ How it is run:
 - Rules are judged blind: the judge sees the remark and the proposed rule, not the later sessions, the test or the bar. The judge of "repeats" and "says the same" does not know which answer helps.
 - Tuning uses made-up data and the first part only. If a check fails and the code is changed, the test is run again, and the number of runs is published with the result.
 - If any check fails, the release is called a preview, not a beta.
+
+## Definitions
+
+- **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
+- **Check 1, what is counted.** Every later message the person typed is read by Claude Sonnet, which lists the standing instructions in it. For each one a blind judge (Claude Haiku) sees the earlier remarks that come closest and says whether the person had already said it. Those that had been said are the denominator. Last time this was 15, so 50% means about 8; a small number, and it is published as a count.
+- **Check 1, what is covered.** The blind judge sees the instruction next to the text that the real `session_text`, `prompt` and pause code produce for that session, and says whether a rule in it already tells Claude the same. Related but weaker or different rules do not count. Order and labels do not reveal which answer is good for the tool.
+- **Approval.** A blind judge (Claude Haiku) approves or rejects each proposal from its text and the remarks it came from, as a careful engineer would. Only approved rules reach checks 1, 3 and 4.
+- **Check 2** divides the approved proposals by all proposals shown to the person in the first part, whichever way they were found.
+- **Check 3** is decided by Claude Haiku, the smaller model. Claude Sonnet is measured too and published. The engineers used are the 30 that were set aside when they were made.
+- **Check 4, a wrong pause.** A pause for a command or file that the rule's own sentence, read plainly, does not cover. The blind judge sees the rule and the command.
+- **Check 5 in CI** uses the real Claude Code program with a scripted stand-in for the model, because CI has no account. On Windows it is also run with real models.
