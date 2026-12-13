@@ -183,7 +183,7 @@ def person_learns(p: dict, work: Path, reader: str, approver: str) -> dict:
             for c in h.get(key) or []:
                 pauses.append({"rule": h["rule"], "command": c, "breaks": key == "pause_commands", "reason": paused(*call_of(c), home)})
     return {"proposed": len(yes) + len(no), "approved": [g.text for g in yes], "rejected": [[g.text, w] for g, w in no], "pausing": sum(g.action == "ask" for g in yes),
-            "global": sum(g.scope == "global" for g in yes), "context": given(home, "questions", []), "later": later, "pauses": pauses}
+            "global": sum(g.scope == "*" for g in yes), "context": given(home, "questions", []), "later": later, "pauses": pauses}
 
 
 def ask(model: str, p: dict, context: str, seed: int) -> list[bool]:
