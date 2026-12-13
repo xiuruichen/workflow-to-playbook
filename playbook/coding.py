@@ -509,6 +509,12 @@ def passage(text: str, about: str, most: int = 400) -> str:
         a, b = fit
 
 
+def _about_the_same(a: str, b: str) -> bool:
+    """At least half of the words of the shorter sentence are in the other: a rewording, not a second demand from the same message."""
+    sa, sb = (set(tokens(x)) - {"never", "always", "dont", "not", "no", "avoid", "stop"} for x in (a, b))
+    return bool(sa and sb) and len(sa & sb) >= 0.5 * min(len(sa), len(sb))
+
+
 def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: str | None = None, replaces: list[int] | None = None) -> tuple[Guidance, str]:
     """Store a rule Claude worded from the person's own remarks, as a proposal; (the item, what happened: new, known, widened or rejected).
     `everywhere`: True when it is a habit of the person, False when it is about this code base, None to follow where the remarks were said.
@@ -555,7 +561,8 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
         same = next((o for o in items if o.status not in ("rejected", ev.DROPPED) and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
-        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence))]
+        raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence)
+                                                and _about_the_same(o.text, text))]
         swap = max(raw, key=lambda o: jaccard(set(tokens(o.text)), set(order)), default=None)  # one remark can hold two rules: the one that reads most like this
         for o in raw if replaces else []:
             if o is not swap or same not in (None, swap):

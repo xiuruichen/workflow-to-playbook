@@ -29,7 +29,7 @@ VALUE_FLAGS = {"git": {"-C", "-c", "--git-dir", "--work-tree", "--source", "--pa
                "out-file": {"-InputObject", "-inputobject", "-Encoding", "-encoding", "-Width", "-width"}}
 CARRIER_VALUES = {"ssh": {"-b", "-c", "-D", "-e", "-F", "-I", "-i", "-J", "-l", "-L", "-m", "-O", "-o", "-p", "-R", "-S", "-W", "-w"},
                   "docker": {"-e", "--env", "-u", "--user", "-w", "--workdir", "-v", "--volume", "--name", "--network", "--entrypoint", "--hostname", "-h", "--pull", "--platform"},
-                  "uv": {"--with", "--with-requirements", "--with-editable", "--env-file"}, "watch": {"-n", "--interval"}, "srun": {"-n", "--ntasks", "-p", "--partition", "-t", "--time"}}
+                  "uv": {"--with", "--with-requirements", "--with-editable", "--env-file", "--python", "-p", "--extra", "--group", "--index-url", "--directory", "--project", "--package"}, "watch": {"-n", "--interval"}, "srun": {"-n", "--ntasks", "-p", "--partition", "-t", "--time"}}
 WRAPPER_VALUES = {"sudo": {"-u", "-g", "-h", "-p", "-C"}, "xargs": {"-n", "-I", "-P", "-L", "-a", "-d", "-s"}, "timeout": {"-s", "-k"}, "nice": {"-n"}, "env": {"-u", "-C"}}
 CARRIERS = {"uv run", "poetry run", "pipenv run", "hatch run", "conda run", "pnpm exec", "npm exec", "yarn exec", "bundle exec", "srun", "watch", "docker exec", "kubectl exec",
             "docker run", "docker compose exec", "docker compose run"}  # they run another command, given after their own options
@@ -347,6 +347,9 @@ def describe(tool: str, tool_input: dict | None, cwd: str = "", branch: str = ""
 KEYS = ("tool", "cmd", "flag", "arg", "path", "branch")
 
 
+SPELLINGS = {(c, a): (b,) for c in ("git push", "git clean", "rm") for a, b in (("-f", "--force"), ("--force", "-f"))} | {("rm", "-r"): ("-R", "--recursive"), ("rm", "--recursive"): ("-r", "-R")}  # two spellings of one flag
+
+
 def fits(when: dict, act: dict) -> bool:
     """True if `act` meets every condition of `when`. `cmd` also matches its longer forms (`git` fits `git push`), `path`, `arg` and `branch` take
     wildcards (`migrations/*`, `*.lock`). `any` holds several such conditions, one is enough. An unknown key never fits: a rule this version cannot read must not fire."""
@@ -364,7 +367,7 @@ def fits(when: dict, act: dict) -> bool:
             if harmless and when.get("flag") not in harmless:
                 return False
         elif k == "flag":
-            if want not in act.get("flags", ()):
+            if not {want, *SPELLINGS.get((act.get("cmd"), want), ())} & set(act.get("flags", ())):
                 return False
         elif k == "arg":
             if not any(fnmatch(a, want) for a in act.get("args", ())):

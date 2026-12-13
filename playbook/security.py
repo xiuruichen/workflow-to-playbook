@@ -77,7 +77,7 @@ def check_storage(path: Path, allow_synced: bool) -> None:
 # Named group `pre` is kept (the name, so the text still reads), `q` is a quote around the value (kept, so a quoted
 # value stays quoted). A bare value stops at a space, quote, comma, semicolon or closing bracket, so the text around it
 # keeps its structure.
-_NAME = r"(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*(?:secret[ _-]?access[ _-]?key(?:[ _-]?base)?|(?:api|access|secret|private|auth|app|encryption|master|signing)[ _-]?key(?:[ _-]?base)?|passphrase|password|passwd|(?<=[_-])pass|token|secret)"  # ends with the secret word: `token_count` is a metric
+_NAME = r"(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*(?:secret[ _-]?access[ _-]?key(?:[ _-]?base)?|(?:api|access|secret|private|auth|app|encryption|master|signing)[ _-]?key(?:[ _-]?base)?|passphrase|password|passwd|(?<=[_-])pass|(?<=[a-z])(?-i:P)ass|token|secret)"  # ends with the secret word: `token_count` is a metric
 _SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN).)*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?:[ \t]+[A-Za-z0-9+/=_-]+)?(?:[ \t]*\n(?:[ \t]*[A-Za-z][A-Za-z0-9-]*:[^\n]*\n)*(?:[ \t]*\n)*(?:[ \t]*[A-Za-z0-9+/=_-]+[ \t]*(?:\n|\Z))+)?", re.S),  # complete, or unterminated (header + base64 lines only, bounded so repeated headers stay linear)
     re.compile(r"\b(?:sk|pk)-[A-Za-z0-9_-]{16,}\b"),

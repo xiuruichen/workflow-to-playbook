@@ -75,3 +75,36 @@ def test_a_sentence_typed_in_several_sessions_is_given_to_the_reader_once():
     assert "repeated" not in last and last["to_check"][0]["sessions"] == 3
     end = mcp_server.past_remarks([])
     assert not end["remarks"] and not end.get("to_check") and not end.get("repeated")
+
+
+def test_a_second_demand_of_a_message_does_not_take_the_place_of_the_first():
+    tr.agree([])
+    ev.add_events([Event(id="m", t=1.0, session="a", project=project_key("/work/x"), project_name="x", kind="said", text="Never push to main. Answer in short sentences.")])
+    coding.merge(*coding._propose(ev.read_events()))
+    first = next(g for g in ev.read_guidance() if g.origin == "stated")
+    second, _ = coding.suggest("Answer in short sentences.", ["m"], True)
+    assert second.n != first.n and next(g for g in ev.read_guidance() if g.n == first.n).text == first.text
+    reworded, state = coding.suggest("Never push to the main branch.", ["m"], None)
+    assert state == "reworded" and reworded.n == first.n
+
+
+def test_flags_and_runners_are_seen_in_every_spelling():
+    from playbook.actions import describe, fits
+
+    hit = lambda when, cmd: any(fits(when, a) for a in describe("Bash", {"command": cmd}, "/r", ""))  # noqa: E731
+    assert hit({"cmd": "git push", "flag": "-f"}, "git push --force origin main") and hit({"cmd": "git push", "flag": "--force"}, "git push -f")
+    assert not hit({"cmd": "git push", "flag": "-f"}, "git push origin main")
+    assert hit({"cmd": "pytest"}, "uv run --python 3.12 pytest -q")
+
+
+def test_shouldnt_stop_is_not_stop():
+    from playbook import teach
+
+    assert teach.parse("shouldn't stop at 2 or more spikes", ["spikes"])["then"] == "none"
+
+
+def test_taking_back_a_damaged_agreement_does_not_hide_the_damage():
+    tr.agree([])
+    ev.sources_path().write_text("{", encoding="utf-8")
+    tr.withdraw()
+    assert tr.consent().get("damaged") and not tr.consent()["agreed"]

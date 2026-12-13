@@ -178,6 +178,9 @@ def agree(excluded: list[str] | None = None) -> None:
 
 def withdraw() -> None:
     """Stop reading. The saved offsets go too. The projects left out are remembered, so connecting again does not quietly read them."""
+    if consent().get("damaged"):
+        return  # a damaged file counts as not agreed; writing it again would hide that the left-out projects were lost
+
     def go(d):
         d["agreed"], d["files"], d["gen"] = False, {}, secrets.token_hex(4)
 
