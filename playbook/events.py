@@ -19,7 +19,7 @@ from .base import StoreError, _locked, _path, _write_unlocked
 
 KINDS = ("said", "approved", "rejected", "answered", "plan_approved", "plan_rejected", "interrupted")
 STATUSES = ("proposed", "approved", "rejected")
-ORIGINS = ("stated", "fitted", "taught")
+ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
 MAX_TEXT = 300
 GLOBAL = "*"
 
@@ -27,6 +27,7 @@ events_path = lambda: _path("events.jsonl")  # noqa: E731
 guidance_path = lambda: _path("guidance.json")  # noqa: E731
 sources_path = lambda: _path("sources.json")  # noqa: E731  what the person agreed to read, and how far each file has been read
 
+remarks_path = lambda: _path("remarks.json")  # noqa: E731  ids of the remarks already given to Claude to look for rules in
 asked_path = lambda: _path("asked.jsonl")  # noqa: E731  one line per pause a hook asked for: {"id": tool_use_id, "g": [guidance ids], "t": time}
 
 

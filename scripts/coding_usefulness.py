@@ -16,6 +16,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -83,13 +84,39 @@ def learn(person: dict, seed: int) -> dict:
     return {"proposed": len(items), "wrong": wrong, "habits": sorted(habits_found), "context": out.get("hookSpecificOutput", {}).get("additionalContext", "")}
 
 
+def read_remarks(person: dict, i: int, model: str) -> dict:
+    """The learn skill: a model reads the remarks no rule covers and words rules; those that come from a message about a habit are approved. Uses the real functions."""
+    from playbook import coding, hooks, mcp_server
+    from playbook.events import read_events, read_guidance, update_guidance
+
+    rows, _ = coding.remarks()
+    kind = {" ".join(t.split()): k for k, h in enumerate(person["habits"]) for t in h["said"]}
+    texts = {e.id: " ".join(e.text.split()) for e in read_events()}
+    habit_of = {i: max(((len(words(t) & words(s)) / (1 + len(words(t))), k) for s, k in kind.items()), default=(0, -1)) for i, t in texts.items()}
+    reply = call(model, mcp_server.REMARKS_NOTE + "\n\nYou have no tools here: instead of calling `propose_rule`, reply only with a JSON list of {\"text\": rule, \"remark_ids\": [ids]}.\n\n" + json.dumps(rows, ensure_ascii=False))
+    n = wrong = 0
+    for r in json.loads(re.search(r"\[[\s\S]*\]", reply)[0]):
+        try:
+            g, state = coding.suggest(str(r["text"]), [str(x) for x in r["remark_ids"]])
+        except Exception:
+            continue
+        if state != "new":
+            continue
+        good = any(habit_of.get(x, (0, -1))[0] > 0.6 for x in r["remark_ids"])
+        n, wrong = n + 1, wrong + (not good)
+        update_guidance(lambda items, g=g, good=good: [setattr(x, "status", "approved" if good else "rejected") for x in items if x.id == g.id])
+    found = {habit_of[e][1] for g in read_guidance() if g.status == "approved" for e in g.evidence if habit_of.get(e, (0, -1))[0] > 0.6}
+    out = hooks.session_start({"cwd": "/work/app", "hook_event_name": "SessionStart"}) or {}
+    return {"proposed": n, "wrong": wrong, "habits": sorted(found), "context": out.get("hookSpecificOutput", {}).get("additionalContext", "")}
+
+
 def call(model: str, prompt: str) -> str:
     for _ in range(5):
         if model == "muse":
             r = subprocess.run([sys.executable, "-X", "utf8", str(OPENROUTER), "--max-tokens", "20000"], input=prompt, capture_output=True, text=True, encoding="utf-8")
         else:
-            r = subprocess.run(["claude", "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config"], input=prompt, capture_output=True, text=True,
-                               encoding="utf-8", cwd=tempfile.gettempdir(), shell=sys.platform == "win32")
+            r = subprocess.run([shutil.which("claude") or "claude", "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config"], input=prompt, capture_output=True, text=True,
+                               encoding="utf-8", cwd=tempfile.gettempdir(), env={k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"})
         if re.search(r"\[[\s\S]*\]", r.stdout or ""):
             return r.stdout
     return "[]"
@@ -113,6 +140,7 @@ def main() -> int:
     ap.add_argument("what", choices=["find", "ask"])
     ap.add_argument("--set", default="hidden", choices=["dev", "hidden"])
     ap.add_argument("--model", default="haiku", help="haiku, sonnet (through Claude Code) or muse (through OpenRouter)")
+    ap.add_argument("--reader", help="the model that reads the remarks (default: the same)")
     ap.add_argument("--show", action="store_true", help="also print the mistakes")
     a = ap.parse_args()
     if a.what == "find":
@@ -127,15 +155,22 @@ def main() -> int:
     print(f"{len(people)} engineers: {total} rules proposed, {total - wrong} from a message about a habit; {sum(len(x['habits']) for x in learned)} of {6 * len(people)} habits found")
     if a.what == "find":
         return 0
-    jobs = [(arm, i, *questions(p, learned[i]["context"] if arm == "tool" else "", i)) for arm in ("nothing", "tool") for i, p in enumerate(people)]
+    read = []
+    for i, p in enumerate(people):  # one at a time: the store is chosen by an environment variable
+        learn(p, i)
+        read.append(read_remarks(p, i, a.reader or a.model))
+    total, wrong = sum(x["proposed"] for x in read), sum(x["wrong"] for x in read)
+    print(f"after {a.reader or a.model} read the remarks: {total} more rules proposed, {total - wrong} from a message about a habit; {sum(len(x['habits']) for x in read)} of {6 * len(people)} habits found", flush=True)
+    contexts = {"nothing": [""] * len(people), "patterns": [x["context"] for x in learned], "patterns+read": [x["context"] for x in read]}
+    jobs = [(arm, i, *questions(p, contexts[arm][i], i)) for arm in contexts for i, p in enumerate(people)]
     with ThreadPoolExecutor(10 if a.model == "muse" else 4) as ex:
         answers = list(ex.map(lambda j: json.loads(re.search(r"\[[\s\S]*\]", call(a.model, j[2]))[0]), jobs))
-    for arm in ("nothing", "tool"):
+    for arm in contexts:
         ok = n = none = 0
         for (name, _, _, right, _), got in zip(jobs, answers):
             if name == arm:
                 n, ok, none = n + len(right), ok + sum(str(g).strip()[:1] == r for g, r in zip(got, right)), none + (len(got) != len(right))
-        print(f"{a.model:8} {arm:8} {ok} of {n} right" + (f"; {none} engineers with an incomplete answer" if none else ""))
+        print(f"{a.model:8} {arm:14} {ok} of {n} right" + (f"; {none} engineers with an incomplete answer" if none else ""))
     return 0
 
 

@@ -88,3 +88,14 @@ def test_reading_a_file_is_not_an_edit(line):
 @pytest.mark.parametrize("line, branch", [("git push origin HEAD:main", "main"), ("git push origin feature/x", "feature/x"), ("git push", "dev"), ("git push -u origin +main", "main"), ("git push origin HEAD", "dev")])
 def test_the_branch_of_a_push_is_where_it_goes(line, branch):
     assert describe("Bash", {"command": line}, branch="dev")[0]["branch"] == branch
+
+
+def test_a_dry_run_does_not_meet_a_rule_about_the_command():
+    act = lambda line: describe("Bash", {"command": line})[0]  # noqa: E731
+    assert not fits({"cmd": "npm publish"}, act("npm publish --dry-run")) and fits({"cmd": "npm publish"}, act("npm publish"))
+    assert fits({"cmd": "npm publish", "flag": "--dry-run"}, act("npm publish --dry-run"))
+
+
+def test_runners_and_short_names():
+    act = lambda line: describe("Bash", {"command": line})[0]  # noqa: E731
+    assert fits({"cmd": "npx"}, act("npx tsc")) and fits({"cmd": "tsc"}, act("npx tsc")) and fits({"cmd": "npm i"}, act("npm install x")) and fits({"cmd": "npm install"}, act("npm i x"))

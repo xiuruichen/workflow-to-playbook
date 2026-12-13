@@ -27,6 +27,8 @@ VALUE_FLAGS = {"git": {"-C", "-c", "--git-dir", "--work-tree"}, "docker": {"--co
 WRAPPER_VALUES = {"sudo": {"-u", "-g", "-h", "-p", "-C"}, "xargs": {"-n", "-I", "-P", "-L", "-a", "-d", "-s"}, "timeout": {"-s", "-k"}, "nice": {"-n"}, "env": {"-u", "-C"}}
 CARRIERS = {"uv run", "poetry run", "pipenv run", "hatch run", "conda run", "pnpm exec", "npm exec", "yarn exec", "bundle exec", "srun", "watch", "docker exec", "kubectl exec",
             "docker run", "docker compose exec", "docker compose run"}  # they run another command, given after their own options
+HARMLESS = {"--dry-run", "--dryrun", "--help", "--version", "--abort", "--check"}  # the same command, but it changes nothing (or undoes itself)
+ALIASES = {"npm i": "npm install", "npm in": "npm install", "pnpm i": "pnpm install", "npm t": "npm test", "bun i": "bun install", "docker-compose": "docker compose", "pip3 install": "pip install"}
 SAFE_WORD = re.compile(r"^[A-Za-z0-9@._/:~^=+-]{1,60}$")
 MAX_ACTS, MAX_ARGS = 12, 6
 
@@ -110,7 +112,7 @@ def _act(words: list[str]) -> dict | None:
     if not words:
         return None
     prog = re.sub(r"\.(exe|cmd|ps1|bat)$", "", words[0].replace("\\", "/").rsplit("/", 1)[-1], flags=re.I).lower()
-    rest = words[1:]
+    rest, first = words[1:], prog
     if prog in RUNNERS or prog == "cargo":
         while rest and rest[0][:1] in ("-" if prog in RUNNERS else "+"):
             rest = rest[1:]
@@ -123,6 +125,7 @@ def _act(words: list[str]) -> dict | None:
         return None
     if not SAFE_WORD.match(prog) or prog.startswith("-"):
         return None
+    via = first if first in RUNNERS else ""
     cmd, flags, args, skip = prog, [], [], False
     levels = 1 if prog in SUBCOMMANDS else 0
     for w in rest:
@@ -154,7 +157,7 @@ def _act(words: list[str]) -> dict | None:
         flags.append("--force")
     if prog == "rm":
         flags += [long for short, long in (("-r", "--recursive"), ("-R", "--recursive"), ("-f", "--force")) if short in flags]
-    return {"tool": "bash", "cmd": cmd, "flags": sorted(set(flags))[:12], "args": args}
+    return {"tool": "bash", "cmd": ALIASES.get(cmd, cmd), "flags": sorted(set(flags))[:12], "args": args, **({"via": via} if via else {})}
 
 
 def _written(words: list[str], act: dict | None) -> list[str]:
@@ -246,7 +249,10 @@ def fits(when: dict, act: dict) -> bool:
     for k, want in when.items():
         want = str(want)
         if k == "cmd":
-            if not (act.get("cmd") == want or str(act.get("cmd", "")).startswith(want + " ")):
+            want = ALIASES.get(want, want)
+            if not (want in (act.get("cmd"), act.get("via")) or str(act.get("cmd", "")).startswith(want + " ")):
+                return False
+            if "flag" not in when and HARMLESS & set(act.get("flags", ())):
                 return False
         elif k == "flag":
             if want not in act.get("flags", ()):
@@ -256,7 +262,7 @@ def fits(when: dict, act: dict) -> bool:
                 return False
         elif k == "path":
             p, want = str(act.get("path", "")).lower(), want.lower()  # two of the three systems ignore case in file names
-            if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], want) or p.startswith(want.rstrip("/*") + "/")):
+            if not p or not (fnmatch(p, want) or fnmatch(p.rsplit("/", 1)[-1], want) or p.startswith(want.rstrip("/*") + "/") or p == want.rstrip("/*")):
                 return False
         elif not fnmatch(str(act.get(k, "")), want):
             return False

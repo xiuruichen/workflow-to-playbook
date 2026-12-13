@@ -163,3 +163,38 @@ def test_listing_and_proposed():
     coding.merge(coding.propose([said(1, "never push to main")]))
     coding.listing(out.append)
     assert any("1. never push to main" in line for line in out) and len(coding.proposed()) == 1
+
+
+def _remark_store(tmp_path, monkeypatch):
+    from playbook import events as ev
+
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "store"))
+    ev.add_events([ev.Event(id="a", t=1_790_000_000, session="s", project="p1", project_name="shop", kind="said", text="don't use bin/dev for that, use ./bin/dev-local, bin/dev locks up my laptop"),
+                   ev.Event(id="b", t=1_790_000_100, session="s", project="p1", project_name="shop", kind="said", text="thanks"),
+                   ev.Event(id="c", t=1_790_000_200, session="s", project="p1", project_name="shop", kind="rejected", reason="please ask before you touch the schema")])
+    return ev
+
+
+def test_remarks_are_given_once_and_only_if_they_may_hold_a_preference(tmp_path, monkeypatch):
+    """A reader must not get the same messages again at every call, nor chatter."""
+    from playbook import coding
+
+    _remark_store(tmp_path, monkeypatch)
+    rows, left = coding.remarks(limit=1)
+    assert [r["id"] for r in rows] == ["a"] and left == 1
+    assert [r["id"] for r in coding.remarks()[0]] == ["c"] and coding.remarks() == ([], 0) and len(coding.remarks(again=True)[0]) == 2
+
+
+def test_a_suggested_rule_is_a_proposal_that_quotes_the_person(tmp_path, monkeypatch):
+    """Claude words the rule, so the person must see what they really said, and only they can approve it."""
+    from playbook import coding
+
+    ev = _remark_store(tmp_path, monkeypatch)
+    g, state = coding.suggest("Start the dev server with ./bin/dev-local, never with bin/dev.", ["a"])
+    assert (state, g.status, g.scope, g.origin) == ("new", "proposed", "p1", "suggested") and "locks up my laptop" in g.note
+    assert coding.suggest("Start the dev server with ./bin/dev-local, never with bin/dev.", ["a"])[1] == "known"
+    coding.decide([g.n], "rejected", lambda *_: None)
+    assert coding.suggest("Start the dev server with ./bin/dev-local, never with bin/dev.", ["a"])[1] == "rejected"
+    assert ev.approved(ev.read_guidance(), "p1") == []
+    with pytest.raises(Exception, match="No stored remark"):
+        coding.suggest("x y z", ["nope"])

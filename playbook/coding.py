@@ -20,8 +20,9 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 from . import events as ev
-from .base import UserError
+from .base import UserError, _locked, _write_unlocked
 from .events import GLOBAL, Event, Guidance
+from .security import redact
 from .stated import Stated, find
 
 MIN_DECISIONS, MIN_REJECT_RATE = 5, 0.8
@@ -258,6 +259,55 @@ def scan(again: bool, say) -> int:
     return 0
 
 
+CUE = re.compile(r"\b(?:don'?t|do not|never|no|not|always|use|using|instead|only|prefer|keep|leave|stop|just|want|like|hate|should|must|need|rather|without|before|unless|avoid|hands off|"
+                 r"remember|again|every|each|wait|ask|first|as usual|like last time)\b", re.I)
+
+
+def remarks(limit: int = 60, again: bool = False) -> tuple[list[dict], int]:
+    """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
+    passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. Each remark is given once."""
+    used = {i for g in ev.read_guidance() for i in g.evidence}
+    seen = set() if again else set(ev.read_json(ev.remarks_path(), {}).get("seen", []))
+    rows = []
+    for e in sorted(ev.read_events(), key=lambda e: e.t):
+        text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
+        if text and e.id not in used and e.id not in seen and len(text.split()) >= 4 and (e.kind != "said" or CUE.search(text.replace("\u2019", "'"))):
+            rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
+    given = rows[:max(1, min(int(limit), 100))]
+    if given:
+        with _locked(ev.remarks_path()):
+            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen | {r["id"] for r in given})}))
+    return given, len(rows) - len(given)
+
+
+def suggest(text: str, ids: list[str]) -> tuple[Guidance, str]:
+    """Store a rule Claude worded from the person's own remarks, as a proposal; (the item, what happened: new, known or rejected)."""
+    text = " ".join(redact(text).split())[:ev.MAX_TEXT]
+    by_id = {e.id: e for e in ev.read_events()}
+    missing = [i for i in ids if i not in by_id]
+    if missing:
+        raise UserError(f"No stored remark has the id {', '.join(missing[:3])}. Pass the ids that `past_remarks` gave.")
+    evs = sorted((by_id[i] for i in dict.fromkeys(ids)), key=lambda e: e.t)
+    found = find(text)
+    s = found[0] if len(found) == 1 else None
+    words, projects = set(tokens(text)), {e.project for e in evs}
+    scope = next(iter(projects)) if len(projects) == 1 else GLOBAL
+    quote = f"You said on {day(evs[-1].t)}: \"{(evs[-1].text or evs[-1].reason)[:200]}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
+    g = Guidance(id=_stable_id("suggested", False, {}, words), text=text, when=s.when if s else {}, action=s.action if s else "tell", scope=scope, scope_name=evs[0].project_name if evs and scope != GLOBAL else "",
+                 origin="suggested", evidence=[e.id for e in evs], count=max(1, len(evs)), first=evs[0].t if evs else 0.0, last=evs[-1].t if evs else 0.0, note=quote)
+    state = ["new"]
+
+    def change(items):
+        same = next((o for o in items if o.id == g.id or (jaccard(set(tokens(o.text)), words) >= SAME_TOPIC and o.scope in (g.scope, GLOBAL))), None)
+        if same is None:
+            items.append(g)
+        else:
+            state[0] = "rejected" if same.status == "rejected" else "known"
+            g.id = same.id
+    items = ev.update_guidance(change)
+    return next(o for o in items if o.id == g.id), state[0]
+
+
 def proposed() -> list[Guidance]:
     return sorted((g for g in ev.read_guidance() if g.status == "proposed"), key=lambda g: g.n)
 
@@ -273,8 +323,12 @@ def _said(g: Guidance, by_id: dict[str, Event]) -> str:
         return g.note
     if g.origin == "taught":
         return f"you taught this on {day(g.first)}"
+    if g.origin == "suggested" and not g.evidence:
+        return "suggested by Claude"
     projects = {by_id[i].project_name or by_id[i].project for i in g.evidence if i in by_id}
     where = (f"in {', '.join(sorted(projects))}" if projects else "") if g.scope == GLOBAL else f"in {g.scope_name or 'one project'}"
+    if g.origin == "suggested":
+        return f"worded by Claude from what you said on {day(g.last)} {where}".strip()
     times = "once" if g.count == 1 else f"{g.count} times"
     return f"you said this {times}, last on {day(g.last)} {where}".strip()
 

@@ -90,6 +90,22 @@ The playbook MCP server holds what this engineer decided in past sessions and th
 - Never log or repeat the engineer's decisions anywhere else.
 """
 
+LEARN = """---
+name: learn
+description: Read the engineer's earlier remarks from past Claude Code sessions and propose lasting rules from them for approval. Use only when the engineer asks for it.
+disable-model-invocation: true
+---
+
+# Find rules in earlier remarks
+
+1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
+2. Propose each lasting preference, habit or prohibition with `propose_rule`: one clear sentence that still makes sense months later, with the exact command, file or
+   style, the reason if one was given, and the ids of the remarks. Merge remarks that say the same. Leave out what concerned only one task.
+3. Repeat while `left` is above 0.
+4. Show the proposed rules as a numbered list with the numbers the tool returned, and say that the engineer can type `playbook approve 1 3` or `playbook reject 2`.
+   Never approve a rule for the engineer.
+"""
+
 
 def hook_spec(python: str, event: str, home_arg: list[str], timeout: int, matcher: str | None = None, async_: bool = False) -> dict:
     entry: dict = {"type": "command", "command": python, "args": ["-m", "playbook.hooks", event, *home_arg], "timeout": timeout}
@@ -118,7 +134,7 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
         }},
         "playbook/.mcp.json": {"mcpServers": {PLUGIN: {"command": python, "args": ["-m", "playbook", "mcp"], **({"env": {"PLAYBOOK_HOME": home_env}} if home_env else {})}}},
     }
-    files["playbook/skills/playbook/SKILL.md"] = SKILL
+    files["playbook/skills/playbook/SKILL.md"], files["playbook/skills/learn/SKILL.md"] = SKILL, LEARN
     for rel, body in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         write_atomic(root / rel, body if isinstance(body, str) else json.dumps(body, indent=2), shared=True)
@@ -154,7 +170,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None)
     if len(projects) > TOP:
         say(f"  ... and {len(projects) - TOP} more")
     say("What is stored: short excerpts (at most 300 characters each) of what you typed and of the choices you made, such as approving or rejecting an action, "
-        "with passwords and keys removed. They stay on this computer. Code and command output are never stored.\n"
+        "with passwords and keys removed. They are kept on this computer; Claude sees the rules you approve, and past remarks or decisions when it looks them up. Code and command output are never stored.\n"
         "Claude Code deletes old sessions after 30 days by default, so only the last month is there to learn from.")
     if not yes and not dry_run:
         if _no_keyboard(ask):
