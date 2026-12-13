@@ -8,9 +8,9 @@ You log nothing by hand. Everything is stored on your computer, and no rule is u
 
 ## Install (about 2 minutes)
 
-You need Python 3.10 or newer and [Claude Code](https://claude.com/claude-code). The package is not on PyPI: do not install a package of this name from there.
+You need [Claude Code](https://claude.com/claude-code), and Python 3.10 or newer or [uv](https://docs.astral.sh/uv/getting-started/installation/), which brings its own Python. The Python that comes with macOS is often too old: check with `python3 --version`. The package is not on PyPI: do not install a package of this name from there.
 
-With [uv](https://docs.astral.sh/uv/), on any system:
+With uv, on any system:
 
 ```
 uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b2/workflow_to_playbook-0.3.0b2-py3-none-any.whl
@@ -48,7 +48,7 @@ It lists your projects (for that it reads only the start of each session file) a
 /playbook:learn
 ```
 
-Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for each lasting one, the ones you repeated most first. It drops proposals that were about the product you were building, not about how you work. This uses your normal Claude Code allowance.
+Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for what you said generally or asked for in several sessions, the ones you repeated most first. It drops proposals that were about the product you were building, not about how you work. This uses your normal Claude Code allowance.
 
 **3. Approve what is right.** In Claude Code, send the chat message `playbook rules` to see the numbers (no slash), then exactly `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
 
@@ -74,7 +74,7 @@ playbook doctor            # is everything connected and working?
 playbook scan              # read new sessions now
 playbook data              # where the files are, what is stored
 playbook disconnect        # remove the plugin from Claude Code; your rules are kept
-playbook data --delete     # delete everything playbook stored (it asks first)
+playbook data --delete     # delete everything playbook stored (it asks first); run `playbook disconnect` before it to remove the plugin too
 ```
 
 `connect` and `teach` ask before they do anything. In a script, where nobody can answer, add `--yes`.
@@ -104,7 +104,7 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 - `playbook` is not found: with uv, run `uv tool update-shell` and open a new terminal; otherwise use the full path from the install step.
 - Nothing happens in Claude Code: restart it, then run `playbook doctor`.
 - A rule pauses too often: `playbook review --list`, then `playbook reject N`.
-- Upgrading from an earlier version: install the new file over the old one, then run `playbook connect`. Your checks and rules are kept. If `playbook connect` mentions an older registration, remove it with the command it prints.
+- Upgrading from an earlier version: install the new file over the old one (with uv: `uv tool install --force` and the new link), then run `playbook connect`. If you come from v0.3.0b2 or older, it asks again because longer excerpts of your messages are stored now (1,500 characters instead of 300); then run `/playbook:learn` once more. Your checks and rules are kept. If `playbook connect` mentions an older registration, remove it with the command it prints.
 
 ## More
 

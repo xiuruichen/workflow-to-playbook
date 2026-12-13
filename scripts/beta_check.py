@@ -88,7 +88,7 @@ def learn(reader: str) -> None:
     while True:
         got = mcp_server.past_remarks(done, False, drop)
         drop = None
-        if not got["remarks"] and not got.get("to_check"):
+        if not got["remarks"] and not got.get("to_check") and not got.get("repeated"):
             return
         extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "[commands, or empty]"), ("replaces", "[numbers from to_check, or empty]")) if k in takes)
         check = got.get("to_check", [])
@@ -96,7 +96,7 @@ def learn(reader: str) -> None:
                      "Instead of calling `propose_rule`, reply only with a JSON list of {\"text\": rule, \"remark_ids\": [ids]" + extra + "} for the rules, and {\"not_rule\": number} "
                      "for each proposal of to_check to drop; an empty list if there is none."
                      + ("\n\nProposed from earlier batches (to add remarks to one of them, propose it again in the same words):\n" + "\n".join(f"- {r}" for r in said) if said else "")
-                     + "\n\n" + json.dumps({"remarks": got["remarks"], "to_check": check}, ensure_ascii=False))
+                     + "\n\n" + json.dumps({"remarks": got["remarks"], "to_check": check, **({"repeated": got["repeated"]} if got.get("repeated") else {})}, ensure_ascii=False))
         for r in (x for x in reply if isinstance(x, dict) and "text" in x):
             try:
                 args = {k: r[k] for k in ("everywhere", "example", "replaces") if k in takes and r.get(k) not in (None, "", [])}

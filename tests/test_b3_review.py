@@ -59,3 +59,19 @@ def test_a_dropped_proposal_can_be_proposed_again():
     coding.pattern_checks(True, [g.n])
     again, state = coding.suggest("Use the blue queue.", ["s1"])
     assert state == "new" and again.status == "proposed" and again.n != g.n
+
+
+def test_a_sentence_typed_in_several_sessions_is_given_to_the_reader_once():
+    tr.agree([])
+    at = project_key("/work/x")
+    ev.add_events([Event(id=f"e{i}", t=float(i + 1), session=f"s{i}", project=at, project_name="x", kind="said", text=f"Page {i} needs a title. Update the notes and commit.") for i in range(3)])
+    first = mcp_server.past_remarks()
+    assert first["remarks"] and "repeated" not in first
+    got = mcp_server.past_remarks([r["id"] for r in first["remarks"]])
+    row = next(r for r in got["repeated"] if r["said"] == "Update the notes and commit.")
+    assert row["sessions"] == 3 and row["remark_ids"] == ["e0", "e1", "e2"]
+    coding.suggest("After a change, update the notes and commit.", row["remark_ids"], True)
+    last = mcp_server.past_remarks([])
+    assert "repeated" not in last and last["to_check"][0]["sessions"] == 3
+    end = mcp_server.past_remarks([])
+    assert not end["remarks"] and not end.get("to_check") and not end.get("repeated")

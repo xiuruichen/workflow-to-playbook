@@ -325,7 +325,8 @@ def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None)
         saved = raw.get("seen") if isinstance(raw, dict) else []
         seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
-            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen)}))
+            kept = raw.get("repeated") if isinstance(raw, dict) else None
+            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen), "repeated": kept if isinstance(kept, list) else []}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
@@ -333,6 +334,30 @@ def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None)
             rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
     given = rows[:max(1, min(int(limit), 100))]
     return given, len(rows) - len(given)
+
+
+def repeated(most: int = 60) -> list[dict]:
+    """Sentences the person typed in two or more sessions in the same words, most sessions first; each is given once. A reader of hundreds of remarks misses them, counting does not."""
+    found: dict[frozenset, list[tuple[Event, str]]] = defaultdict(list)
+    for e in sorted(ev.read_events(), key=lambda e: e.t):
+        if e.kind == "said":
+            for part in re.split(r"(?<=[.!?])\s+", e.text):
+                part = part.strip(" -*")
+                if len(part) <= 400 and len(key := frozenset(tokens(part))) >= 2:
+                    found[key].append((e, part))
+    rows = {}
+    for key, said in found.items():
+        n = len({e.session for e, _ in said})
+        if n >= 2:
+            rows[" ".join(sorted(key))] = {"said": said[-1][1], "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
+    with _locked(ev.remarks_path()):
+        raw = ev.read_json(ev.remarks_path(), {})
+        raw = raw if isinstance(raw, dict) else {}
+        given = {k for k in raw.get("repeated") or [] if isinstance(k, str)} if isinstance(raw.get("repeated"), list) else set()
+        new = sorted((k for k in rows if k not in given), key=lambda k: (-rows[k]["sessions"], -len(rows[k]["said"])))[:most]
+        if new:
+            _write_unlocked(ev.remarks_path(), json.dumps({**raw, "repeated": sorted(given | set(new))}))
+    return [rows[k] for k in new]
 
 
 NEGATION = re.compile(r"\b(?:never|don'?t|do not|dont|not|no|stop|avoid|without|can'?t|cannot|shouldn'?t|mustn'?t)\b", re.I)

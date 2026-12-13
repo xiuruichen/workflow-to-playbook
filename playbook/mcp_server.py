@@ -92,6 +92,11 @@ SECOND_LOOK = ("All remarks are read. `to_check` are the proposals as the engine
                "To drop a rule, pass its number in `not_rules`. To word it again, call `propose_rule` with the new sentence, its `remark_ids` and its number in "
                "`replaces`. A good one: do nothing. Then call `past_remarks` once more with `done_ids` as an empty list and `not_rules`.")
 
+REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same words; the program counted. What someone types again and again is usually a standing demand, "
+                 "also when it is short or worded as a task. Go through every one: if it says how the agent should work and no rule so far covers all of it, call `propose_rule` with a rule that keeps every part; if a rule "
+                 "covers it, propose that rule again in the same words with these `remark_ids`. Leave out greetings, approvals (\"continue\", \"yes\"), questions, pasted errors and wishes about the product. "
+                 "Then call `past_remarks` again with `done_ids` as an empty list.")
+
 MEANING = "leave the run alone"
 
 
@@ -199,8 +204,11 @@ def past_remarks(done_ids=None, again=False, not_rules=None) -> dict:
     if consent.get("damaged") or ((home() / "sources.json").is_file() and not consent["agreed"]):
         return {"remarks": [], "left": 0, "note": "The engineer has not agreed to have past sessions read, or took that back. They can run `playbook connect`."}
     rows, left = coding.remarks(again=again is True, done=done_ids)
-    check, dropped, refused = coding.pattern_checks(done_ids is not None or not_rules is not None, not_rules, last=not rows)
-    out = {"remarks": rows, "left": left, "note": REMARKS_NOTE if rows else "There is nothing new to read."}
+    same = coding.repeated() if not rows else []
+    check, dropped, refused = coding.pattern_checks(done_ids is not None or not_rules is not None, not_rules, last=not rows and not same)
+    out = {"remarks": rows, "left": left, "note": REMARKS_NOTE if rows else REPEATED_NOTE if same else "There is nothing new to read."}
+    if same:
+        out["repeated"] = same
     if check:
         out["to_check"] = check
         out["to_check_note"] = CHECK_NOTE if any(c["found_by"] == "word pattern" for c in check) else SECOND_LOOK
