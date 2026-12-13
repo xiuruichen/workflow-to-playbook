@@ -38,6 +38,7 @@ LEAVE = re.compile(NOT + r"\b(?:leave|let|keep)\s+" + THE + r"(?:it|this|that|th
                    r"|\bleave\s+" + THE + r"(?:it|this|this\s+one|that\s+one|run|training|the\s+run)\s*(?=$|[.,;!?\u2014-])"
                    r"|\b(?:keep\s+going|carry\s+on|keep\s+training)\s*(?=$|[.,;!?\u2014-])|\bkeep\s+it\s+(?:running|going|training)\b|\blet\s+it\s+(?:run|go|cook|continue|finish)\b"
                    r"|\b(?:don't|do not|no need to|never)\s+(?:stop|kill|touch|restart|interrupt)\s+(?:it|the\s+run|the\s+training|this)\b", re.I)
+NEGATED = re.compile(r"(?:n't|\bnot|\bnever|\bno need|\bwithout|\bdont|\bavoid)\b[^.,;!?]*$", re.I)  # "don't ever stop it", "no need to restart": the words before the verb take it back
 ASK = re.compile(r"\?|\b(?:if|unless|in case|whenever|once|when|should|could|would|can you|why|what|how)\b", re.I)
 
 
@@ -95,9 +96,9 @@ def outcome(words: str) -> str:
     if len(text) > MAX_WORDS or ASK.search(text):
         return ""
     found = []
-    if STOP.search(text):
+    if any(not NEGATED.search(text[:m.start()]) for m in STOP.finditer(text)):
         found.append("Stop run")
-    if RESTART.search(text):
+    if any(not NEGATED.search(text[:m.start()]) for m in RESTART.finditer(text)):
         found.append("Restart run")
     if LOWER.search(text) and not CHANGE.search(text):
         found.append("Lower learning rate")
@@ -106,14 +107,15 @@ def outcome(words: str) -> str:
     return found[0] if len(found) == 1 else ""
 
 
-def _text(content) -> str:
+def _text(content, results: bool = True) -> str:
+    """The text blocks of a message and, with `results`, what its tool results hold (screens): never the latter for the person's words."""
     if isinstance(content, list):
-        content = "\n".join(str(b.get("text", "")) if b.get("type") == "text" else _text(b.get("content")) if b.get("type") == "tool_result" else "" for b in content if isinstance(b, dict))
+        content = "\n".join(str(b.get("text", "")) if b.get("type") == "text" else _text(b.get("content"), False) if results and b.get("type") == "tool_result" else "" for b in content if isinstance(b, dict))
     return content if isinstance(content, str) else ""
 
 
 def _clean(text: str) -> str:
-    for pat in (r"<pasted_content\b[^>]*>.*?(?:</pasted_content>|$)", r"<system-reminder>.*?(?:</system-reminder>|$)", r"```.*?(?:```|$)"):
+    for pat in (r"<pasted_content\b[^>]*>.*?(?:</pasted_content>|$)", r"<system-reminder>.*?(?:</system-reminder>|$)", r"```.*?(?:```|$)", r"\"[^\"\n]{3,300}\"|\u201c[^\u201d\n]{3,300}\u201d"):  # a quoted remark is someone else's words
         text = re.sub(pat, " ", text, flags=re.S)
     return "\n".join(x for x in text.splitlines() if not x.lstrip().startswith(">")).strip()
 
@@ -128,7 +130,7 @@ class Proposer:
         self.run = ""
 
     def feed(self, row: dict) -> list[dict]:
-        if not isinstance(row, dict) or row.get("isSidechain") or row.get("type") not in ("user", "assistant"):
+        if not isinstance(row, dict) or row.get("isSidechain") or row.get("isMeta") or row.get("isCompactSummary") or row.get("type") not in ("user", "assistant"):
             return []
         msg = row.get("message") if isinstance(row.get("message"), dict) else {}
         content = msg.get("content")
@@ -160,18 +162,21 @@ class Proposer:
 
     def _person(self, row: dict, content) -> tuple[str | None, str]:
         """The person's words in this row (None when the row is not the person speaking)."""
-        if row.get("toolDenialKind") == "user-rejected":
-            return redact(str(row.get("userFeedback") or "")).strip(), "rejected"
-        origin = row.get("origin")
-        if row.get("isMeta") or row.get("isCompactSummary") or not isinstance(origin, dict) or origin.get("kind") != "human" or row.get("promptSource", "typed") not in ("typed", "queued"):
+        origin, source = row.get("origin"), row.get("promptSource", "typed")
+        if source not in ("typed", "queued") or (origin is not None and not (isinstance(origin, dict) and origin.get("kind") == "human")):
             return None, ""
-        text = _clean(_text(content))
-        return (None, "") if not text or text.startswith(("<", "/", "!", "[Request interrupted")) else (redact(text), "typed")
+        if row.get("toolDenialKind") == "user-rejected":
+            text = _clean(redact(str(row.get("userFeedback") or "")))
+            return (text, "rejected") if text else (None, "")  # no words: the screen it came with is not used up
+        if not isinstance(origin, dict):
+            return None, ""
+        text = _clean(redact(_text(content, False)))
+        return (None, "") if not text or text.startswith(("<", "/", "!", "[Request interrupted")) else (text, "typed")
 
     def _note(self, text: str) -> None:
         m = RUN_NAME.search(text[:20000])
         if m:
-            self.run = m.group(1)
+            self.run = redact(m.group(1))
 
     def _see(self, text: str, t: float) -> None:
         self.rows += 1

@@ -104,3 +104,14 @@ def test_metric_shapes(shown):
 @pytest.mark.parametrize("shown", ["return 0", "step=1 epoch=2 lr=0.1", "loss of precision", "loss=nan grad_norm=nan", "let step = 3; return 5"])
 def test_not_metrics(shown):
     assert runs.readouts(shown) == {}
+
+
+def test_negated_and_quoted_instructions_and_screens_in_results_are_not_the_persons_choice():
+    """'don't ever stop it' was read as Stop run; a quoted remark and a tool result's text were taken as the person's words."""
+    from playbook.runs import outcome, Proposer
+    assert outcome("don't ever stop it") == "" and outcome("no need to restart the run") != "Restart run" and outcome("never restart it, just wait") != "Restart run"
+    assert outcome("stop it now") == "Stop run" and outcome("don't stop it") == "nothing"
+    p = Proposer()
+    row = {"type": "user", "origin": {"kind": "human"}, "message": {"content": [{"type": "tool_result", "content": "please stop the run now"}]}}
+    assert p._person(row, row["message"]["content"]) == (None, "")
+    assert p._person({"type": "user", "origin": {"kind": "human"}, "message": {}}, 'my boss says "stop the run" is silly') == ("my boss says   is silly", "typed")

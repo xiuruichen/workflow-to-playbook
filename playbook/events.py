@@ -137,6 +137,26 @@ def update_guidance(change) -> list[Guidance]:
     return items
 
 
+def forget(n: int) -> bool:
+    """Take guidance number `n` out of sight but keep a mark: a rejected item with no text. The next scan finds the same id or evidence and leaves it, and the number is never given again."""
+    def change(items: list[Guidance]) -> None:
+        for g in items:
+            if g.n == n:
+                g.status, g.text, g.when, g.action, g.note = "rejected", "", {}, "tell", ""
+    return any(g.n == n for g in update_guidance(change))
+
+
+def drop_projects(keys) -> int:
+    """Delete the stored events of these projects (the person stopped sharing them); how many were removed."""
+    path, keys = events_path(), set(keys)
+    with _locked(path):
+        old = read_events()
+        keep = [e for e in old if e.project not in keys]
+        if len(keep) < len(old):
+            _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in keep))
+    return len(old) - len(keep)
+
+
 def read_json(path: Path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
