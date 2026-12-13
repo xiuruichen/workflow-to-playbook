@@ -62,7 +62,7 @@ def call(model: str, prompt: str) -> list:
                 continue
             if isinstance(got, list):
                 return got
-    raise RuntimeError(f"no usable answer from {model}: {(r.stderr or r.stdout)[-300:]}")
+    raise RuntimeError(f"no usable answer from {model}: {(r.stdout.strip() or r.stderr)[-300:]}")
 
 
 def judge(model: str, head: str, items: list[str], size: int = 20) -> dict[int, dict]:

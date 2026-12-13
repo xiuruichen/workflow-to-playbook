@@ -47,6 +47,16 @@ Added on 13 December, about noon, before any set-aside log was read:
 - **Run 1 and run 2 of check 1 are not comparable one to one.** v0.3.0b2 stored at most 300 characters of a message, v0.3.0b3 stores 1,500. Run 2 may therefore also find more later instructions.
 - **v0.3.0b3 was not put to the final tests.** On the tuning half of check 7 it covered 23% of the repeats, see [does it help?](does-it-help.md), so it could not pass. The logs of the set-aside engineers, run 2 of check 1 and the 30 set-aside made-up engineers were kept unread for a version that has a chance. Checks that were not run count as not passed, and v0.3.0b3 is a preview.
 
+## The bar for v0.3.0b4
+
+Written on 13 December 2026, after v0.3.0b3 was released as a preview and before anything was measured with these rules. No set-aside log has been read. The limits of the seven checks stay as they are. How a repeat is counted in checks 1 and 7 changes, and **the new way is easier to pass than the old one**. It was made after the old one had given 23% on the tuning half, so the result of the old way is published next to it.
+
+- **Why.** Two questions decide a repeat: "did an earlier remark already say this?" and "does the text given to Claude already say this?". On the 31 repeats of 14 tuning engineers, the judge said yes to the first question and then, shown the very same remarks, no to the second for about a third of them. No tool could cover those.
+- **One yardstick.** A later instruction is a repeat only if the judge says yes to the first question and also says yes to the second one when it is shown the engineer's own closest earlier remarks in the place of the rules.
+- **Three votes.** Each of these questions, and whether a rule covers the repeat, is asked three times, and two of three decide. Asked again, the judge changed its mind on some of the pairs.
+- **Template text.** Any sentence of 25 characters or more (letters and digits) that appears in the logs of 3 or more people is taken out, not only whole lines of 40. The line rule had missed a ready-made prompt of an editor that tells the agent not to edit the plan file.
+- **What is published.** Both ways of counting, for the set-aside engineers and for the author.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
