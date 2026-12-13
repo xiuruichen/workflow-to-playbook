@@ -288,6 +288,8 @@ def _edit_when(s: str) -> dict | None:
         toks = rest.split()
         for k, t in enumerate(toks[:6]):
             tok = t.strip(",;:!?)(\"'").rstrip(".")  # a leading dot is part of the name (.github/, .env)
+            if tok.lower() in ("except", "unless", "but"):
+                return None  # the file after it is the one that may be edited
             if tok.lower() in ("in", "under", "inside", "of", "the", "real", "actual", "anything", "any", "all", "files", "file", "by", "hand", "directly", "that"):
                 continue
             if tok.startswith("/") and not tok.startswith("//") and tok.count("/") >= 2 and not tok.startswith(("/src", "/app")):
@@ -314,6 +316,9 @@ WIDE = SUBCOMMANDS | {"chmod", "chown", "curl", "ssh"}
 NEUTRAL = {"repo", "repository", "project", "codebase", "command", "commands", "cli", "tool", "package", "manager", "machine", "computer", "laptop", "please", "okay", "permission", "asking", "approval", "dont", "never"}
 
 
+NEGATED = re.compile(r"\b(?:never|don'?t|do not|not|no|avoid|stop|cannot|\w+n't)\b", re.I)
+
+
 def _when(body: str) -> dict:
     """Conditions on an act, only when the sentence plainly names it; {} when unsure."""
     s = LEAD.sub("", body).replace("’", "'").strip()
@@ -325,9 +330,9 @@ def _when(body: str) -> dict:
     segs = [x.strip() for x in first.split(",") if x.strip()]
     low = rest.lower()
     # "use X, not Y" and "use X instead of Y" prohibit Y: look at what comes after the negation first
-    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) and not re.match(r"^(?:never|don'?t|do not|not|no|avoid|stop)\b", x, re.I)
+    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) and not NEGATED.search(re.split(r"\b(?:instead of|rather than)\b", x, maxsplit=1, flags=re.I)[0])
             else re.split(r"\s+\b(?:instead of|rather than)\s+", x, maxsplit=1)[0] for x in segs]  # "don't use X instead of Y" prohibits X
-    segs = [x for x in segs if re.match(r"^(?:not|no|never)\b\s*[\w-]", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no|never)\b\s*[\w-]", x, re.I)] if any(re.match(r"^(?:not|no|never)\b", x, re.I) for x in segs[1:]) else segs
+    segs = sorted(segs, key=lambda x: not re.match(r"^(?:not|no|never|don'?t|do not)\b\s*[\w-]", x, re.I))  # keeps the order within both kinds
     # an edit of a named file or folder
     if segs:
         edit = None
@@ -335,8 +340,9 @@ def _when(body: str) -> dict:
             bare = re.sub(r"^(?:not|no|never)\s+", "", segs[0], flags=re.I)
             verb = EDIT_VERB.search(first)
             edit = _edit_when(segs[0]) or (_edit_when(f"{verb[0]} {bare}") if verb else None)
-        if not edit and not (re.match(r"^(?:never|don'?t|do not)\s+(?:use|run|call)\b", segs[0], re.I) and not EDIT_VERB.search(segs[0])):  # "never use X, edit Y instead" asks for that edit
-            edit = _edit_when(first)
+        if not edit:  # "never use X, edit Y instead" asks for that edit: only what is said with the negation counts
+            against = [x for x in segs if NEGATED.search(x)]
+            edit = next((w for x in against or [first] if not re.search(r"\b(?:never|don'?t|do not|not)\s+(?:\w+\s+)?(?:use|run|call)\b", x, re.I) and (w := _edit_when(x))), None)
         if edit and not re.fullmatch(r"\.(?:md|py|js|tsx?|json|ya?ml|txt|sh|toml|lock)", edit["path"]):  # half of a file name
             return {**edit, **({"branch": branch} if branch else {})}
     when = None
@@ -350,7 +356,7 @@ def _when(body: str) -> dict:
         other_program = bool({_clean(t).strip(".,;:`").lower() for t in s.split()} & (PROGRAMS - {"git"}))
         if re.search(r"\bforce[- ]?push", rest, re.I):
             when = {"cmd": "git push", "flag": "--force"}
-        elif (m := re.search(r"--force(?:-with-lease)?(?![\w-])", rest, re.I)) and (branch or re.search(r"\bpush\w*\b", next(x for x in re.split(r"[,;]", rest + ",") if m[0] in x), re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
+        elif (m := next(iter(sorted(re.finditer(r"--force(?:-with-lease)?(?![\w-])", rest, re.I), key=lambda x: not re.search(r"\b(?:not|no|never|without|instead of|rather than)\s+(?:use\s+)?[`'\"]?$", rest[:x.start()], re.I))), None)) and (re.search(r"\bpush\w*\b", next(x for x in re.split(r"[,;]", rest + ",") if m[0] in x), re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
             when = {"cmd": "git push", "flag": m[0].lower()}
         elif m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", rest, re.I):
             when = {"cmd": f"git {m[1].lower()}"}  # "don't push unless I ask": the act itself, not a file or a message

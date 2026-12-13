@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .actions import fits
 from .base import StoreError, _locked, _path, _write_unlocked
+from .security import redact
 
 KINDS = ("said", "approved", "rejected", "answered", "plan_approved", "plan_rejected", "interrupted")
 STATUSES = ("proposed", "approved", "rejected")
@@ -157,6 +158,14 @@ def read_events() -> list[Event]:
     return out
 
 
+def _read_again(ids: set[str]) -> None:
+    """These remarks have more text now than when they were given to a reader: give them once more."""
+    with _locked(remarks_path()):
+        raw = read_json(remarks_path(), {})
+        if isinstance(raw, dict) and isinstance(raw.get("seen"), list) and ids & {i for i in raw["seen"] if isinstance(i, str)}:
+            _write_unlocked(remarks_path(), json.dumps({**raw, "seen": [i for i in raw["seen"] if i not in ids]}))
+
+
 def add_events(new: list[Event]) -> int:
     """Append events whose id is not stored yet; how many were added."""
     path = events_path()
@@ -165,9 +174,15 @@ def add_events(new: list[Event]) -> int:
         have = {e.id for e in known}
         fresh = list({e.id: e for e in new if e.id not in have}.values())
         fuller = {e.id: e for e in new if e.id in have}
-        better = [fuller[e.id] if e.id in fuller and fuller[e.id].project == e.project and len(fuller[e.id].text) + len(fuller[e.id].reason) > len(e.text) + len(e.reason) else e for e in known]
+
+        def improves(new: Event, old: Event) -> bool:
+            """A longer excerpt, or one without a secret that an older version did not recognise."""
+            return new.project == old.project and (len(new.text) + len(new.reason) > len(old.text) + len(old.reason) or any(x != redact(x) for x in (old.text, old.reason)))
+
+        better = [fuller[e.id] if e.id in fuller and improves(fuller[e.id], e) else e for e in known]
         if any(a is not b for a, b in zip(known, better)):  # read again after the person agreed to longer excerpts
             _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in better))
+            _read_again({b.id for a, b in zip(known, better) if a is not b})
         if fresh:
             old = path.read_bytes() if path.is_file() else b""
             if old and not old.endswith(b"\n"):

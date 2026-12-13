@@ -347,7 +347,7 @@ def describe(tool: str, tool_input: dict | None, cwd: str = "", branch: str = ""
 KEYS = ("tool", "cmd", "flag", "arg", "path", "branch")
 
 
-SPELLINGS = {(c, a): (b,) for c in ("git push", "git clean", "rm") for a, b in (("-f", "--force"), ("--force", "-f"))} | {("rm", "-r"): ("-R", "--recursive"), ("rm", "--recursive"): ("-r", "-R")}  # two spellings of one flag
+SPELLINGS = {(c, a): (b,) for c in ("git push", "git clean", "rm") for a, b in (("-f", "--force"), ("--force", "-f"))} | {("rm", "-r"): ("-R", "--recursive"), ("rm", "-R"): ("-r", "--recursive"), ("rm", "--recursive"): ("-r", "-R")}  # two spellings of one flag
 
 
 def fits(when: dict, act: dict) -> bool:
@@ -359,6 +359,8 @@ def fits(when: dict, act: dict) -> bool:
         return False
     for k, want in when.items():
         want = str(want)
+        if k == "branch" and act.get("cmd") == "git push" and {"--all", "--mirror", "--branches"} & set(act.get("flags", ())):
+            continue  # every branch is pushed
         if k == "cmd":
             want = ALIASES.get(want, want).replace("docker-compose ", "docker compose ")
             if not (want in (act.get("cmd"), act.get("via")) or str(act.get("cmd", "")).startswith(want + " ")):

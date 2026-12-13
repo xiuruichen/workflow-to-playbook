@@ -159,3 +159,92 @@ def test_claude_approving_everything_in_review_pauses():
     out = hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": "playbook review --approve-all --yes"}, "cwd": "/work/x", "session_id": "s"})
     assert out["hookSpecificOutput"]["permissionDecision"] == "ask"
     assert not hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": "playbook review --list"}, "cwd": "/work/x", "session_id": "s"})
+
+
+def said(i, text, project="/work/x", session="s"):
+    return Event(id=i, t=float(ord(i[-1])), session=session, project=project_key(project), project_name="x", kind="said", text=text)
+
+
+@pytest.mark.parametrize("text,yes,no", [
+    ("we don't use npm instead of pnpm", "npm install", "pnpm install"),
+    ("you should not use npm instead of pnpm", "", "pnpm install"),
+    ("we use pnpm, don't use npm", "npm install", "pnpm install"),
+    ("use pnpm instead of npm", "npm install", "pnpm install"),
+    ("we never use npm, edit config.py instead", "npm install", "edit config.py"),
+    ("use git push --force-with-lease, not --force", "git push --force", "git push --force-with-lease"),
+    ("npm install --force is banned on main in this repo, use yarn instead", "", "git push --force origin main"),
+    ("never edit anything except notes.md", "", "edit notes.md"),
+    ("don't touch generated files, edit config.py instead", "", "edit config.py"),
+    ("never rm -R the data folder", "", "ls"),
+])
+def test_the_pause_is_before_the_forbidden_act_not_the_wanted_one(text, yes, no):
+    from playbook.actions import describe, fits
+
+    def pauses(act):
+        got = describe("Edit", {"file_path": act[5:]}, "", "dev") if act.startswith("edit ") else describe("Bash", {"command": act}, "", "main" if "main" in act else "dev")
+        return any(g.action == "ask" and g.when and fits(g.when, a) for g in find(text, lenient=True) for a in got)
+
+    assert not pauses(no)
+    assert not yes or pauses(yes)
+
+
+def test_flags_and_branches_that_mean_the_same_act():
+    from playbook.actions import describe, fits
+
+    assert fits({"cmd": "rm", "flag": "-R"}, describe("Bash", {"command": "rm -rf build"}, "", "")[0])
+    assert fits({"cmd": "git push", "branch": "main"}, describe("Bash", {"command": "git push --all origin"}, "", "dev")[0])
+    assert not fits({"cmd": "git push", "branch": "main"}, describe("Bash", {"command": "git push origin dev"}, "", "dev")[0])
+
+
+@pytest.mark.parametrize("text", ["PASS=hunter2hunter2", "pass=hunter2hunter2", "dbpass=hunter2hunter2", "oauth2Pass=hunter2hunter2", "the password for the on-prem db.example.com box is hunter2hunter2"])
+def test_more_ways_to_write_a_password(text):
+    from playbook.security import redact
+
+    assert "hunter2" not in redact(text)
+
+
+def test_ordinary_sentences_with_pass_stay():
+    from playbook.security import redact
+
+    for text in ("Make the tests pass: run them twice", "PASS: 12 tests", "the second pass is slower", "bypass the cache", "compass=north"):
+        assert redact(text) == text
+
+
+def test_a_second_demand_with_one_shared_word_is_a_rule_of_its_own():
+    assert not coding._about_the_same("Never push to main", "Always push the tags after a release")
+    assert coding._about_the_same("never push to main", "Do not push anything to main without asking me")
+
+
+def test_repeated_sentences_come_back_until_the_reader_is_done():
+    tr.agree([])
+    ev.add_events([said("a", "Format the code afterwards.", session="one"), said("b", "Format the code afterwards.", session="two")])
+    mcp_server.past_remarks()
+    first = mcp_server.past_remarks(["a", "b"])
+    assert first["repeated"]
+    assert mcp_server.past_remarks()["repeated"]  # interrupted: a new reading gets them again
+    assert "repeated" not in mcp_server.past_remarks([])
+    assert "repeated" not in mcp_server.past_remarks()
+
+
+def test_again_on_every_call_still_ends():
+    tr.agree([])
+    ev.add_events([said("a", "Format the code afterwards.")])
+    assert mcp_server.past_remarks(again=True)["remarks"]
+    assert not mcp_server.past_remarks(["a"], again=True)["remarks"]
+
+
+def test_a_remark_that_got_longer_is_read_again_and_an_old_secret_goes():
+    tr.agree([])
+    ev.add_events([said("a", "Never push to main"), said("b", "The box uses dbpass=hunter2hunter2 for now")])
+    mcp_server.past_remarks(["a", "b"])
+    ev.add_events([said("a", "Never push to main. And always write a changelog entry for it."), said("b", "The box uses dbpass=[REDACTED] for now")])
+    assert [r["id"] for r in mcp_server.past_remarks()["remarks"]] == ["a", "b"]
+    assert "hunter2" not in ev.events_path().read_text(encoding="utf-8")
+
+
+def test_a_rejected_rule_stays_rejected_when_a_new_version_finds_another_pause():
+    first = ev.Guidance(id="old", text="Never push to main", when={"cmd": "git push"}, action="ask", scope="*", origin="stated", status="proposed", evidence=["a"])
+    coding.merge([first])
+    ev.update_guidance(lambda items: setattr(items[0], "status", "rejected"))
+    coding.merge([ev.Guidance(id="new", text="Never push to main", when={"cmd": "git push", "branch": "main"}, action="ask", scope="*", origin="stated", status="proposed", evidence=["a"])])
+    assert [g.status for g in ev.read_guidance()] == ["rejected"]

@@ -251,8 +251,9 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
     def change(items: list[Guidance]) -> None:
         for g in new:
             old = next((o for o in items if o.id == g.id), None) or next(
-                (o for o in items if o.origin == g.origin == "stated" and o.when == g.when and o.action == g.action and set(o.evidence) & set(g.evidence)
-                 and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS), None)
+                (o for o in items if o.origin == g.origin == "stated" and set(o.evidence) & set(g.evidence)
+                 and (o.text[:250] == g.text[:250]  # the same sentence, read again by a newer version that finds another pause in it
+                      or o.when == g.when and o.action == g.action and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS)), None)
             prev = next((o for o in items if o.id == (replaces or {}).get(g.id)), None)
             if prev:
                 g.retires = prev.n
@@ -330,14 +331,13 @@ BATCH_CHARS = 36000  # Claude Code refuses a tool answer of more than 25,000 tok
 def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
-    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
+    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and g.origin != "stated" and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
     with _locked(ev.remarks_path()):
         raw = {} if again else ev.read_json(ev.remarks_path(), {})
         saved = raw.get("seen") if isinstance(raw, dict) else []
         seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
-            kept = raw.get("repeated") if isinstance(raw, dict) else None
-            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen), "repeated": kept if isinstance(kept, list) else []}))
+            _write_unlocked(ev.remarks_path(), json.dumps({**(raw if isinstance(raw, dict) else {}), "seen": sorted(seen)}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
@@ -352,27 +352,29 @@ def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None)
     return given, len(rows) - len(given)
 
 
-def repeated(most: int = 60) -> list[dict]:
-    """Sentences the person typed in two or more sessions in the same words, most sessions first; each is given once. A reader of hundreds of remarks misses them, counting does not."""
-    found: dict[frozenset, list[tuple[Event, str]]] = defaultdict(list)
+def repeated(most: int = 60, done: bool = False) -> list[dict]:
+    """Sentences the person typed in two or more sessions in the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
+    so an interrupted reading loses nothing. A reader of hundreds of remarks misses them, counting does not."""
+    found: dict[tuple, list[tuple[Event, str]]] = defaultdict(list)
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         if e.kind == "said":
             for part in re.split(r"(?<=[.!?])\s+", e.text):
                 part = part.strip(" -*")
-                if len(part) <= 400 and len(key := frozenset(tokens(part))) >= 2:
+                if len(part) <= 400 and len(set(key := tuple(tokens(part)))) >= 2:
                     found[key].append((e, part))
     rows = {}
     for key, said in found.items():
         n = len({e.session for e, _ in said})
         if n >= 2:
-            rows[" ".join(sorted(key))] = {"said": said[-1][1], "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
+            rows[" ".join(key)] = {"said": said[-1][1], "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
     with _locked(ev.remarks_path()):
         raw = ev.read_json(ev.remarks_path(), {})
         raw = raw if isinstance(raw, dict) else {}
-        given = {k for k in raw.get("repeated") or [] if isinstance(k, str)} if isinstance(raw.get("repeated"), list) else set()
+        given, offered = ({k for k in raw.get(name) or [] if isinstance(k, str)} if isinstance(raw.get(name), list) else set() for name in ("repeated", "offered"))
+        given |= offered if done else set()
         new = sorted((k for k in rows if k not in given), key=lambda k: (-rows[k]["sessions"], -len(rows[k]["said"])))[:most]
-        if new:
-            _write_unlocked(ev.remarks_path(), json.dumps({**raw, "repeated": sorted(given | set(new))}))
+        if new or offered:
+            _write_unlocked(ev.remarks_path(), json.dumps({**raw, "repeated": sorted(given), "offered": new}))
     return [rows[k] for k in new]
 
 
@@ -527,8 +529,9 @@ def passage(text: str, about: str, most: int = 400) -> str:
 
 def _about_the_same(a: str, b: str) -> bool:
     """At least half of the words of the shorter sentence are in the other: a rewording, not a second demand from the same message."""
-    sa, sb = (set(tokens(x)) - {"never", "always", "dont", "not", "no", "avoid", "stop"} for x in (a, b))
-    return bool(sa and sb) and len(sa & sb) >= 0.5 * min(len(sa), len(sb))
+    sa, sb = (set(tokens(x)) - {"never", "always", "alway", "dont", "not", "no", "avoid", "stop", "use"} for x in (a, b))
+    least = min(len(sa), len(sb))
+    return least > 0 and len(sa & sb) >= max(0.5 * least, min(least, 2))  # one shared word of two says little: "push to main", "push the tags"
 
 
 def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: str | None = None, replaces: list[int] | None = None) -> tuple[Guidance, str]:
@@ -546,7 +549,8 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     if replaces is not None and not (isinstance(replaces, list) and all(isinstance(n, int) and not isinstance(n, bool) for n in replaces)):
         raise UserError("replaces must be a list of numbers from `to_check`.")
     if replaces:
-        ids = [*ids, *(i for g in ev.read_guidance() if g.n in replaces and _unchecked(g) for i in g.evidence if i not in ids)]
+        stored = {e.id for e in ev.read_events()}  # a remark of a project that was left out later is gone
+        ids = [*ids, *(i for g in ev.read_guidance() if g.n in replaces and _unchecked(g) for i in g.evidence if i not in ids and i in stored)]
     text = " ".join(redact(text).split())[:ev.MAX_TEXT]
     by_id = {e.id: e for e in ev.read_events()}
     missing = [i for i in ids if i not in by_id]

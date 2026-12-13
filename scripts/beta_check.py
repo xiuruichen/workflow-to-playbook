@@ -137,6 +137,8 @@ def given(cwd: str, sid: str, before: list[str]) -> str:
     """What Claude had been given in a session before the next message: the text at its start and what the earlier messages added. The message itself never counts."""
     from playbook import hooks
 
+    given.calls = getattr(given, "calls", 0) + 1  # every replay is a new session: the hook gives a late rule once per session id
+    sid = f"{sid}-{given.calls}"
     parts = [hooks.session_start({"cwd": cwd, "session_id": sid, "hook_event_name": "SessionStart", "source": "startup"})]
     parts += [hooks.prompt({"cwd": cwd, "session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": t}) for t in before]
     return "\n".join(str((p or {}).get("hookSpecificOutput", {}).get("additionalContext", "")) for p in parts if p).strip()

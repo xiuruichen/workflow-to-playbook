@@ -207,11 +207,14 @@ def _own_data(x):
 def short(text: str, limit: int = MAX_TEXT) -> str:
     """Redacted, whitespace-tidy, at most `limit` characters; a longer text keeps the sentences that carry a preference first, in their original order."""
     lines = [x for x in (re.sub(r"\s+", " ", x).strip() for x in _own(text).splitlines()) if x]
-    if len(text := _own(" ".join(lines))) <= limit:  # once more: a secret can be split over two lines
+    text = _own(joined := " ".join(lines))  # once more: a secret can be split over two lines
+    if len(text) <= limit:
         return text
+    if text != joined:
+        lines = [text]
     parts = [s for x in lines for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", x, flags=re.I) if s]
     for i in range(len(parts) - 1, 0, -1):
-        if re.match(r"(?:unless|except|otherwise)\b", parts[i], re.I):  # on a line of its own it still belongs to the rule before it
+        if re.match(r"(?:[-*\u2022]\s*)?(?:unless|except|otherwise)\b", parts[i], re.I):  # on a line of its own it still belongs to the rule before it
             parts[i - 1] += " " + parts.pop(i)  # "Never push. Unless I say so." is one rule
     left, picked = limit, set()
     for want in (True, False):
@@ -219,7 +222,7 @@ def short(text: str, limit: int = MAX_TEXT) -> str:
             if bool(PREFER.search(s)) == want and len(s) + (1 if picked else 0) <= left:
                 picked.add(i)
                 left -= len(s) + (1 if len(picked) > 1 else 0)
-    if not picked:
+    if not picked or not any(i in picked for i, s in enumerate(parts) if PREFER.search(s)) and any(PREFER.search(s) for s in parts):
         first = next((s for s in parts if PREFER.search(s)), parts[0])
         return first[:limit - 1].rstrip() + "…"
     return _own(" ".join(parts[i] for i in sorted(picked)))[:limit]

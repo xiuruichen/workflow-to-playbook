@@ -278,7 +278,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     code, text = run(install)
     if code and "already" in text.lower():
         code, text = run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy
-        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "at the latest version", "on the latest version", "is the latest version", "already the latest", "no update")):
+        if any(w in text.lower() for w in ("up to date", "up-to-date", "at the latest version", "on the latest version", "is the latest version", "already the latest", "no update")):
             run(["plugin", "uninstall", REF, "--scope", "user"])  # the same version: Claude Code would keep its old copy, which may name another Python or store
             code, text = run(install)
     if code:

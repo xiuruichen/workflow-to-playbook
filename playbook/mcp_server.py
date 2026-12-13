@@ -89,7 +89,7 @@ SECOND_LOOK = ("All remarks are read. `to_check` are the proposals as the engine
                "decision for one case, or is about what the product does. Word it again if it says more than the remarks, joins demands that could be approved apart, "
                "or is unclear alone; never make it vaguer and never drop a part the engineer repeats. When a rule was said once and you are unsure, drop it. When it "
                "was said in several sessions and you are unsure, keep it.\n"
-               "To drop a rule, pass its number in `not_rules`. To word it again, call `propose_rule` with the new sentence, its `remark_ids` and its number in "
+               "To drop a rule, pass its number in `not_rules`. If it joins demands that could be approved apart, propose each as a rule of its own, only the first with its number in `replaces`. To word it again, call `propose_rule` with the new sentence, its `remark_ids` and its number in "
                "`replaces`. A good one: do nothing. Then call `past_remarks` once more with `done_ids` as an empty list and `not_rules`.")
 
 REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same words; the program counted. What someone types again and again is usually a standing demand, "
@@ -203,8 +203,8 @@ def past_remarks(done_ids=None, again=False, not_rules=None) -> dict:
     consent = transcripts.consent()
     if consent.get("damaged") or ((home() / "sources.json").is_file() and not consent["agreed"]):
         return {"remarks": [], "left": 0, "note": "The engineer has not agreed to have past sessions read, or took that back. They can run `playbook connect`."}
-    rows, left = coding.remarks(again=again is True, done=done_ids)
-    same = coding.repeated() if not rows else []
+    rows, left = coding.remarks(again=again is True and done_ids is None, done=done_ids)  # only the first call starts over
+    same = coding.repeated(done=done_ids is not None) if not rows else []
     check, dropped, refused = coding.pattern_checks(done_ids is not None or not_rules is not None, not_rules, last=not rows and not same)
     out = {"remarks": rows, "left": left, "note": REMARKS_NOTE if rows else REPEATED_NOTE if same else "There is nothing new to read."}
     if same:
