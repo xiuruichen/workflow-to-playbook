@@ -224,3 +224,64 @@ def test_the_tool_answer_has_what_the_skill_shows():
     store(remark("a", session="s1", day=0), remark("b", session="s2", day=2))
     out = mcp_server.propose_rule("Never amend pushed commits.", ["a", "b"], False)
     assert (out["said"], out["sessions"], out["days"], out["where"]) == (2, 2, 2, "only in shop")
+
+
+# ---- the reader checks word-pattern proposals
+
+def pattern(i="w1", text="never push to main", n=1):
+    store(remark(i, text=text))
+    coding.merge(coding.propose(ev.read_events()))
+    return only()[0]
+
+
+def test_to_check_lists_unchecked_pattern_proposals_until_the_batch_is_done():
+    g = pattern()
+    got = mcp_server.past_remarks()
+    assert [r["number"] for r in got["to_check"]] == [g.n] and got["to_check"][0]["remark"]
+    assert [r["number"] for r in mcp_server.past_remarks()["to_check"]] == [g.n], "given again until the reader says it is done"
+    assert "to_check" not in mcp_server.past_remarks([])
+
+
+def test_not_rules_drops_only_untouched_pattern_proposals():
+    a = pattern("w1", "never push to main")
+    store(remark("w2", text="never force push"))
+    coding.merge(coding.propose(ev.read_events()))
+    b = [g for g in only() if g.n != a.n][0]
+    coding.decide([b.n], "approved", lambda *_: None)
+    t = ev.Guidance(id="t", text="taught", origin="taught", status="approved")
+    ev.update_guidance(lambda items: items.append(t))
+    got = mcp_server.past_remarks(None, False, [a.n, b.n, 99, 3])
+    assert got["dropped"] == [a.n] and {x["number"] for x in got["not_dropped"]} == {b.n, 99, 3}
+    assert {g.n: g.status for g in only() if g.n in (a.n, b.n)} == {a.n: "dropped", b.n: "approved"}
+    assert coding.proposed() == []
+    lines = []
+    coding.listing(lines.append)
+    assert not any("never push to main" in x for x in lines)
+    coding.listing(lines.append, True)
+    assert any("never push to main" in x for x in lines)
+    coding.merge(coding.propose(ev.read_events()))  # a later scan does not bring it back
+    assert coding.proposed() == [] and len(only()) == 3
+
+
+def test_an_edited_proposal_cannot_be_dropped_and_wrong_types_are_errors():
+    g = pattern()
+    ev.update_guidance(lambda items: setattr(items[0], "edited", True))
+    assert mcp_server.past_remarks(None, False, [g.n])["not_dropped"][0]["number"] == g.n and only()[0].status == "proposed"
+    for bad in ("1", [True], ["1"], 1, [1.5]):
+        with pytest.raises(mcp_server.UserError):
+            mcp_server.past_remarks(None, False, bad)
+
+
+def test_rewording_with_the_same_remarks_replaces_the_pattern_proposal():
+    g = pattern("w1", "never push to main, it breaks the build")
+    out = mcp_server.propose_rule("Do not push to main without asking me.", ["w1"], True)
+    assert len(only()) == 1 and only()[0].n == g.n and only()[0].origin == "suggested" and only()[0].text.startswith("Do not push") and out["stored"] == g.n
+    coding.merge(coding.propose(ev.read_events()))  # the scan does not undo the rewording
+    assert only()[0].text.startswith("Do not push") and len(only()) == 1
+
+
+def test_rewording_never_touches_an_approved_pattern_rule():
+    g = pattern()
+    coding.decide([g.n], "approved", lambda *_: None)
+    mcp_server.propose_rule("Do not push to main without asking me.", ["w1"])
+    assert only()[0].text == "never push to main" and only()[0].status == "approved"

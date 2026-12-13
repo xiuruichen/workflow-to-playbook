@@ -20,6 +20,7 @@ from .base import StoreError, _locked, _path, _write_unlocked
 
 KINDS = ("said", "approved", "rejected", "answered", "plan_approved", "plan_rejected", "interrupted")
 STATUSES = ("proposed", "approved", "rejected")
+DROPPED = "dropped"  # a proposal the reader found not to be a working rule: out of sight, not rejected by the person, not offered again unchanged
 ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
 MAX_TEXT = 300
 GLOBAL = "*"
@@ -119,6 +120,7 @@ class Guidance:
     edited: bool = False
     n: int = 0  # the number a person types to approve it; given once by update_guidance and never reused
     retires: int = 0  # number of the approved rule this one contradicts; approving this one rejects that one
+    check: str = ""  # a word-pattern proposal and the reader: "" not looked at, "offered" given to Claude to judge, "checked" judged
     note: str = ""  # for a person: why it is proposed, or how well it held on decisions left out
 
 

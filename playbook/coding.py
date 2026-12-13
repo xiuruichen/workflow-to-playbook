@@ -244,11 +244,11 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
             if old is None:
                 items.append(g)
                 continue
-            if old.status == "rejected":
+            if old.status in ("rejected", ev.DROPPED):
                 continue
             old.evidence = list(dict.fromkeys([*old.evidence, *g.evidence]))
             old.count, old.first, old.last = max(old.count, g.count, len(old.evidence)), min(x for x in (old.first, g.first) if x) if (old.first and g.first) else (old.first or g.first), max(old.last, g.last)
-            if old.status != "approved" and not old.edited and old.origin != "taught":
+            if old.status != "approved" and not old.edited and old.origin == g.origin:
                 old.text, old.when, old.action, old.scope, old.scope_name, old.note, old.retires = g.text, g.when, g.action, g.scope, g.scope_name, g.note, g.retires
     return ev.update_guidance(change)
 
@@ -297,7 +297,7 @@ CUE = re.compile(r"\b(?:don'?t|do not|never|no|not|always|use|using|instead|only
 def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
-    used = {i for g in ev.read_guidance() for i in g.evidence}
+    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED for i in g.evidence}  # a dropped proposal leaves its remark free for another rule
     with _locked(ev.remarks_path()):
         seen = (set() if again else set(ev.read_json(ev.remarks_path(), {}).get("seen", []))) | set(done or [])
         if done or again:
@@ -470,6 +470,16 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
         same = next((o for o in items if o.status != "rejected" and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
+        swap = next((o for o in items if o.status == "proposed" and o.origin == "stated" and not o.edited and o.check != "checked" and o.evidence and set(o.evidence) & set(g.evidence)), None)
+        if swap is not None and same in (None, swap):  # the reader words again what a word pattern found from the same remarks: it replaces that unapproved proposal
+            union = list(dict.fromkeys([*swap.evidence, *g.evidence]))
+            where = {by_id[i].project for i in union if i in by_id and by_id[i].project}
+            swap.scope = GLOBAL if everywhere or len(where) != 1 else next(iter(where))
+            swap.scope_name = "" if swap.scope == GLOBAL else next((by_id[i].project_name for i in union if i in by_id and by_id[i].project_name), "")
+            swap.text, swap.when, swap.action, swap.origin, swap.note, swap.check, swap.evidence = g.text, g.when, g.action, "suggested", g.note, "checked", union
+            swap.count, swap.last = max(swap.count, len(union)), max(swap.last, g.last)
+            g.id, state[0] = swap.id, "reworded"
+            return
         if same is None:
             if any(o.id == g.id for o in items):  # the same words, but not covered by that rule: a rule of its own
                 g.id = _stable_id("suggested", False, {}, {" ".join(order), g.scope})
@@ -497,6 +507,35 @@ def proposed() -> list[Guidance]:
 def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
     """Proposed rules said on at least 2 days or in 2 sessions, strongest first (lives in events.py, which a hook may import)."""
     return ev.repeats(items, by_id)
+
+
+def pattern_checks(done: bool = False, not_rules: list[int] | None = None) -> tuple[list[dict], list[int], list[dict]]:
+    """For the reader (`past_remarks`): (word-pattern proposals nobody has checked, numbers dropped now, numbers refused with why). Proposals are given until the next call
+    that says a batch is finished. Only a still-proposed, unedited word-pattern proposal can be dropped; an approved, rejected, edited, taught or other one is left as it is."""
+    dropped, refused = [], []
+
+    def change(items):
+        for g in items:
+            if done and g.check == "offered":
+                g.check = "checked"
+        for n in not_rules or []:
+            g = next((x for x in items if x.n == n), None)
+            if g is None:
+                refused.append({"number": n, "why": "no rule has this number"})
+            elif g.status == "proposed" and g.origin == "stated" and not g.edited:
+                g.status = ev.DROPPED
+                dropped.append(n)
+            else:
+                refused.append({"number": n, "why": "only a proposal from a word pattern that nobody approved, rejected or edited can be dropped"})
+        for g in [g for g in items if g.status == "proposed" and g.origin == "stated" and not g.edited and g.check != "checked"][:40]:
+            g.check = "offered"
+    items = ev.update_guidance(change)
+    by_id = {e.id: e for e in ev.read_events()}
+    rows = []
+    for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
+        e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
+        rows.append({"number": g.n, "rule": g.text, "remark": " ".join(((e.text or e.reason) if e else "").split())[:300], "where": _scope_text(g)})
+    return rows, dropped, refused
 
 
 def effect(g: Guidance) -> str:
@@ -529,14 +568,14 @@ def _scope_text(g: Guidance) -> str:
     return "everywhere" if g.scope == GLOBAL else f"only in {g.scope_name or 'one project'}"
 
 
-def listing(say) -> int:
-    items = [g for g in ev.read_guidance() if g.status in ("proposed", "approved")]
+def listing(say, everything: bool = False) -> int:
+    items = [g for g in ev.read_guidance() if g.status in ("proposed", "approved") + ((ev.DROPPED,) if everything else ())]
     if not items:
         say("Nothing proposed yet. Run `playbook scan` after some coding sessions.")
         return 0
     by_id = {e.id: e for e in ev.read_events()}
     say("Coding rules (from your coding sessions):")
-    for title, status in (("Waiting for your decision", "proposed"), ("Approved", "approved")):
+    for title, status in (("Waiting for your decision", "proposed"), ("Approved", "approved"), ("Dropped (judged not to be a working rule; you did not reject them)", ev.DROPPED)):
         rows = [g for g in proposed() if g.n in {x.n for x in items}] if status == "proposed" else sorted((g for g in items if g.status == status), key=lambda g: g.n)
         if rows:
             say(f"{title}:")

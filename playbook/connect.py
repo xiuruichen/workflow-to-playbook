@@ -118,13 +118,20 @@ disable-model-invocation: true
 2. Propose a rule with `propose_rule` only when it is something the engineer said or plainly showed, is meant to last beyond the task, is one idea, names the exact
    command, file or style, and makes sense alone months later. Merge remarks that say the same and pass all their ids. What they repeat, on different days or in
    different sessions, matters most. Leave out wishes about the product being built, instructions for one task, facts about the code, and what any good engineer does anyway.
+   Hard test for each candidate: is it about how the AGENT works (tools, commands, git, files it may touch, tests, code style, how it talks and reports), or about what the PRODUCT
+   does or shows? If it is about the product, its users, screens, texts, prices or data, leave it out, even when it says always, never or must. Do not add a reason or a scope the engineer did not say.
+   Stay close to the remarks. A remark tied to the task of that moment ("for now", "this time", "next", "as before", "just here") is not a rule unless it was said more than once or said to be
+   general. Do not make a rule wider than the engineer said, and do not add claims, examples, tools or reasons they did not say. Said once: a rule only if it plainly states a standing habit.
    - Good: "Write dates as 2026-01-31 in notes." / "Commit in small steps, one change each." / "Run the tests with `pytest -q`, not `pytest`."
    - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Write clean code." (any good engineer does)
 3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
    commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
    (one shell command, or `edit PATH`) so Claude Code pauses before it. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
-4. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
-5. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
+4. `past_remarks` may also return `to_check`: proposals that word patterns found, with the remark each came from. Judge each: keep it (do nothing), reword it with `propose_rule` and the same
+   remark ids (it replaces the proposal), or, when it is not a lasting rule for how the engineer works (a wish about the product, one task), pass its number in `not_rules` on your next `past_remarks` call.
+   Do this even when there are no new remarks.
+5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
+6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
    Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.
 """
