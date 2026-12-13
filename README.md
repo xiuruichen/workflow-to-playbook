@@ -48,7 +48,7 @@ It lists your projects (for that it reads only the start of each session file) a
 /playbook:learn
 ```
 
-Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for each lasting one. This uses your normal Claude Code allowance.
+Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for each lasting one, the ones you repeated most first. It drops proposals that were about the product you were building, not about how you work. This uses your normal Claude Code allowance.
 
 **3. Approve what is right.** In Claude Code, send the chat message `playbook rules` to see the numbers (no slash), then exactly `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
 
@@ -58,7 +58,8 @@ That is all. New sessions are read in the background, and new proposals wait for
 
 | When | What |
 |---|---|
-| A session starts | Claude gets your approved rules for this project (at most 1,500 characters; `consult` has the rest). |
+| A session starts | Claude gets your approved rules for this project. If you have so many that they do not fit in 6,000 characters, the rest is added when your message is about them. |
+| You keep repeating yourself | At the next start you see one line: `you have said this 3 times: "use pnpm, not npm". Type "playbook approve 7" to make it a rule`. |
 | Claude is about to run or edit something a rule asks to pause for | Claude Code shows its normal permission question with your rule as the reason. You decide. |
 | Claude has a choice to make | It can call `consult`, which returns your rules and similar past decisions, or tells it to ask you. |
 
@@ -92,7 +93,7 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 
 - Claude Code deletes sessions after 30 days by default, so at first only the last month is there to learn from.
 - Rules found by word patterns alone are often wrong on real messages. The `/playbook:learn` step finds more and words them better. Either way you are the check.
-- A pause is set only when the rule names one clear command, flag, branch or file. Other rules are told to Claude, which can still forget them.
+- A pause is set only when the rule names a clear command, flag, branch or file, or when Claude could give a matching example. You see what will pause before you approve. Other rules are told to Claude, which can still forget them.
 - Claude Code does not document the format of its session files, so an update may break the reading. `playbook doctor` checks the basic shape of the newest session.
 - The pause works in the modes where Claude Code asks for permission. It is a reminder, not a security control.
 
@@ -101,7 +102,7 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 - `playbook` is not found: with uv, run `uv tool update-shell` and open a new terminal; otherwise use the full path from the install step.
 - Nothing happens in Claude Code: restart it, then run `playbook doctor`.
 - A rule pauses too often: `playbook review --list`, then `playbook reject N`.
-- Upgrading from v0.2: install the new file over the old one, then run `playbook connect`. Your checks and rules are kept. If `playbook connect` mentions an older registration, remove it with the command it prints.
+- Upgrading from an earlier version: install the new file over the old one, then run `playbook connect`. Your checks and rules are kept. If `playbook connect` mentions an older registration, remove it with the command it prints.
 
 ## More
 
