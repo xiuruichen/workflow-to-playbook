@@ -125,3 +125,45 @@ def test_attributed_speech_unless_clause_dotfiles_force_with_lease_and_until_wee
     assert find("don't edit .github/workflows/ci.yml")[0].when == {"tool": "edit", "path": ".github/workflows/ci.yml"}
     assert find("never use --force-with-lease on main")[0].when["flag"] == "--force-with-lease"
     assert find("don't use var until Tuesday") == [] and find("always avoid editing vendor/")[0].negative
+
+
+def test_edit_not_file(): assert find('in this repo, edit settings.py, not config.py')[0].when == {'tool': 'edit', 'path': 'config.py'}
+
+
+def test_instead_of_pnpm(): assert find('use pnpm, instead of npm')[0].when == {'cmd': 'npm'}
+
+
+def test_force_fallback_not_hijack():
+    r = find('never use --force with npm install on the production server')
+    assert r and r[0].when == {} and (r[0].action == 'tell')
+
+
+def test_leading_no_never(): assert find('No, never push to main')[0].when == {'cmd': 'git push', 'branch': 'main'}
+
+
+def test_this_typescript_codebase(): assert find('never push to main in this TypeScript codebase')[0].when == {'cmd': 'git push', 'branch': 'main'}
+
+
+def test_never_variant_pauses_npm(): assert find('use pnpm, never npm')[0].when == {'cmd': 'npm'}
+
+
+def test_not_edit_file_is_paused(): assert find('always edit src/app.py, not src/config.py')[0].when == {'tool': 'edit', 'path': 'src/config.py'}
+
+
+def test_skip_hooks_not_bogus_cmd(): assert find('never skip git hooks with --no-verify')[0].when == {}
+
+
+def test_for_this_project_is_rule(): assert find('use pnpm for this project')
+
+
+def test_this_adjective_project_is_rule(): assert find('always run tests in this Python project')
+
+
+def test_find_redacts_home_from_text_and_when():
+    got = find("never run curl /home/alice/secret-tool")
+    assert got and "alice" not in got[0].text and "alice" not in str(got[0].when)
+
+
+def test_windows_backslash_edit_path_pauses():
+    got = find("never edit db\\migrations")
+    assert got and got[0].when == {"tool": "edit", "path": "db/migrations/*"} and got[0].action == "ask"

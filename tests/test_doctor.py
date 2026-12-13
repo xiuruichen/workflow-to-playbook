@@ -123,3 +123,91 @@ def test_the_dist_checker_rejects_a_wrong_version_a_private_store_file_and_a_mis
     with tarfile.open(tmp_path / "x-1.tar.gz", "w:gz") as t:
         t.add(tmp_path / "pkg" / "PKG-INFO", "x-1/PKG-INFO")
     assert check_dist.main(tmp_path) == 1
+
+
+def test_pretooluse_must_call_pre_action(env):
+    healthy(env)
+    p = env.home / 'claude-plugin/playbook/hooks/hooks.json'
+    d = json.loads(p.read_text())
+    d['hooks']['PreToolUse'][0]['hooks'][0]['args'][2] = 'session-start'
+    p.write_text(json.dumps(d))
+    rc, text = run(env)
+    assert rc == 1 and 'plugin folder' in text and ('problem' in text)
+
+
+def test_pretooluse_home_checked_per_entry(env):
+    healthy(env)
+    p = env.home / 'claude-plugin/playbook/hooks/hooks.json'
+    d = json.loads(p.read_text())
+    d['hooks']['PreToolUse'][0]['hooks'][0]['args'] = d['hooks']['PreToolUse'][0]['hooks'][0]['args'][:3]
+    d['hooks']['SessionStart'] = [{'hooks': [{'command': sys.executable, 'args': ['-m', 'playbook.hooks', 'session-start', '--home', str(env.home.resolve())]}]}]
+    p.write_text(json.dumps(d))
+    rc, text = run(env)
+    assert rc == 1 and 'plugin folder' in text and ('problem' in text)
+
+
+def test_hook_stdout_is_a_problem(env):
+    healthy(env)
+    out = []
+    rc = doctor.doctor(out.append, claude_version_fn=lambda: '2.1.0', run_hook=lambda py, h: (0, 50, b'banner', b''))
+    text = '\n'.join(out)
+    assert rc == 1 and 'pre-action hook' in text and ('problem' in text)
+
+
+def test_claude_version_cmd_shim(monkeypatch):
+    import subprocess
+    import playbook.connect as conn
+    monkeypatch.setattr(conn, 'find_claude', lambda: 'claude.cmd')
+    def fake(argv, **kw):
+        if str(argv[0]).endswith('.cmd'): raise OSError(193, 'bad exe')
+        return subprocess.CompletedProcess(argv, 0, '2.1.346 (Claude Code)\n', '')
+    monkeypatch.setattr(doctor.subprocess, 'run', fake)
+    assert doctor.claude_version().startswith('2.1.346')
+
+
+def test_newest_checked_once_and_stops_early(env, monkeypatch):
+    healthy(env)
+    p = next((env.cfg / 'projects').iterdir()) / 's.jsonl'
+    p.write_text((p.read_text().strip() + '\n') * 201)
+    orig_loads, orig_rec, seen, loads = doctor.json.loads, doctor._recognised, [], []
+    monkeypatch.setattr(doctor.json, 'loads', lambda s, *a, **k: (loads.append(1), orig_loads(s, *a, **k))[1])
+    monkeypatch.setattr(doctor, '_recognised', lambda q: (seen.append(q), orig_rec(q))[1])
+    run(env)
+    assert len(seen) == 1 and len(loads) < 10
+
+
+def test_doctor_recognises_first_row_without_parsing_deep_later_line(env):
+    healthy(env)
+    p = next((env.cfg / "projects").iterdir()) / "s.jsonl"
+    p.write_text(p.read_text() + "["*20000 + "]"*20000 + "\n")
+    rc, text = run(env)
+    assert rc == 0 and "newest session file: recognised" in text
+
+
+def test_doctor_skips_excluded_newest_session(env, monkeypatch):
+    healthy(env)
+    p = next((env.cfg / 'projects').iterdir()) / 's.jsonl'
+    row = json.loads(p.read_text())
+    row['cwd'] = '/work/secret'
+    p.write_text(json.dumps(row) + '\n')
+    tr = sys.modules['playbook.transcripts']
+    tr._head_cwd = lambda path: '/work/secret'
+    tr.project_chain = events.project_chain
+    tr.consent = lambda: {'agreed': True, 'excluded': [events.project_key('/work/secret')], 'files': {}}
+    monkeypatch.setattr(doctor, '_recognised', lambda path: (_ for _ in ()).throw(AssertionError('excluded session read')))
+    rc, text = run(env)
+    assert 'newest session file' not in text
+
+
+def test_doctor_reports_hooks_json_with_wrong_shape(env):
+    healthy(env)
+    (env.home / "claude-plugin/playbook/hooks/hooks.json").write_text('{"hooks": "broken"}')
+    rc, text = run(env)
+    assert rc == 1 and "hooks.json cannot be read" in text
+
+
+def test_doctor_reports_deeply_nested_guidance_json(env):
+    healthy(env)
+    (env.home / "guidance.json").write_text("["*20000 + "]"*20000)
+    rc, text = run(env)
+    assert rc == 1 and "stored files: cannot be read" in text
