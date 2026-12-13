@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 try:  # an error while importing must not reach Claude Code: the hook then does nothing
-    from . import events
+    from . import base, events
     from .actions import describe, fits, show
     from .base import UserError, _append_lines, home, write_atomic
 except Exception:  # noqa: BLE001
@@ -316,6 +316,21 @@ def _note_pause(path: Path, line: str, wait: float = 0.3) -> None:
         os.close(fd)
 
 
+WRITES = re.compile(r">|\b(?:tee|cp|mv|rm|del|sed|perl|python[\d.]*|py|node|copy|move|[a-z]+-(?:content|item)|out-file)\b", re.I)
+
+
+def _in_store(tool: str, given: dict, cwd: str) -> bool:
+    """Does this edit or command write a file in playbook's own folder?"""
+    norm = lambda p: os.path.normcase(os.path.abspath(p)).replace("\\", "/") + "/"  # noqa: E731
+    store = norm(str(home()))
+    path = str(given.get("file_path") or given.get("notebook_path") or "")
+    if path:
+        return tool in ("Edit", "Write", "MultiEdit", "NotebookEdit") and norm(os.path.join(cwd, os.path.expanduser(path))).startswith(store)
+    said = os.path.normcase(str(given.get("command") or "")).replace("\\", "/")
+    near = "~/" + store[len(norm(os.path.expanduser("~"))):] if store.startswith(norm(os.path.expanduser("~"))) else store
+    return (store in said or near in said) and bool(WRITES.search(said))
+
+
 GIT_ELSEWHERE = re.compile(r"\bgit\b[^;&|\n]*?\s(?:-C|--git-dir|--work-tree)[\s=][^;&|\n]*")
 
 
@@ -327,6 +342,9 @@ def pre_action(data: dict) -> dict | None:
         acts = describe(tool, given, cwd, "") + describe(tool, {"command": GIT_ELSEWHERE.sub("true", command)}, cwd, branch)
     else:
         acts = describe(tool, given, cwd, branch)
+    if _in_store(tool, given if isinstance(given, dict) else {}, cwd):
+        why = "This changes the files in which playbook keeps your approved rules and what it may read. That is your decision, not the agent's."
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     if not acts:
         return None
     if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])) for a in acts):
@@ -463,6 +481,8 @@ def main(event: str, force: bool = False) -> int:
         handler = {"session-start": session_start, "pre-action": pre_action, "prompt": prompt}.get(event)
         if handler is None:
             return 0
+        if event == "prompt":
+            base.LOCK_WAIT = 4.0  # Claude Code ends this hook after 10 seconds and would then send the typed command to the model
         result = handler(_read_input())
         if result:
             _emit(result)

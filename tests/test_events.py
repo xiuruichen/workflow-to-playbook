@@ -91,6 +91,13 @@ def test_home_git_file_does_not_join_subfolders(tmp_path, monkeypatch):
     assert ev.project_of(str(a)) != ev.project_of(str(b))
 
 
-def test_unc_project_key_case_insensitive():
-    from playbook import events as ev
-    assert ev.project_key('//SERVER/Share/Shop') == ev.project_key('//server/share/shop')
+def test_a_network_folder_keeps_the_key_v0_3_0b1_gave_it():
+    assert ev.project_key("//Server/Share/Proj") == "69360d7967c0"  # another key would let a left-out project back in
+
+
+def test_a_last_line_cut_off_half_way_is_left_out_and_repaired():
+    ev.add_events([ev.Event(id=f"e{i}", t=1.0, session="s", project="p", project_name="p", kind="said", text="use pnpm") for i in range(3)])
+    ev.events_path().write_bytes(ev.events_path().read_bytes()[:-20])
+    assert [e.id for e in ev.read_events()] == ["e0", "e1"]
+    ev.add_events([ev.Event(id="e9", t=1.0, session="s", project="p", project_name="p", kind="said", text="use uv")])
+    assert [e.id for e in ev.read_events()] == ["e0", "e1", "e9"]

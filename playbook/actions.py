@@ -42,6 +42,7 @@ MAX_ACTS, MAX_ARGS = 60, 6
 SECRET_ARG = re.compile(r"(?i)(?<![\w-])(--?(?:[a-z]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key))(?:=(?:[ \t]*\\(?:\r?\n|\r)[ \t]*)*|(?:[ \t]|\\(?:\r?\n|\r))+(?!-))(?!\\(?:\r?\n|\r))(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)")  # --password x: the value is dropped
 SECRET_ARG_PS = re.compile(SECRET_ARG.pattern.replace(r"\\(?:\r?\n|\r)", r"\\(?:\r?\n|\r)|`(?:\r?\n|\r)"))
 USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|[ \t]*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
+SET_SECRET = re.compile(r"(?i)(\bconfig(?:ure)?[ \t]+set[ \t]+[^\s;|&]*(?:passw?|token|secret|key)[^\s;|&=]*)(?:[ \t]+|=)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)|(\bpass:)[^\s;|&]+")  # aws configure set NAME value, openssl -pass pass:value
 P_IS_PASSWORD = {"mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump", "sshpass", "docker login", "podman login", "redis-cli"}
 
 
@@ -55,7 +56,7 @@ def _words(command: str, shell: str = "") -> list[list[str]]:
     def document(m):  # a here-document is data, unless a shell reads it; the rest of its first line is still command
         return f" {m[3]}\n" + (m[4] if re.search(r"(^|[\s;&|/])(bash|sh|zsh)(\s+-\w+)*\s*$", command[max(0, m.start() - 60):m.start()]) else "")
 
-    command = (SECRET_ARG_PS if powershell else SECRET_ARG).sub(r"\1", USER_PASS.sub(r"\1", command))
+    command = (SECRET_ARG_PS if powershell else SECRET_ARG).sub(r"\1", SET_SECRET.sub(lambda m: m[1] or m[2], USER_PASS.sub(r"\1", command)))
     if command.count("<<") <= 40:  # more is not a real command, and would take seconds
         command = re.sub(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n([\s\S]*?)^[ \t]*\2[ \t]*$", document, command, flags=re.M)
     command = re.sub(r"[<>]\(", "; ", command)  # <(command)

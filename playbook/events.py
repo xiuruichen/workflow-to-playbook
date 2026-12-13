@@ -38,7 +38,7 @@ asked_path = lambda: _path("asked.jsonl")  # noqa: E731  one line per pause a ho
 def project_key(cwd: str) -> str:
     """A short stable key for a project folder (the same folder written with other slashes or, on Windows, in other case is the same project)."""
     p = str(cwd or "").replace("\\", "/").rstrip("/")
-    if p.startswith("//") or (len(p) > 1 and p[1] == ":"):
+    if len(p) > 1 and p[1] == ":":
         p = p.lower()
     return hashlib.sha256(p.encode()).hexdigest()[:12]
 
@@ -145,9 +145,13 @@ def read_events() -> list[Event]:
                     if e.kind not in KINDS:
                         raise ValueError(f"kind {e.kind!r}")
                 except UnicodeDecodeError:
-                    raise StoreError(f"{path} line {n} is not UTF-8 text. Delete that line, or read the sessions again with `playbook scan --again`.") from None
+                    if not raw.endswith(b"\n"):
+                        break  # a last line cut off half way: what came before it is sound
+                    raise StoreError(f"{path} line {n} is not UTF-8 text. Delete that line, then run `playbook scan --again`.") from None
                 except (ValueError, TypeError, AttributeError) as exc:
-                    raise StoreError(f"{path} line {n} is not a valid event ({exc}). Delete that line, or read the sessions again with `playbook scan --again`.") from None
+                    if not raw.endswith(b"\n"):
+                        break
+                    raise StoreError(f"{path} line {n} is not a valid event ({exc}). Delete that line, then run `playbook scan --again`.") from None
                 out.append(e)
     return out
 
@@ -159,8 +163,15 @@ def add_events(new: list[Event]) -> int:
         have = {e.id for e in read_events()}
         fresh = list({e.id: e for e in new if e.id not in have}.values())
         if fresh:
-            old = path.read_text(encoding="utf-8") if path.is_file() else ""
-            _write_unlocked(path, old + "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in fresh))
+            old = path.read_bytes() if path.is_file() else b""
+            if old and not old.endswith(b"\n"):
+                cut = old.rfind(b"\n") + 1
+                try:
+                    json.loads(old[cut:].decode("utf-8"))
+                    old += b"\n"
+                except ValueError:
+                    old = old[:cut]  # read_events left this half line out too
+            _write_unlocked(path, old.decode("utf-8") + "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in fresh))
     return len(fresh)
 
 

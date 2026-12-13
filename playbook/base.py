@@ -51,13 +51,16 @@ def _path(name: str) -> Path:
     return _private_dir(home()) / name
 
 
+LOCK_WAIT = 15.0  # seconds; the hook that answers a typed message sets less, because Claude Code ends it after 10
+
+
 @contextlib.contextmanager
 def _locked(path: Path):
     """An exclusive lock for `path` held by one process at a time (a sidecar `.lock` file; msvcrt on Windows, flock elsewhere)."""
     lock = path.with_name(path.name + ".lock")
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + LOCK_WAIT
         while True:
             try:
                 if os.name == "nt":
