@@ -142,3 +142,9 @@ def test_a_taught_rule_judges_alone_and_before_the_fitted_ones(home):
     out = mcp_server.advise({"spikes": 3}, first_check=True)
     assert out["outcome"] == "stop" and "you taught this rule on" in out["reason"]
     assert mcp_server.advise({"spikes": 1}, first_check=True)["outcome"] == ASK
+
+
+def test_install_resolves_relative_store(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('PLAYBOOK_HOME', 'pb data')
+    assert str((tmp_path / 'pb data').resolve()) in mcp_server.install_command('/usr/bin/python3')

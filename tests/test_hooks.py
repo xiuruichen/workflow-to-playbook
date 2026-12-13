@@ -362,3 +362,25 @@ def test_the_cli_hook_command_takes_home_and_never_fails_and_version_is_one_valu
 
     assert playbook.__version__ in capsys.readouterr().out
     assert f'version = {{ attr = "playbook.__version__" }}' in (ROOT / "pyproject.toml").read_text() and 'version = "' not in (ROOT / "pyproject.toml").read_text().split("[project.optional")[0]
+
+
+def test_git_dash_c_status_then_local_push_pauses(store, monkeypatch, capsys):
+    put([PUSH])
+    cwd = store.parent / "r"
+    (cwd / ".git").mkdir(parents=True)
+    (cwd / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    out = run_main(monkeypatch, capsys, "pre-action", {"tool_name": "Bash", "tool_input": {"command": "git -C ../other status && git push origin"}, "cwd": str(cwd)})
+    assert out is not None and out["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+def test_background_scan_passes_budget(store, monkeypatch, capsys, fake_scan):
+    seen = []
+    monkeypatch.setattr(sys.modules["playbook.coding"], "scan", lambda again, say, budget_s=None: (seen.append(budget_s), 0)[1])
+    run_main(monkeypatch, capsys, "scan", {})
+    assert seen and seen[0] is not None and 0 < seen[0] <= 300
+
+
+def test_prompt_rules_shows_truncation(store, monkeypatch, capsys):
+    put([rule(f"p{i}", f"proposed {i}", status="proposed") for i in range(35)] + [rule(f"a{i}", f"approved {i}") for i in range(35)])
+    out = run_main(monkeypatch, capsys, "prompt", {"prompt": "playbook rules"})
+    assert out["reason"].count("and 5 more") == 2

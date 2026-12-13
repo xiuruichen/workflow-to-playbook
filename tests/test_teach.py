@@ -84,3 +84,57 @@ def test_taught_text_is_redacted_and_capped():
     teach.teach("restart if gpu util is under 40 api_key=sk-a1b2c3d4a1b2c3d4 " + "please " * 80, True, None, None, lambda *_: None)
     t = ev.read_guidance()[0].text
     assert "sk-a1b2" not in t and len(t) <= ev.MAX_TEXT
+
+
+def test_distant_negation():
+    assert teach.parse('I never want you to stop at 2 or more spikes', KNOWN) == {'kind': 'run', 'when': ['spikes > 1.5'], 'then': 'none'}
+
+
+def test_comma_number():
+    assert teach.parse('restart if batch size is over 1,000', KNOWN) == {'kind': 'run', 'when': ['batch_size > 1000.5'], 'then': 'restart'}
+
+
+def test_there_is_not_a_fact():
+    assert teach.parse('stop when there are 2 or more spikes', KNOWN) == {'kind': 'run', 'when': ['spikes > 1.5'], 'then': 'stop'}
+
+
+def test_and_joined_conditions():
+    got = teach.parse('restart if gpu util is under 40 and loss is over 3', KNOWN)
+    assert got['kind'] == 'run' and got['then'] == 'restart' and set(got['when']) == {'gpu_util <= 39.5', 'loss > 3.5'}
+
+
+def test_keep_it_going():
+    assert teach.parse('keep it going if loss is over 3', KNOWN) == {'kind': 'run', 'when': ['loss > 3.5'], 'then': 'none'}
+
+
+def test_mcp_advise_uses_cwd_project(tmp_path, monkeypatch):
+    from playbook import mcp_server
+    repo = tmp_path.resolve()
+    monkeypatch.chdir(repo)
+    teach.teach('stop at 2 or more spikes', True, str(repo), None, lambda *_: None)
+    assert mcp_server.advise({'spikes': 3}, first_check=True)['outcome'] == 'stop'
+
+
+def test_teach_docstring_example():
+    assert teach.parse('never use default exports', [])['kind'] == 'coding'
+
+
+def test_terminate_is_stop():
+    assert teach.parse('terminate the run if loss is over 3', ['loss']) == {'kind': 'run', 'when': ['loss > 3.5'], 'then': 'stop'}
+
+
+def test_compound_and_conditions():
+    assert teach.parse('stop if loss is over 3 and gpu util is under 40', ['loss', 'gpu_util']) == {'kind': 'run', 'when': ['loss > 3.5', 'gpu_util <= 39.5'], 'then': 'stop'}
+
+
+def test_taught_secret_not_in_conditions(home):
+    import json
+    teach.teach('restart if gpu util is under 40 api_key=supersecret123', True, None, None, lambda *_: None)
+    assert 'supersecret123' not in json.dumps([vars(g) for g in ev.read_guidance()])
+
+
+def test_run_rules_survives_one_corrupt_taught_rule(home):
+    bad = ev.Guidance(id='g-bad', text='bad', when={'run': ['loss > 0.5'], 'then': 'stop'}, scope='*', status='approved', origin='taught', first='oops')
+    good = ev.Guidance(id='g-good', text='good', when={'run': ['spikes > 1.5'], 'then': 'stop'}, scope='*', status='approved', origin='taught', first=1)
+    ev.update_guidance(lambda items: items.extend([bad, good]))
+    assert ['spikes > 1.5'] in [r['when'] for r in teach.run_rules()]
