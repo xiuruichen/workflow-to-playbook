@@ -110,6 +110,11 @@ def _stable_id(origin: str, negative: bool, when: dict, words: set) -> str:
 
 def propose(events: list[Event]) -> list[Guidance]:
     """Proposed guidance from what the person said and gave as reasons for rejecting, plus the acts they keep rejecting."""
+    return _propose(events)[0]
+
+
+def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
+    """`propose`, and for each proposal that says the opposite of an older statement: its id -> the id the older statement's rule has."""
     events = sorted(events, key=lambda e: e.t)
     clusters: list[list[dict]] = []
     for st in _statements(events):
@@ -130,13 +135,18 @@ def propose(events: list[Event]) -> list[Guidance]:
             if same and a[-1]["e"].t < b[-1]["e"].t:
                 dropped[i] = j
     out: list[tuple[tuple, Guidance]] = []
+    replaces: dict[str, str] = {}
     for k, c in enumerate(clusters):
         if k in dropped:
             continue
+        gid = _stable_id("stated", c[0]["s"].negative, c[0]["when"], c[0]["words"])
+        c = [x for x in c if x["e"].prompted_by != gid]  # the answer to a pause this rule asked for is not evidence for it
+        if not c:
+            continue
         evs = list(dict.fromkeys(x["e"].id for x in c))
-        projects = {x["e"].project for x in c}
+        projects = {x["e"].project for x in c if x["e"].project}  # a decision with no known project says nothing about where the rule holds
         everywhere = any(EVERYWHERE.search(x["s"].text) for x in c)
-        scope = GLOBAL if len(projects) >= 2 or everywhere else next(iter(projects))
+        scope = GLOBAL if len(projects) != 1 or everywhere else next(iter(projects))
         name = "" if scope == GLOBAL else next((x["e"].project_name for x in c if x["e"].project_name), "")
         last = max(c, key=lambda x: x["e"].t)
         first_t = min(x["e"].t for x in c)
@@ -145,12 +155,16 @@ def propose(events: list[Event]) -> list[Guidance]:
             notes.append(f"It has an exception: \"{m.group(0).strip()}\".")
         notes = list(dict.fromkeys(notes))
         when = last["when"]
-        g = Guidance(id=_stable_id("stated", c[0]["s"].negative, c[0]["when"], c[0]["words"]), text=last["s"].text[:ev.MAX_TEXT], when=when,
+        for i, j in dropped.items():
+            if j == k:
+                old = clusters[i]
+                replaces[gid] = _stable_id("stated", old[0]["s"].negative, old[0]["when"], old[0]["words"])
+        g = Guidance(id=gid, text=last["s"].text[:ev.MAX_TEXT], when=when,
                      action="ask" if when and c[0]["s"].negative else "tell", scope=scope, scope_name=name, status="proposed", origin="stated", evidence=evs,
                      count=len(evs), first=first_t, last=last["e"].t, note=" ".join(notes))
         out.append(((-g.count, -max(x["strength"] for x in c), -g.last), g))
     out.sort(key=lambda p: p[0])
-    return [g for _, g in out] + fitted(events)
+    return [g for _, g in out] + fitted(events), replaces
 
 
 # ---------------------------------------------------------------- fitted
@@ -163,12 +177,12 @@ def _patterns(acts: list[dict]) -> dict[tuple, dict]:
             found[("cmd", a["cmd"])] = {"cmd": a["cmd"]}
             for f in a.get("flags", []):
                 found[("flag", a["cmd"], f)] = {"cmd": a["cmd"], "flag": f}
+            if a.get("branch"):  # never the branch alone: that would pause every act on it
+                found[("branch", a["cmd"], a["branch"])] = {"cmd": a["cmd"], "branch": a["branch"]}
         if a.get("tool") == "edit" and "/" in str(a.get("path", "")):
             top = a["path"].split("/", 1)[0]
-            if top not in ("..", "."):
+            if top not in ("..", ".", ""):
                 found[("path", top)] = {"tool": "edit", "path": top + "/*"}
-        if a.get("branch"):
-            found[("branch", a["branch"])] = {"branch": a["branch"]}
     return found
 
 
@@ -197,7 +211,7 @@ def fitted(events: list[Event]) -> list[Guidance]:
         if key[0] == "flag" and ("cmd", key[1]) in good:
             continue  # the general pattern already says it
         evs = [e for e, r in decided if r]
-        projects = {e.project for e in evs}
+        projects = {e.project for e in evs if e.project}
         scope = next(iter(projects)) if len(projects) == 1 else GLOBAL
         text = f"You usually reject `{when_text(spec[key])}`"
         out.append(Guidance(id=_stable_id("fitted", True, spec[key], set()), text=text, when=spec[key], action="ask", scope=scope,
@@ -210,11 +224,21 @@ def fitted(events: list[Event]) -> list[Guidance]:
 
 # ---------------------------------------------------------------- store
 
-def merge(new: list[Guidance]) -> list[Guidance]:
-    """Put proposals into guidance.json. What the person did stays: status, their edits, the number. A rejected item never comes back."""
+RETIRES = re.compile(r"Approving this one retires rule (\d+)\.")
+
+
+def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[Guidance]:
+    """Put proposals into guidance.json. What the person did stays: status, their edits, the number. A rejected item never comes back, and an approved one
+    is never rewritten: new evidence only raises its count and last day. `replaces` (from `_propose`) names the older rule a proposal contradicts; if the person
+    approved that one, the proposal's note says so and approving the proposal retires it."""
     def change(items: list[Guidance]) -> None:
         for g in new:
-            old = next((o for o in items if o.id == g.id), None) or next((o for o in items if o.origin == g.origin == "stated" and set(o.evidence) & set(g.evidence)), None)
+            old = next((o for o in items if o.id == g.id), None) or next(
+                (o for o in items if o.origin == g.origin == "stated" and o.when == g.when and o.action == g.action and set(o.evidence) & set(g.evidence)
+                 and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS), None)
+            prev = next((o for o in items if o.id == (replaces or {}).get(g.id) and o.status == "approved"), None)
+            if prev:
+                g.note = f"This says the opposite of rule {prev.n}, which you approved: \"{prev.text[:120]}\". Approving this one retires rule {prev.n}. {g.note}".strip()
             if old is None:
                 items.append(g)
                 continue
@@ -222,24 +246,26 @@ def merge(new: list[Guidance]) -> list[Guidance]:
                 continue
             old.evidence = list(dict.fromkeys([*old.evidence, *g.evidence]))
             old.count, old.first, old.last = max(old.count, g.count, len(old.evidence)), min(x for x in (old.first, g.first) if x) if (old.first and g.first) else (old.first or g.first), max(old.last, g.last)
-            if not old.edited and old.origin != "taught":
+            if old.status != "approved" and not old.edited and old.origin != "taught":
                 old.text, old.when, old.action, old.scope, old.scope_name, old.note = g.text, g.when, g.action, g.scope, g.scope_name, g.note
     return ev.update_guidance(change)
 
 
 def scan(again: bool, say) -> int:
     """Read what is new in the sessions the person agreed to, add the events, propose guidance, tell what was found and the next step."""
-    if not ev.read_json(ev.sources_path(), {}):
-        say("You have not agreed to read any sessions yet. Run `playbook connect` first.")
-        return 1
     try:
         transcripts = importlib.import_module("playbook.transcripts")
     except ImportError:
         raise UserError("Reading sessions is not available in this version. Update playbook and try again.") from None
+    consent = transcripts.consent()
+    if not consent["agreed"]:
+        say("You have not agreed to read any sessions yet. Run `playbook connect` first.")
+        return 1
     result = transcripts.read_new(again)
     added = ev.add_events(result.events)
     before = {g.id for g in ev.read_guidance()}
-    items = merge(propose(ev.read_events()))
+    allowed = [e for e in ev.read_events() if e.project not in consent["excluded"]]
+    items = merge(*_propose(allowed))
     waiting = [g for g in items if g.status == "proposed"]
     fresh = [g for g in items if g.id not in before]
     checks = list(getattr(result, "checks", []) or [])
@@ -343,13 +369,14 @@ def listing(say) -> int:
         say("Nothing proposed yet. Run `playbook scan` after some coding sessions.")
         return 0
     by_id = {e.id: e for e in ev.read_events()}
+    say("Coding rules (from your coding sessions):")
     for title, status in (("Waiting for your decision", "proposed"), ("Approved", "approved")):
         rows = sorted((g for g in items if g.status == status), key=lambda g: g.n)
         if rows:
             say(f"{title}:")
         for g in rows:
             say(f"  {g.n}. {g.text}   ({_said(g, by_id)}; {_scope_text(g)}; {_what_it_does(g)})")
-    say("Approve with `playbook approve N`, reject with `playbook reject N`.")
+    say("Approve a coding rule with `playbook approve N`, reject it with `playbook reject N`.")
     return 0
 
 
@@ -366,8 +393,17 @@ def decide(numbers: list[int], status: str, say) -> int:
         for g in items:
             if g.n in numbers:
                 g.status = status
-    ev.update_guidance(change)
-    say(f"{'Approved' if status == 'approved' else 'Rejected' if status == 'rejected' else 'Set to ' + status}: {', '.join(map(str, numbers))}.")
+        if status == "approved":  # a rule that says the opposite of an approved one retires it
+            retired = {int(m[1]) for g in items if g.n in numbers and (m := RETIRES.search(g.note))}
+            for g in items:
+                if g.n in retired and g.status == "approved" and g.n not in numbers:
+                    g.status = "rejected"
+    items = ev.update_guidance(change)
+    for g in sorted((g for g in items if g.n in numbers), key=lambda g: g.n):
+        if status == "approved":
+            say(f"Approved {g.n}: {g.text}\n   {_what_it_does(g)}; {_scope_text(g)}.")
+        else:
+            say(f"{'Rejected' if status == 'rejected' else 'Set to ' + status} {g.n}: {g.text}")
     return 0
 
 
@@ -375,7 +411,10 @@ def forget(number: int, say=print) -> int:
     if number not in {g.n for g in ev.read_guidance()}:
         say(f"No rule is numbered {number}. Nothing was changed.")
         return 1
-    ev.update_guidance(lambda items: items.__setitem__(slice(None), [g for g in items if g.n != number]))
+    if hasattr(ev, "forget"):  # keeps a mark, so the next scan does not propose the rule again from the same remarks
+        ev.forget(number)
+    else:
+        ev.update_guidance(lambda items: items.__setitem__(slice(None), [g for g in items if g.n != number]))
     say(f"Forgot {number}. If you say it again in a session, it can be proposed again.")
     return 0
 
@@ -387,8 +426,11 @@ def _origin_project(g: Guidance, by_id: dict[str, Event]) -> tuple[str, str]:
     return g.scope if g.scope != GLOBAL else "", g.scope_name
 
 
+QUIT = 2
+
+
 def review(ask, say) -> int:
-    """One proposed rule at a time: approve, edit, reject, scope, skip or quit."""
+    """One proposed rule at a time: approve, edit, reject, scope, skip or quit (then it returns QUIT, so a caller can stop there too)."""
     todo = proposed()
     if not todo:
         say("Nothing is waiting for you.")
@@ -408,7 +450,7 @@ def review(ask, say) -> int:
                 answer = "q"
             word = {"a": "approve", "e": "edit", "r": "reject", "s": "scope", "k": "skip", "q": "quit", "": "skip"}.get(answer, answer)
             if word == "quit":
-                return 0
+                return QUIT
             if word == "skip":
                 break
             if word in ("approve", "reject"):
@@ -424,7 +466,7 @@ def review(ask, say) -> int:
 
 
 def _edit(g: Guidance, ask, say) -> None:
-    text = str(ask(f"New sentence (empty keeps it): ")).strip()[:ev.MAX_TEXT]
+    text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_TEXT]
     keep = g.action
     if g.action == "ask" and g.when:
         keep = "ask" if str(ask(f"Keep the pause before {when_text(g.when)}? [y/n] ")).strip().lower().startswith("y") else "tell"

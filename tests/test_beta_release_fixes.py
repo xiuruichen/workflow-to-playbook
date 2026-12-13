@@ -371,7 +371,7 @@ def test_the_tools_name_on_screen_words_unambiguously(home):
         async with Client(mcp_server.build_server()) as client:
             return {t.name: t.input_schema["properties"] for t in (await client.list_tools()).tools}
 
-    for props in asyncio.run(schemas()).values():
+    for props in (p for p in asyncio.run(schemas()).values() if "readouts" in p):  # the judge and log tools; consult and the others take no screen words
         assert "screen_words" in props and "words" not in props  # `words` was read as "the engineer's words"
 
 

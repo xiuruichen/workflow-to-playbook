@@ -1,5 +1,7 @@
 """consult: approved rules that apply, similar past decisions as facts, and the MCP wrappers around it."""
 
+import json
+
 import pytest
 
 from playbook import events as ev, mcp_server
@@ -76,3 +78,35 @@ def test_mcp_wrappers():
 def test_descriptions_have_no_copyable_values():
     for doc in (mcp_server.CONSULT_DOC, mcp_server.PROPOSE_DOC):
         assert "e.g." not in doc and "for example" not in doc.lower()
+
+
+def test_no_project_means_only_rules_for_everywhere():
+    store(rule("use pnpm everywhere", scope=ev.GLOBAL), rule("use npm in the shop", scope=KEY))
+    assert [r["rule"] for r in consult("add a dependency", None)["rules"]] == ["use pnpm everywhere"]
+
+
+def test_taught_run_rules_are_not_coding_rules_and_suggestions_are_marked():
+    store(rule("stop at 2 or more spikes", origin="taught"), rule("never use default exports in the shop", origin="suggested", status="proposed"), rule("never push to main"))
+    got = consult("never use default exports in shop modules", CWD)
+    assert [r["rule"] for r in got["rules"]] == ["never push to main"]
+    assert got["similar"] and "Claude worded" in got["similar"][0]["what"] and "worded by Claude" in got["similar"][0]["status"]
+
+
+def test_excluded_projects_are_never_returned(tmp_path):
+    secret = ev.project_key("/work/secret")
+    ev.sources_path().parent.mkdir(parents=True, exist_ok=True)
+    ev.sources_path().write_text(json.dumps({"agreed": True, "excluded": [secret]}), encoding="utf-8")
+    ev.add_events([Event(id="e1", t=1.0, session="s", project=secret, project_name="secret", kind="answered", question="which queue library should jobs use", options=["rq", "celery"], chosen="rq")])
+    store(rule("always use rq for jobs", scope=ev.GLOBAL, origin="stated"))
+    ev.update_guidance(lambda items: items[0].evidence.append("e1"))
+    got = consult("which queue library should jobs use", CWD)
+    assert got["rules"] == [] and got["similar"] == []
+
+
+def test_the_current_branch_reaches_the_act(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    store(*[rule(f"keep logging style number {i} stable", scope=ev.GLOBAL) for i in range(9)], rule("ask before risky operation", {"cmd": "git push", "branch": "main"}, action="ask", scope=ev.GLOBAL))
+    got = consult("publish my work", str(repo), command="git push")
+    assert "ask before risky operation" in [r["rule"] for r in got["rules"]]

@@ -113,7 +113,7 @@ def load(write: bool = True) -> tuple[dict, list[Decision]]:
 
 def listing(say=print) -> None:
     data, _ = load(write=False)
-    say(f"Rules (version {data['rule_version']}):")
+    say(f"Training-run rules (version {data['rule_version']}; approve with `playbook review --approve N`):")
     for i, r in enumerate(data["judgment"]["rules"], 1):
         say(f"  {i}. [{r['status']}] {describe(r)}")
 

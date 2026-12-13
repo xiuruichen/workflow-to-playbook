@@ -450,6 +450,12 @@ def describe() -> list[str]:
     lines.append(f"{len(checks)} check(s) in {len(runs)} run(s) ({', '.join(f'{n} {s}' for s, n in by.items() if n)}); {len(read_answers())} answer(s).")
     if any(is_sample(c) for c in checks):
         lines.append(f"{sum(is_sample(c) for c in checks)} of them are SIMULATED sample checks (runs named {SAMPLE_PREFIX}...). Remove them with: playbook data --delete-sample")
+    from . import events as ev
+
+    if ev.events_path().is_file() or ev.guidance_path().is_file():
+        rules = ev.read_guidance()
+        lines.append(f"{len(ev.read_events())} decision(s) read from coding sessions; coding rules: "
+                     f"{sum(g.status == 'proposed' for g in rules)} proposed, {sum(g.status == 'approved' for g in rules)} approved, {sum(g.status == 'rejected' for g in rules)} rejected.")
     data = read_judgment()
     if data:
         lines.append(f"Rules: version {data['rule_version']}, {len(data['judgment']['rules'])} rule(s).")

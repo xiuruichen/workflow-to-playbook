@@ -14,9 +14,12 @@ import re
 import time
 
 from . import events as ev
+from .coding import day
 from .decisions import NONE, slug
 from .events import GLOBAL, Guidance
+from .judgment import ASK
 from .learn import LearnError, check_conditions
+from .security import redact
 from .stated import Stated, find
 
 THEN = (("stop", re.compile(r"\b(?:stop|kill|halt|abort|cancel|end|terminate)\b", re.I)), ("restart", re.compile(r"\b(?:restart|relaunch|resume|reboot)\b", re.I)),
@@ -91,9 +94,13 @@ def parse(text: str, known_names: list[str] | None = None):
     t = re.sub(r"\s+", " ", str(text or "")).strip().rstrip(".!")
     if not t:
         return {"kind": "question", "question": "What is the rule? Say it in one sentence."}
-    then = next((label for label, rx in THEN if (m := rx.search(t)) and m.start() < 40), None)
-    run_words = bool(re.search(r"\d|\b(?:run|training|epoch|loss|spikes?|gpu|batch|lr|warm\w*|checkpoint|stop at|restart)\b", t, re.I))
-    if then is not None and run_words and not re.match(r"^(?:never|don'?t|do not|always)\b", t, re.I):
+    then, at = next(((label, m.start()) for label, rx in THEN if (m := rx.search(t)) and m.start() < 40), (None, 0))
+    # "never stop during warmup" says to leave the run alone then: a negation before the verb turns stop/restart into "leave alone", never into the verb itself
+    negated = then in ("stop", "restart") and re.search(r"\b(?:never|don'?t|do not|not|no)\s+(?:\w+\s+)?$", t[:at], re.I)
+    if negated:
+        then = NONE
+    run_words = bool(re.search(r"\d|\b(?:run|training|epoch|loss|spikes?|gpu|batch|lr|warm\w*|checkpoint)\b" + ("" if negated else r"|\b(?:stop at|restart)\b"), t, re.I))
+    if then is not None and run_words and not re.match(r"^(?:always)\b" if negated else r"^(?:never|don'?t|do not|always)\b", t, re.I):
         body = re.sub(r"^.*?\b(?:stop|kill|halt|abort|cancel|restart|relaunch|resume|reboot|leave it alone|leave it be|leave the run alone|do nothing|let it run|keep going|ignore it|wait)\b\s*(?:the run |it |training )?", "", t, count=1, flags=re.I)
         body = re.sub(r"^(?:at|when|if|once|as soon as|during|while|after|whenever)\s+", "", body, flags=re.I)
         parts = re.split(r"\s+unless\s+", body, maxsplit=1)
@@ -106,10 +113,8 @@ def parse(text: str, known_names: list[str] | None = None):
             if not conds:
                 return {"kind": "question", "question": "When should that happen? For example: \"stop at 2 or more spikes\" or \"restart if gpu util is under 40\"."}
             return {"kind": "run", "when": check_conditions(conds), "then": then}
-        except Understood as exc2:
-            return {"kind": "question", "question": str(exc2)}
-        except LearnError as exc3:
-            return {"kind": "question", "question": str(exc3)}
+        except (Understood, LearnError) as exc2:
+            return {"kind": "question", "question": f"{exc2} A sentence that works: \"stop at 2 or more spikes\"."}
     found = find(t)
     if found:
         return {"kind": "coding", "stated": found[0]}
@@ -120,7 +125,7 @@ def _known_names() -> list[str]:
     try:
         from . import store
 
-        return sorted({n for c in store.read_checks() for n in c.get("readouts", {})})
+        return sorted({n for c in store.read_checks() if isinstance(c, dict) and isinstance(c.get("readouts"), dict) for n in c["readouts"]})
     except Exception:  # no checks stored yet, or the file cannot be read: names are then not checked
         return []
 
@@ -148,13 +153,15 @@ def teach(text: str, yes: bool, project, ask, say) -> int:
     else:
         s = parsed["stated"]
         when, action, words = s.when, s.action, s.text.lower()
-    g = Guidance(id="g-" + hashlib.sha256((words + key).encode()).hexdigest()[:10], text=str(text).strip()[:ev.MAX_TEXT] if parsed["kind"] == "run" else parsed["stated"].text, when=when, action=action,
+    said = str(text).strip() if parsed["kind"] == "run" else parsed["stated"].text
+    g = Guidance(id="g-" + hashlib.sha256((words + key).encode()).hexdigest()[:10], text=" ".join(redact(said).split())[:ev.MAX_TEXT], when=when, action=action,
                  scope=key, scope_name=name, status="approved", origin="taught", count=1, first=now, last=now, edited=True, note="You taught this yourself.")
 
     def change(items):
         old = next((x for x in items if x.id == g.id), None)
-        if old:
-            old.status, old.last = "approved", now
+        if old:  # the same rule said again: what was just confirmed replaces what was stored under that id
+            old.text, old.when, old.action, old.scope, old.scope_name, old.origin = g.text, g.when, g.action, g.scope, g.scope_name, g.origin
+            old.status, old.edited, old.last = "approved", True, now
         else:
             items.append(g)
     ev.update_guidance(change)
@@ -163,9 +170,32 @@ def teach(text: str, yes: bool, project, ask, say) -> int:
 
 
 def run_rules(project: str = "") -> list[dict]:
-    """Approved taught run rules in the shape of judgment["rules"], to be tried before the fitted ones."""
+    """Approved taught run rules in the shape of judgment["rules"], to be tried before the fitted ones. `project` is a folder or its key; without one only
+    the rules that apply everywhere are returned."""
+    keys = {GLOBAL, project, ev.project_key(project)} if project else {GLOBAL}
     out = []
     for g in ev.read_guidance():
-        if g.origin == "taught" and g.status == "approved" and isinstance(g.when, dict) and g.when.get("run") and (g.scope == GLOBAL or not project or g.scope == project):
-            out.append({"when": list(g.when["run"]), "then": g.when.get("then", NONE), "status": "approved", "edited": True, "taught": True, "support": "0/0", "thin_evidence": False})
+        run, then = (g.when.get("run"), g.when.get("then")) if isinstance(g.when, dict) else (None, None)
+        if g.origin == "taught" and g.status == "approved" and g.scope in keys and isinstance(run, list) and run and all(isinstance(c, str) for c in run) and isinstance(then, str):
+            out.append({"when": list(run), "then": then, "status": "approved", "edited": True, "taught": True, "taught_on": day(g.first), "support": "0/0", "thin_evidence": False})
+    return out
+
+
+def with_taught(judgment: dict | None, project: str = "") -> dict | None:
+    """The judgment with the person's approved taught run rules in front of the fitted ones (judging works with taught rules alone); None if there is neither."""
+    taught = run_rules(project)
+    if not taught:
+        return judgment
+    base = judgment or {"rules": [], "basis": {}}
+    return {**base, "rules": [*taught, *base.get("rules", [])]}
+
+
+def say_taught(out: dict, judgment: dict | None) -> dict:
+    """If a taught rule gave the answer, say when the person taught it."""
+    text = out.get("rule")
+    hit = next((r for r in (judgment or {}).get("rules", []) if r.get("taught") and " and ".join(r["when"]) == text), None)
+    if hit and out["outcome"] != ASK:
+        out["reason"] = f"matches: {text} (you taught this rule on {hit['taught_on']})"
+    elif hit:
+        out["reason"] = f"{out['reason']} (you taught this rule on {hit['taught_on']})"
     return out
