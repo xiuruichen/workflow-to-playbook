@@ -174,7 +174,7 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
         if m := EXCEPTION.search(last["s"].text):
             notes.append(f"It has an exception: \"{m.group(0).strip()}\".")
         notes = list(dict.fromkeys(notes))
-        when = last["when"]
+        when = last["when"] if len(last["s"].text) <= ev.MAX_TEXT else {}  # a sentence that is shown cut short must not pause: the missing end may narrow it
         for i, j in dropped.items():
             if j == k:
                 old = clusters[i]
@@ -324,6 +324,9 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     return 0
 
 
+BATCH_CHARS = 36000  # Claude Code refuses a tool answer of more than 25,000 tokens
+
+
 def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
@@ -340,7 +343,12 @@ def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None)
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
         if text and e.id not in used and e.id not in seen and len(text.split()) >= 3:
             rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
-    given = rows[:max(1, min(int(limit), 100))]
+    given, size = [], 0
+    for r in rows[:max(1, min(int(limit), 100))]:
+        size += len(r["said"]) + 120
+        if given and size > BATCH_CHARS:
+            break
+        given.append(r)
     return given, len(rows) - len(given)
 
 

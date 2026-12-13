@@ -136,3 +136,26 @@ def test_a_rule_goes_when_the_last_of_its_projects_is_left_out():
 def test_an_exception_on_its_own_line_stays_with_its_rule():
     text = "Never push to main\nunless I say so\n" + "The page has a header and a footer.\n" * 60
     assert "Never push to main unless I say so" in tr.short(text, 300)
+
+
+def test_a_batch_of_long_messages_fits_in_a_tool_answer():
+    tr.agree([])
+    ev.add_events([Event(id=f"e{i:03}", t=float(i + 1), session="s", project=project_key("/work/x"), project_name="x", kind="said", text=(f"Message {i} is about the list. " * 60)[:1500]) for i in range(100)])
+    seen, done = [], None
+    while (got := mcp_server.past_remarks(done))["remarks"]:
+        assert sum(len(r["said"]) for r in got["remarks"]) <= 36000
+        done = [r["id"] for r in got["remarks"]]
+        seen += done
+    assert len(seen) == len(set(seen)) == 100
+
+
+def test_a_secret_split_over_two_lines_is_removed():
+    assert "hunter2" not in tr.short('my password is\nhunter2hunter2 and it works\n' + "The page has a header.\n" * 5)
+
+
+def test_claude_approving_everything_in_review_pauses():
+    from playbook import hooks
+
+    out = hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": "playbook review --approve-all --yes"}, "cwd": "/work/x", "session_id": "s"})
+    assert out["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert not hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": "playbook review --list"}, "cwd": "/work/x", "session_id": "s"})

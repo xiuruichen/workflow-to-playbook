@@ -348,7 +348,8 @@ def pre_action(data: dict) -> dict | None:
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     if not acts:
         return None
-    if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])) for a in acts):
+    if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])
+                                                                  or a["args"][0] == "review" and any(f.startswith("--a") for f in a["flags"])) for a in acts):
         why = "This command can change which rules are in force or what playbook may read. That is your decision, not the agent's."
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     hits = []

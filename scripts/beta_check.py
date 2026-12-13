@@ -249,7 +249,7 @@ def made_up(a) -> int:
 # ---- real engineers who publish their logs ------------------------------------------------------------------------------------------------
 
 def newest(sessions: list[dict], most: int = 240) -> list[dict]:
-    """Whole sessions from the newest back, up to `most` typed messages; at least 4 sessions."""
+    """Whole sessions from the newest back, up to `most` typed messages, but never fewer than 4 sessions; of a longer session only its last `most` messages."""
     out, n = [], 0
     for s in sorted(sessions, key=lambda s: -s["t"]):
         if n + len(s["messages"]) > most and len(out) >= 4:
@@ -286,7 +286,7 @@ def person_repeats(p: dict, work: Path, reader: str, approver: str) -> dict:
     said = [(k, n, m) for k, s in enumerate(sessions[cut:], cut) for n, m in enumerate(s["messages"])]
     standing = []
     for part in (said[k:k + 40] for k in range(0, len(said), 40)):
-        for x in call(reader, STANDING + "\n\n" + json.dumps([{"id": f"{k}.{n}", "text": m[:2000]} for k, n, m in part], ensure_ascii=False)):
+        for x in call(reader, STANDING + "\n\n" + json.dumps([{"id": f"{k}.{n}", "text": m} for k, n, m in part], ensure_ascii=False)):
             if isinstance(x, dict) and x.get("instruction") and x.get("id") in {f"{k}.{n}" for k, n, _ in part}:
                 standing.append(x)
     j = judge(approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)

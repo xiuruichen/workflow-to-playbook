@@ -207,7 +207,7 @@ def _own_data(x):
 def short(text: str, limit: int = MAX_TEXT) -> str:
     """Redacted, whitespace-tidy, at most `limit` characters; a longer text keeps the sentences that carry a preference first, in their original order."""
     lines = [x for x in (re.sub(r"\s+", " ", x).strip() for x in _own(text).splitlines()) if x]
-    if len(text := " ".join(lines)) <= limit:
+    if len(text := _own(" ".join(lines))) <= limit:  # once more: a secret can be split over two lines
         return text
     parts = [s for x in lines for s in re.split(r"(?<=[.!?])\s+(?!(?:unless|except|otherwise)\b)", x, flags=re.I) if s]
     for i in range(len(parts) - 1, 0, -1):
@@ -222,7 +222,7 @@ def short(text: str, limit: int = MAX_TEXT) -> str:
     if not picked:
         first = next((s for s in parts if PREFER.search(s)), parts[0])
         return first[:limit - 1].rstrip() + "…"
-    return " ".join(parts[i] for i in sorted(picked))
+    return _own(" ".join(parts[i] for i in sorted(picked)))[:limit]
 
 
 def persons_words(content) -> str:
@@ -566,6 +566,7 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
             todo.append((path, size, mtime, off, saved))
     total, done = sum(t[1] - t[3] for t in todo), 0
     touched: set[str] = set()
+    limit = consent()["excerpt"]
     for path, size, mtime, off, saved in todo:
         if deadline is not None and time.monotonic() >= deadline:
             scan.finished = False
@@ -577,7 +578,7 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
             st = _clean_proposer(sess.get("proposer"))
             proposer.shown, proposer.run, proposer.rows, proposer.t = st.get("shown", {}), st.get("run", ""), st.get("rows", 0), st.get("t", 0.0)
         f = _File(path, cwd, _clean_pending(sess.get("pending")), asked, excluded, scan, proposer)
-        f.mtime, f.limit = mtime, consent()["excerpt"]
+        f.mtime, f.limit = mtime, limit
         before = scan.lines
         try:
             new_off, end = _read_file(path, off, f, deadline, progress, done, total)
