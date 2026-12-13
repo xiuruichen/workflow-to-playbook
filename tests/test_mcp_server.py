@@ -148,3 +148,22 @@ def test_install_resolves_relative_store(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('PLAYBOOK_HOME', 'pb data')
     assert str((tmp_path / 'pb data').resolve()) in mcp_server.install_command('/usr/bin/python3')
+
+
+def test_consult_knows_the_project_when_the_agent_does_not_name_it(tmp_path, monkeypatch):
+    from playbook import events as ev
+    from playbook.mcp_server import ask_before
+
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "pb"))
+    shop = tmp_path / "shop"
+    (shop / "web").mkdir(parents=True)
+    (shop / ".git").mkdir()
+    ev.update_guidance(lambda items: items.append(ev.Guidance(id="a", text="use pnpm, not npm", status="approved", scope=ev.project_of(str(shop)), scope_name="shop", last=1.0)))
+    monkeypatch.chdir(shop)
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    for given in (None, "", ".", "web", str(shop)):
+        assert [r["rule"] for r in ask_before("choose a package manager", given)["rules"]] == ["use pnpm, not npm"]
+    assert ask_before("choose a package manager", str(tmp_path / "other"))["rules"] == []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(shop))
+    assert ask_before("choose a package manager")["rules"]

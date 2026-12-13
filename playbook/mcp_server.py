@@ -88,7 +88,7 @@ def previous_for(run: str) -> dict | None:
 def advise(readouts, run=None, words=None, facts=None, previous=None, first_check=False, project="") -> dict:
     """The `judge` tool, without the protocol around it. Rules the engineer taught (`playbook teach`) come before the fitted ones and work alone, without a learned judgment."""
     data = store.read_judgment()
-    judgment = teach.with_taught(data["judgment"] if data else None, project or os.getcwd())
+    judgment = teach.with_taught(data["judgment"] if data else None, project or _here())
     if judgment is None:
         raise UserError("No rules have been learned yet. Ask the engineer to run `playbook learn` and then `playbook review`.")
     used, note = None, None
@@ -128,6 +128,13 @@ def record(run, readouts, did, why="", facts=None, words=None) -> dict:
     return {"logged": rec["id"], "run": rec["run"], "stored_as": "agent-reported", "note": note + (" " + label if label else "")}
 
 
+def _here(project_cwd: str | None = None) -> str:
+    """The project folder. Agents often leave it out or write `.`; Claude Code starts this server in the project."""
+    started = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    given = os.path.expanduser(project_cwd or "")
+    return given if given.startswith(("/", "\\")) or PureWindowsPath(given).drive else os.path.normpath(os.path.join(started, given))
+
+
 def ask_before(situation, project_cwd=None, command=None, path=None) -> dict:
     """The `consult` tool, without the protocol around it."""
     from . import consult as consulting
@@ -137,7 +144,7 @@ def ask_before(situation, project_cwd=None, command=None, path=None) -> dict:
             raise UserError(f"{name} must be text.")
     if not str(situation or "").strip():
         raise UserError("Say in a sentence what you are about to decide.")
-    return consulting.consult(str(situation)[:2000], project_cwd, command, path)
+    return consulting.consult(str(situation)[:2000], _here(project_cwd), command, path)
 
 
 def propose_rule(text, remark_ids=None, everywhere=None, example=None, replaces=None) -> dict:
