@@ -102,3 +102,24 @@ def test_no_consent_means_no_session_reading_and_a_missing_store_is_not_created(
     gone = tmp_path / "gone"
     monkeypatch.setenv("PLAYBOOK_HOME", str(gone))
     assert "does not exist" in run(env)[1] and not gone.exists()
+
+
+def test_the_dist_checker_rejects_a_wrong_version_a_private_store_file_and_a_missing_module(tmp_path):
+    """check_dist compared no versions, knew none of the stored files and required only the sample CSV."""
+    import tarfile
+    import zipfile
+
+    import playbook
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import check_dist
+
+    with zipfile.ZipFile(tmp_path / "x-1-py3-none-any.whl", "w") as z:
+        z.writestr("playbook/__init__.py", '__version__ = "0.0.1"\n')
+        z.writestr("playbook/guidance.json", "{}")
+        z.writestr("playbook/data/sample_checks.csv", "a")
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "PKG-INFO").write_text(f"Version: {playbook.__version__}\n")
+    with tarfile.open(tmp_path / "x-1.tar.gz", "w:gz") as t:
+        t.add(tmp_path / "pkg" / "PKG-INFO", "x-1/PKG-INFO")
+    assert check_dist.main(tmp_path) == 1
