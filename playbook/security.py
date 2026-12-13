@@ -91,6 +91,9 @@ _SECRET_PATTERNS = [
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?i)\b(?:Bearer|Basic)\s+(?=[A-Za-z0-9._~+/=-]*[\d./+=])[A-Za-z0-9._~+/=-]{8,}"),  # a short one must look like a token, not a word
+    re.compile(r"(?i)(?P<pre>\bAuthorization:\s*(?:Basic|Bearer|Token)\s+)(?!\[REDACTED)[^\s\"']{6,}"),
+    re.compile(r"(?i)(?P<pre>\b(?:password|passwd|passphrase|secret|token|api[ _-]?key)\s+(?:(?:is|was|to|for \w+ is)\s+)?[\"'`]?)(?=[^\s\"'`]*\d)(?=[^\s\"'`]*[a-z])(?!\[REDACTED)[^\s\"'`,;)]{8,}"),  # "my password is hunter2xyz": a word with letters and digits
+    re.compile(r"\bsk_[A-Za-z0-9]{16,}\b"),
     re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?"),  # JWT
     re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\bnpm_[A-Za-z0-9]{30,}\b"),
@@ -113,7 +116,7 @@ def _replace(m: re.Match) -> str:
 
 _ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-_HOME = re.compile(r"(?i)(?<![\w~.])(?:[A-Z]:[\\/]+Users[\\/]+|/Users/|/home/)[^\\/\s\"'`:;,)]+")  # a home folder, and the user's name in it
+_HOME = re.compile(r"(?i)(?<![\w~.])(?:[A-Z]:[\\/]+Users[\\/]+|/mnt/[a-z]/Users/|/Users/|(?:/var)?/home/)[^\\/\s\"'`:;,)]+(?:(?: (?-i:[A-Z])[\w.-]*){1,2}(?=[\\/]))?")  # a home folder, and the user's name in it
 
 
 def redact(text: str) -> str:

@@ -43,6 +43,46 @@ def project_name(cwd: str) -> str:
     return str(cwd or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1][:60]
 
 
+def repo(cwd: str) -> tuple[str, Path | None]:
+    """(project folder, git folder) for cwd, found by walking up to the folder that holds `.git`; no subprocess. A linked worktree counts as its main
+    folder. Outside any repository the project is cwd itself and there is no git folder. A repository in the person's home folder (or above it) does not
+    make everything below it one project."""
+    try:
+        start = Path(cwd).expanduser()
+        top = {Path.home(), *Path.home().parents}
+        for folder in (start, *start.parents):
+            git = folder / ".git"
+            if git.is_file():
+                text = git.read_text(encoding="utf-8", errors="replace")[:1000].strip()
+                if not text.startswith("gitdir:"):
+                    return str(folder), None
+                target = Path(text[7:].strip())
+                target = target if target.is_absolute() else folder / target
+                main = target.parent.parent.parent if target.parent.name == "worktrees" else folder
+                return str(main), (target if target.is_dir() else None)  # a missing git folder: the branch is unknown, never the parent's
+            if git.is_dir():
+                return str(cwd if folder in top and folder != start else folder), git
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return str(cwd or ""), None
+
+
+def project_of(cwd: str) -> str:
+    """The key of the project a folder belongs to: its repository, or the folder itself. Everything that stores or matches a project uses this."""
+    return project_key(repo(cwd)[0])
+
+
+def project_chain(cwd: str) -> set[str]:
+    """Keys of the project, the folder and the folders above it up to the home folder: leaving one of these out leaves out what is inside it."""
+    out, folder, above = {project_of(cwd), project_key(cwd)}, str(cwd or "").replace("\\", "/").rstrip("/"), project_key(str(Path.home()))
+    while "/" in folder.strip("/"):
+        folder = folder.rsplit("/", 1)[0]
+        if project_key(folder) == above:
+            break
+        out.add(project_key(folder))
+    return out
+
+
 @dataclass
 class Event:
     id: str  # from the transcript's own id, so reading a session twice adds nothing
@@ -148,8 +188,15 @@ def forget(n: int) -> bool:
 
 
 def drop_projects(keys) -> int:
-    """Delete the stored events of these projects (the person stopped sharing them); how many were removed."""
+    """Delete the stored events of these projects (the person stopped sharing them) and the rules that came only from them; how many events were removed.
+    What the person taught directly stays."""
     path, keys = events_path(), set(keys)
+    gone = {e.id for e in read_events() if e.project in keys}
+
+    def change(items: list[Guidance]) -> None:
+        items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and set(g.evidence) <= gone))]
+    if guidance_path().is_file():
+        update_guidance(change)
     with _locked(path):
         old = read_events()
         keep = [e for e in old if e.project not in keys]

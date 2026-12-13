@@ -86,31 +86,9 @@ def _read_input() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _repo(cwd: str) -> tuple[str, Path | None]:
-    """(project folder, git folder) for cwd, found by walking up to the folder that holds `.git`; no subprocess. A linked worktree counts as its main
-    folder. Outside any repository the project is cwd itself and there is no git folder."""
-    try:
-        start = Path(cwd).expanduser()
-        for folder in (start, *start.parents):
-            git = folder / ".git"
-            if git.is_file():
-                text = git.read_text(encoding="utf-8", errors="replace")[:1000].strip()
-                if not text.startswith("gitdir:"):
-                    return str(folder), None
-                target = Path(text[7:].strip())
-                target = target if target.is_absolute() else folder / target
-                main = target.parent.parent.parent if target.parent.name == "worktrees" else folder
-                return str(main), (target if target.is_dir() else None)  # a missing git folder: the branch is unknown, never the parent's
-            if git.is_dir():
-                return str(folder), git
-    except (OSError, ValueError, RuntimeError):
-        pass
-    return str(cwd or ""), None
-
-
 def branch_of(cwd: str) -> str:
     """The current branch from HEAD; "" when unknown or detached."""
-    git = _repo(cwd)[1]
+    git = events.repo(cwd)[1]
     try:
         head = (git / "HEAD").read_text(encoding="utf-8", errors="replace")[:300].strip() if git else ""
     except OSError:
@@ -120,13 +98,11 @@ def branch_of(cwd: str) -> str:
 
 def _scope(cwd: str) -> str:
     """The project key rules are matched with: "" (global rules only) when the engineer left this project out."""
-    root = _repo(cwd)[0]
     try:
         excluded = json.loads((home() / "sources.json").read_text(encoding="utf-8")).get("excluded") or []
     except (OSError, ValueError, AttributeError):
         excluded = []
-    keys = {events.project_key(root), events.project_key(cwd)}
-    return "" if keys & set(excluded) else events.project_key(root)
+    return "" if events.project_chain(cwd) & set(excluded) else events.project_of(cwd)
 
 
 def _agreed() -> bool:
@@ -186,9 +162,9 @@ def session_start(data: dict) -> dict | None:
     items = events.read_guidance()
     text = session_text(items, _scope(str(data.get("cwd") or "")))
     waiting = sum(1 for g in items if g.status == "proposed")
-    if waiting and _hint_due():
-        text += "\n\n" if text else ""
-        text += f"{waiting} proposed working rule{'s' if waiting != 1 else ''} from this engineer's past decisions wait for their review (`playbook review`). None is in force yet."
+    hint = f"{waiting} proposed working rule{'s' if waiting != 1 else ''} from this engineer's past decisions wait for their review (`playbook review`). None is in force yet."
+    if waiting and len(text) + len(hint) + 2 <= MAX_CONTEXT and _hint_due():
+        text += ("\n\n" if text else "") + hint
     if not text:
         return None
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
@@ -255,6 +231,9 @@ def pre_action(data: dict) -> dict | None:
     acts = describe(str(data.get("tool_name") or ""), given, cwd, branch)
     if not acts:
         return None
+    if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])) for a in acts):
+        why = "This command can change which rules are in force or what playbook may read. That is your decision, not the agent's."
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     hits = []
     for g in events.approved(events.read_guidance(), _scope(cwd)):
         try:
@@ -303,7 +282,7 @@ def prompt(data: dict) -> dict | None:
     except Exception as exc:  # noqa: BLE001
         if not isinstance(exc, UserError):
             raise
-        out.append(str(exc))  # a UserError is already a plain sentence made for this person
+        out.append(str(exc).replace(str(Path.home()), "~"))  # a UserError is already a plain sentence made for this person
     return {"decision": "block", "reason": "\n".join(out) or "Done."}
 
 

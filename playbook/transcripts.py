@@ -19,8 +19,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .actions import describe
-from .base import _locked, _write_unlocked
-from .events import MAX_TEXT, Event, asked_path, drop_projects, project_key, project_name, read_json, sources_path
+from .base import _locked, _write_unlocked, home
+from .events import MAX_TEXT, Event, asked_path, drop_projects, project_chain, project_key, project_name, project_of, read_json, repo, sources_path
 from .security import redact
 
 MAX_LINE = 64 * 1024 * 1024  # a longer line is skipped and counted
@@ -31,7 +31,7 @@ USER_HINTS = (b'"human"', b'"user_', b"user-rejected", b'"answers"', b"Request i
 TYPE = re.compile(rb'"type"\s*:\s*"(user|assistant)"')
 CWD = re.compile(rb'"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"')
 PREFER = re.compile(r"\b(always|never|don['’]?t|do not|use|instead|prefer|stop|must|only|from now on|remember|make sure)\b", re.I)
-HOME = re.compile(r"(?<![\w.])(?:[A-Za-z]:)?[\\/]+(?:Users|home)[\\/]+[^\\/\s\"'<>|:*?]+")
+HOME = re.compile(r"(?<![\w.])(?:[A-Za-z]:|/mnt/[a-z]|/var)?[\\/]+(?:Users|home)[\\/]+[^\\/\s\"'<>|:*?]+(?:(?: [A-Z][\w.-]*){1,2}(?=[\\/]))?")
 STRIP = (re.compile(r"<pasted_content\b[^>]*>.*?(?:</pasted_content>|$)", re.S), re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.S), re.compile(r"```.*?(?:```|$)", re.S),
          re.compile(r"\[(?:Pasted text|Image) #\d+[^\]]*\]"))
 PROMPT = re.compile(r"(?<![\w@/.-])(?!git@)[\w.-]+@[\w.-]+(?=\s+(?:MINGW\d*|MSYS|UCRT64|CLANG\d*)\b|:[~/]\S*\s*[$#%](?:\s|$)|:\s*[$#%](?:\s|$)|\s+[~/]\S*\s*[$#%](?:\s|$))")  # a shell prompt: jo@host MINGW64 ~/x, jo@host:~$
@@ -55,6 +55,7 @@ class Project:
     sessions: int = 0
     bytes: int = 0
     last: float = 0.0
+    chain: set = field(default_factory=set)  # keys of this folder and those above it
 
 
 def _files() -> list[tuple[str, int, float]]:
@@ -101,8 +102,9 @@ def projects() -> list[Project]:
         cwd = _head_cwd(path)
         if not cwd:
             continue
+        cwd = repo(cwd)[0]
         key = project_key(cwd)
-        p = found.setdefault(key, Project(key, redact(project_name(cwd)), HOME.sub("~", redact(cwd))))
+        p = found.setdefault(key, Project(key, redact(project_name(cwd)), HOME.sub("~", redact(cwd)), chain=project_chain(cwd)))
         if mtime >= newest.get(key, 0.0):
             newest[key], p.cwd, p.name = mtime, HOME.sub("~", redact(cwd)), redact(project_name(cwd))
         stems.setdefault(key, set()).add(Path(path).stem)
@@ -115,7 +117,7 @@ def projects() -> list[Project]:
 # --------------------------------------------------------------------------- consent
 
 def consent() -> dict:
-    raw = read_json(sources_path(), {})
+    raw = read_json(home() / "sources.json", {})  # reading never creates the folder
     raw = raw if isinstance(raw, dict) else {}
     files = raw.get("files")
     excluded = raw.get("excluded")
@@ -258,26 +260,32 @@ class _File:
     def __init__(self, path: str, cwd: str, pending: dict, asked: dict, excluded: set, scan: Scan, proposer):
         self.path, self.cwd, self.pending, self.asked, self.excluded, self.scan, self.proposer = path, cwd, pending, asked, excluded, scan, proposer
         self.keys: dict[str, str] = {}
+        self.out: dict[str, bool] = {}
         self.mtime = 0.0
         self.seen: set[str] = set()
 
     def project(self, cwd: str) -> str:
         if cwd not in self.keys:
-            self.keys[cwd] = project_key(cwd)
+            self.keys[cwd] = project_of(cwd)
         return self.keys[cwd]
+
+    def left_out(self, cwd: str) -> bool:
+        if cwd not in self.out:
+            self.out[cwd] = bool(self.excluded) and bool(project_chain(cwd) & self.excluded)
+        return self.out[cwd]
 
     def event(self, row: dict, n: int | str, kind: str, use: str = "", **kw) -> None:
         cwd = str(row.get("cwd") or self.cwd)
         base = row.get("uuid") or f"{row.get('sessionId', '')}@{row.get('timestamp', '')}"
         self.scan.events.append(Event(id=f"{base}#{n}", t=_time(row, self.mtime), session=str(row.get("sessionId") or Path(self.path).stem)[:80], project=self.project(cwd), kind=kind,
-                                      project_name=_own(project_name(cwd)), prompted_by=self.asked.get(use, ""), **kw))
+                                      project_name=_own(project_name(repo(cwd)[0])), prompted_by=self.asked.get(use, ""), **kw))
 
     def row(self, row: dict) -> None:
         if not isinstance(row, dict) or row.get("isSidechain"):
             return
         kind, msg = row.get("type"), row.get("message")
         cwd = str(row.get("cwd") or self.cwd)
-        if self.project(cwd) in self.excluded:
+        if self.left_out(cwd):
             return
         self.seen.add(self.project(cwd))
         if self.proposer is not None:

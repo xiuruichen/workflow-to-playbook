@@ -262,6 +262,9 @@ def scan(again: bool, say) -> int:
         say("You have not agreed to read any sessions yet. Run `playbook connect` first.")
         return 1
     result = transcripts.read_new(again)
+    if transcripts.consent().get("gen") != consent.get("gen"):  # the agreement changed while the files were read: what was read under the old one is not stored
+        say("What you agreed to changed during the reading, so nothing was stored. Run `playbook scan` again.")
+        return 1
     added = ev.add_events(result.events)
     before = {g.id for g in ev.read_guidance()}
     allowed = [e for e in ev.read_events() if e.project not in consent["excluded"]]

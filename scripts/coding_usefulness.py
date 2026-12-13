@@ -135,6 +135,20 @@ def questions(person: dict, context: str, seed: int) -> tuple[str, list[str], li
     return head + "\n".join(lines) + f"\n\nReply only with a JSON list of {len(right)} letters in order.", right, habit
 
 
+def letters(model: str, prompt: str, n: int) -> list:
+    """The answers of one reply: its last JSON list of the right length. A reply without one is asked for again, at most twice; what is then missing counts as wrong."""
+    for _ in range(3):
+        lists = []
+        for m in re.findall(r"\[[^\[\]]*\]", call(model, prompt)):
+            try:
+                lists.append(json.loads(m))
+            except ValueError:
+                pass
+        if good := [x for x in lists if len(x) == n]:
+            return good[-1]
+    return []
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["find", "ask"])
@@ -164,7 +178,7 @@ def main() -> int:
     contexts = {"nothing": [""] * len(people), "patterns": [x["context"] for x in learned], "patterns+read": [x["context"] for x in read]}
     jobs = [(arm, i, *questions(p, contexts[arm][i], i)) for arm in contexts for i, p in enumerate(people)]
     with ThreadPoolExecutor(10 if a.model == "muse" else 4) as ex:
-        answers = list(ex.map(lambda j: json.loads(re.search(r"\[[\s\S]*\]", call(a.model, j[2]))[0]), jobs))
+        answers = list(ex.map(lambda j: letters(a.model, j[2], len(j[3])), jobs))
     for arm in contexts:
         ok = n = none = 0
         for (name, _, _, right, _), got in zip(jobs, answers):

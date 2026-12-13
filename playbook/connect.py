@@ -68,6 +68,11 @@ def _norm(p: str) -> str:
     return str(p).replace("\\", "/").rstrip("/").lower()
 
 
+def _out(p, skip: set) -> bool:
+    """Left out itself, or inside a folder that is."""
+    return p.key in skip or bool(skip & getattr(p, "chain", set()))
+
+
 def pick(projects: list, names: list[str]) -> tuple[set[str], list[str]]:
     """Keys of the projects the names point at (folder path, folder name or key), and the names that point at none."""
     keys, unknown = set(), []
@@ -191,9 +196,9 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     skip |= kept
     say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects:")
     for p in projects[:TOP]:
-        say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if p.key in skip else ""))
+        say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if _out(p, skip) else ""))
     if len(projects) > TOP:
-        say(f"  ... and {len(projects) - TOP} more: " + ", ".join(p.name + (" [left out]" if p.key in skip else "") for p in projects[TOP:]))
+        say(f"  ... and {len(projects) - TOP} more: " + ", ".join(p.name + (" [left out]" if _out(p, skip) else "") for p in projects[TOP:]))
     if kept:
         say("Projects you left out earlier stay left out. `playbook connect --include FOLDER` lets one back in.")
     say("What is stored: short excerpts (at most 300 characters each) of what you typed and of the choices you made, such as approving or rejecting an action, "
@@ -225,7 +230,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     install = ["plugin", "install", REF, "--scope", "user"]
     manual = f"claude {' '.join(_q(a) for a in marketplace)}\n  claude {' '.join(install)}"
     if dry_run:
-        say(f"Dry run: nothing is changed. It would build {tilde(str(plugin_dir()))} (hooks, MCP server, skill) with {tilde(python)}, run\n  {manual}\nand then read the sessions of {sum(p.key not in skip for p in projects)} project(s).")
+        say(f"Dry run: nothing is changed. It would build {tilde(str(plugin_dir()))} (hooks, MCP server, skill) with {tilde(python)}, run\n  {manual}\nand then read the sessions of {sum(not _out(p, skip) for p in projects)} project(s).")
         return 0
     try:
         build_plugin(python, env)

@@ -33,6 +33,11 @@ SAFE_WORD = re.compile(r"^[A-Za-z0-9@._/:~^=+-]{1,60}$")
 MAX_ACTS, MAX_ARGS = 12, 6
 
 
+SECRET_ARG = re.compile(r"(?i)(?<![\w-])(--?(?:[a-z]+-)*(?:password|passwd|passphrase|token|secret|api-?key|access-?key|secret-?key))(?:=|[ \t]+(?!-))(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;|&]+)")  # --password x: the value is dropped
+USER_PASS = re.compile(r"(?<![\w-])(-u|--user|--proxy-user)(?:=|[ \t]*)[\"']?[^\s:\"'/]+:[^\s\"']+[\"']?")  # curl -u name:password
+P_IS_PASSWORD = {"mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump", "sshpass", "docker login", "podman login", "redis-cli"}
+
+
 class Quoted(str):
     """A quoted word with a space in it: text, not something to compare. Used only as a program path or as the command line given to `bash -c`."""
 
@@ -42,6 +47,7 @@ def _words(command: str) -> list[list[str]]:
     def document(m):  # a here-document is data, unless a shell reads it; the rest of its first line is still command
         return f" {m[3]}\n" + (m[4] if re.search(r"(^|[\s;&|/])(bash|sh|zsh)(\s+-\w+)*\s*$", command[max(0, m.start() - 60):m.start()]) else "")
 
+    command = SECRET_ARG.sub(r"\1", USER_PASS.sub(r"\1", command))
     if command.count("<<") <= 40:  # more is not a real command, and would take seconds
         command = re.sub(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n([\s\S]*?)^[ \t]*\2[ \t]*$", document, command, flags=re.M)
     command = re.sub(r"[<>]\(", "; ", command)  # <(command)
@@ -113,6 +119,8 @@ def _act(words: list[str]) -> dict | None:
         return None
     prog = re.sub(r"\.(exe|cmd|ps1|bat)$", "", words[0].replace("\\", "/").rsplit("/", 1)[-1], flags=re.I).lower()
     rest, first = words[1:], prog
+    if prog == "docker-compose":
+        prog, rest = "docker", ["compose", *rest]
     if prog in RUNNERS or prog == "cargo":
         while rest and rest[0][:1] in ("-" if prog in RUNNERS else "+"):
             rest = rest[1:]
@@ -128,6 +136,9 @@ def _act(words: list[str]) -> dict | None:
     via = first if first in RUNNERS else ""
     cmd, flags, args, skip = prog, [], [], False
     levels = 1 if prog in SUBCOMMANDS else 0
+    if prog in P_IS_PASSWORD or f"{prog} {rest[0] if rest else ''}" in P_IS_PASSWORD:  # -pSECRET, -p SECRET, redis-cli -a SECRET
+        attached = prog not in ("docker", "podman", "sshpass", "redis-cli")
+        rest = [w for k, w in enumerate(rest) if not (re.match(r"^-[pa].+", w) or (not attached and k and rest[k - 1] in ("-p", "-a")))]
     for w in rest:
         if skip:
             skip = False
@@ -249,10 +260,10 @@ def fits(when: dict, act: dict) -> bool:
     for k, want in when.items():
         want = str(want)
         if k == "cmd":
-            want = ALIASES.get(want, want)
+            want = ALIASES.get(want, want).replace("docker-compose ", "docker compose ")
             if not (want in (act.get("cmd"), act.get("via")) or str(act.get("cmd", "")).startswith(want + " ")):
                 return False
-            harmless = HARMLESS & set(act.get("flags", ())) or (act.get("cmd") in ("git clean", "rsync", "make") and {"-n"} & set(act.get("flags", ())))
+            harmless = HARMLESS & set(act.get("flags", ())) or (act.get("cmd") in ("git clean", "git push", "rsync", "make") and {"-n"} & set(act.get("flags", ())))
             if harmless and when.get("flag") not in harmless:
                 return False
         elif k == "flag":

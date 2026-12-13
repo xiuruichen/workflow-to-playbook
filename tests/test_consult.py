@@ -86,7 +86,7 @@ def test_no_project_means_only_rules_for_everywhere():
 
 
 def test_taught_run_rules_are_not_coding_rules_and_suggestions_are_marked():
-    store(rule("stop at 2 or more spikes", origin="taught"), rule("never use default exports in the shop", origin="suggested", status="proposed"), rule("never push to main"))
+    store(rule("stop at 2 or more spikes", origin="taught", when={"run": ["spikes >= 2"], "then": "Stop run"}), rule("never use default exports in the shop", origin="suggested", status="proposed"), rule("never push to main"))
     got = consult("never use default exports in shop modules", CWD)
     assert [r["rule"] for r in got["rules"]] == ["never push to main"]
     assert got["similar"] and "Claude worded" in got["similar"][0]["what"] and "worded by Claude" in got["similar"][0]["status"]

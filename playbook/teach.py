@@ -14,7 +14,7 @@ import re
 import time
 
 from . import events as ev
-from .coding import day
+from .coding import day, when_text
 from .decisions import NONE, slug
 from .events import GLOBAL, Guidance
 from .judgment import ASK
@@ -134,7 +134,7 @@ def _sentence(parsed: dict) -> str:
     if parsed["kind"] == "run":
         return f"if {' and '.join(parsed['when'])}: {'leave the run alone' if parsed['then'] == NONE else parsed['then']}"
     s: Stated = parsed["stated"]
-    return f"tell Claude: \"{s.text}\"" + (f", and make Claude Code pause before acts that fit {s.when}" if s.action == "ask" else "")
+    return f"tell Claude: \"{s.text}\"" + (f", and make Claude Code pause before: {when_text(s.when)}" if s.action == "ask" else "")
 
 
 def teach(text: str, yes: bool, project, ask, say) -> int:
@@ -142,7 +142,7 @@ def teach(text: str, yes: bool, project, ask, say) -> int:
     if parsed["kind"] == "question":
         say(parsed["question"])
         return 1
-    key, name = (ev.project_key(str(project)), ev.project_name(str(project))) if project else (GLOBAL, "")
+    key, name = (ev.project_of(str(project)), ev.project_name(ev.repo(str(project))[0])) if project else (GLOBAL, "")
     say(f"I understood: {_sentence(parsed)}. It applies {'everywhere' if key == GLOBAL else 'only in ' + name}.")
     if not yes and not str(ask("Is that right? [y/n] ")).strip().lower().startswith("y"):
         say("Nothing was stored. Say it again in other words if I misread it.")
@@ -172,7 +172,7 @@ def teach(text: str, yes: bool, project, ask, say) -> int:
 def run_rules(project: str = "") -> list[dict]:
     """Approved taught run rules in the shape of judgment["rules"], to be tried before the fitted ones. `project` is a folder or its key; without one only
     the rules that apply everywhere are returned."""
-    keys = {GLOBAL, project, ev.project_key(project)} if project else {GLOBAL}
+    keys = {GLOBAL, project, ev.project_key(project), ev.project_of(project)} if project else {GLOBAL}
     out = []
     for g in ev.read_guidance():
         run, then = (g.when.get("run"), g.when.get("then")) if isinstance(g.when, dict) else (None, None)

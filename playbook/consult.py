@@ -69,11 +69,12 @@ def _acts(command, path, cwd) -> list[dict]:
 
 
 def consult(situation: str, project_cwd=None, command=None, path=None) -> dict:
-    project = ev.project_key(str(project_cwd)) if project_cwd else ""
     situation = str(situation or "")
     query = tokens(" ".join(x for x in (situation, str(command or ""), str(path or "")) if x))
     acts = _acts(command, path, str(project_cwd or ""))
     excluded = set(transcripts.consent()["excluded"])
+    left = bool(project_cwd) and bool(ev.project_chain(str(project_cwd)) & excluded)
+    project = ev.project_of(str(project_cwd)) if project_cwd and not left else ""  # a project left out gets only the rules for everywhere
     guidance = ev.read_guidance()  # one reading for the rules and the precedents
     every = ev.read_events()
     events = [e for e in every if e.project not in excluded]
@@ -81,7 +82,7 @@ def consult(situation: str, project_cwd=None, command=None, path=None) -> dict:
     here = lambda g: g.scope == ev.GLOBAL or (bool(project) and g.scope == project)  # noqa: E731  without a known project only the rules for everywhere
     # a rule worked out from decisions in an excluded project is not used either
     allowed = lambda g: not (g.evidence and all(i in left_out for i in g.evidence))  # noqa: E731
-    items = [g for g in guidance if g.status == "approved" and g.origin != "taught" and here(g) and allowed(g)]
+    items = [g for g in guidance if g.status == "approved" and "run" not in g.when and here(g) and allowed(g)]
     rules = []
     if len(items) <= MAX_RULES_ALL:
         chosen = items

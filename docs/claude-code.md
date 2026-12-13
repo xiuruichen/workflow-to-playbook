@@ -4,7 +4,7 @@ Only what you typed or chose yourself counts as a decision. Approvals that came 
 
 ## From a past session to a rule
 
-1. **Connect.** `playbook connect` reads the start of each session file to list your projects by folder, then asks once. Type names to leave projects out, or use `--exclude FOLDER` (it can be repeated). A project you left out stays left out, also after `playbook disconnect`, until you run `playbook connect --include FOLDER`. Leaving out a project that was read before deletes its stored decisions. `--dry-run` installs and stores nothing.
+1. **Connect.** `playbook connect` reads the start of each session file to list your projects, then asks once. A project is a git repository with everything in it, or else the folder you worked in. Type names to leave projects out, or use `--exclude FOLDER` (it can be repeated). A project you left out stays left out, also after `playbook disconnect`, until you run `playbook connect --include FOLDER`. Leaving a folder out also leaves out the folders inside it. If the project was read before, its stored decisions and the rules that came only from them are deleted. `--dry-run` installs and stores nothing.
 2. **Read.** The first reading takes about 20 seconds for 900 sessions. Later, only new parts of the files are read, in the background, at most once a minute.
 3. **Propose.** Two things propose rules:
    - Word patterns find sentences such as "never commit to main". They are fast and miss most habits.
@@ -21,7 +21,7 @@ Only what you typed or chose yourself counts as a decision. Approvals that came 
 ## What Claude gets
 
 - **At the start of a session:** the approved rules that hold in this project, at most 1,500 characters. If some do not fit, Claude is told how many are left and that `consult` has them.
-- **Before an action:** if a rule names one clear command, flag, branch or file, Claude Code shows its normal permission question with your rule as the reason. Example: with "never push to main" approved, `git push origin main` pauses and `git push origin my-branch` does not. Dry runs do not pause.
+- **Before an action:** if a rule names one clear command, flag, branch or file, Claude Code shows its normal permission question with your rule as the reason. Example: with "never push to main" approved, `git push origin main` pauses and `git push origin my-branch` does not. Dry runs do not pause. A command with which Claude would approve or add rules itself (`playbook approve`, `playbook teach`) always pauses.
 - **When it asks:** the tool `consult` returns the approved rules that fit, at most 4 similar past decisions, and advice. A past decision is marked as a fact, not an instruction. A proposed rule can appear there only as something you said, marked as not confirmed.
 
 The pause is documented for Claude Code's default and automatic modes. In the modes that skip permission questions (`bypassPermissions`, `dontAsk`, or `claude -p`) do not count on it. A pause is a reminder, not a security control.
@@ -30,7 +30,7 @@ Hooks never allow or deny an action. If one fails, it prints nothing and Claude 
 
 ## What is stored
 
-All of it is in one folder, as plain text (`playbook data` prints the place).
+All of it is in one folder, as plain text (`playbook data` prints the place). Text that looks like a key or password, and the names of home folders, are removed before anything is stored. This catches common forms, not all of them.
 
 | File | Contents |
 |---|---|
@@ -41,7 +41,7 @@ All of it is in one folder, as plain text (`playbook data` prints the place).
 | `checks.jsonl`, `judgment.json`, `reviews.json` | [Training runs](training-runs.md) only |
 | `hooks.log`, `hint.json`, `scan.stamp` | Error types without content, and times |
 
-`playbook disconnect` removes the plugin, stops the reading and keeps your rules. `playbook data --delete` deletes all of these files. Your Claude Code sessions are never changed.
+`playbook disconnect` removes the plugin, stops the reading and keeps your rules. `playbook data --delete` deletes all of these files; run `playbook disconnect` first if you also want the plugin gone. Your Claude Code sessions are never changed.
 
 ## If it does not work
 
