@@ -161,3 +161,16 @@ def test_review_asks_about_the_checks_learn_reported_even_when_a_rule_list_was_f
     forced = induce.fit_auto(learn.prepare(ds)[0], menu=(("plain", "rulelist"),))
     odd = induce.disagreements_auto(learn.prepare(ds)[0], forced)
     assert [q.decision.session for q in elicit.build_questions(ds, misfits=odd)] == [d.session for d, _ in odd]
+
+
+def test_one_review_lists_coding_and_training_rules_with_their_own_commands(learned, capsys):
+    """`review --list` showed only training rules, while `playbook approve N` acts on coding rules: the numbers were easy to mix up."""
+    from playbook import events as ev
+    from playbook.events import Guidance
+
+    ev.update_guidance(lambda items: items.append(Guidance(id="g-1", text="never push to main", status="proposed", origin="stated")))
+    assert cli.main(["review", "--list"]) == 0
+    out = capsys.readouterr().out
+    assert "never push to main" in out and "playbook approve N" in out and "playbook review --approve N" in out and "Training-run rules" in out
+    assert cli.main(["review", "--list", "--approve", "1"]) == 1 and set(statuses()) == {"unreviewed"}
+    assert cli.main(["approve", "1"]) == 0 and "never push to main" in capsys.readouterr().out

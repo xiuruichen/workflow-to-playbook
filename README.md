@@ -1,129 +1,112 @@
-# workflow-to-playbook: let your coding agent ask how you judge a training run
+# workflow-to-playbook: your coding agent learns how you work
 
-This tool learns, from your own past decisions, when you stop, restart or leave a training run alone. You review the rules it finds and approve the ones that are right. Your coding agent (Claude Code) can then ask for your judgment through a tool, and it is told to stop and ask you whenever the rules do not cover the situation.
+You tell Claude Code the same things again and again: use pnpm, never push to main, don't touch that config. `playbook` finds those decisions in your past Claude Code sessions, shows them to you as short rules, and gives the ones you approve to Claude in every new session. Before Claude does something you asked to be asked about, it stops and shows you your own rule.
 
-**Status: beta.** When v0.2.0b2 was released, no one outside the project had used it, and every result so far came from simulated or scripted people. The rules are guesses about one person's habits, not policy, and they can be wrong. Nothing in this tool ever acts on a run: it only gives advice.
+You log nothing by hand. Everything is stored on your computer, and no rule is used until you approve it.
 
-## Is it worth your time?
-
-Probably, if you watch runs often, use a coding agent, and act on numbers you could name. Probably not if you decide from the shape of a curve, or if every decision is different. In tests with made-up engineers ([what was measured](docs/does-it-help.md)):
-
-- A one-number habit was learned from about 20 logged checks, and one with an exception from about 100. Rules were scored on later runs they had not seen.
-- When the decisions followed no pattern, it asked a human instead of inventing a rule.
-- With the `judge` tool, a 2B and an 8B local model each got 29 of 30 decisions right. Without it, the pasted log gave them 7 and 20, and the rules as text gave 1 and 30. Claude Sonnet got 30 of 30 from the pasted log alone.
-- On three harder habits, Claude Haiku got 86 of 90 right with the tool against 77 from the pasted log, and Claude Sonnet 86 against 83. With a strong model the main gain is not accuracy: it is that you approve what the agent relies on, and that it asks when something is missing.
-- It is still wrong sometimes: 2 to 3 wrong actions per 100 checks on the hardest habit. Treat it as advice.
+**Status: preview of a beta (v0.3.0b1).** It was tested on made-up engineers and on one real person's sessions, and nobody outside the project has used it yet. It works with Claude Code only. What was measured: [does it help?](docs/does-it-help.md)
 
 ## Install (about 2 minutes)
 
-You need Python 3.10 or newer. The install is one file from a GitHub release (the package is not on PyPI, so `pip install workflow-to-playbook` will not find it, and you should not install a package of that name from there). It needs no GPU, no API key and no screen recording.
+You need Python 3.10 or newer and [Claude Code](https://claude.com/claude-code). The package is not on PyPI: do not install a package of this name from there.
 
-Windows PowerShell (this avoids `Activate.ps1`, which PowerShell often blocks):
+With [uv](https://docs.astral.sh/uv/), on any system:
+
+```
+uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl
+```
+
+Without uv, on Windows PowerShell:
 
 ```powershell
-python -m venv playbook-env
-playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl
-Set-Alias playbook (Resolve-Path playbook-env\Scripts\playbook.exe)   # lasts for this window; repeat it in a new one
-playbook --help
+python -m venv $HOME\playbook-env
+& $HOME\playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl
+Set-Alias playbook $HOME\playbook-env\Scripts\playbook.exe   # for this window; repeat it in a new one
 ```
 
-macOS or Linux:
+Without uv, on macOS or Linux:
 
 ```bash
-python3 -m venv playbook-env
-playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl
-source playbook-env/bin/activate
-playbook --help
+python3 -m venv ~/playbook-env
+~/playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl
+alias playbook=~/playbook-env/bin/playbook   # for this window; add it to your shell profile to keep it
 ```
 
-If you use `uv`: `uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl` puts `playbook` on your PATH.
+## Start
 
-## Try it on simulated data (about 3 minutes)
-
-The sample is made up by a script: about 100 **simulated** checks over 10 runs, from an imaginary engineer who stops a run at 2 or more grad-norm spikes unless the batch size just changed. It is not anyone's real data.
+**1. Connect.**
 
 ```
-playbook sample                        # writes sample_checks.csv (never overwrites a file)
-playbook ingest sample_checks.csv
-playbook learn
-playbook review --approve-all --yes    # for the sample only; with your own data, run `playbook review` and read every rule
-playbook judge --first-check spikes=3 batch_size=256
-playbook judge --run sample-05 spikes=3 batch_size=512
+playbook connect
 ```
 
-`learn` should find three rules: with fewer than 2 spikes leave the run alone; with 2 or more spikes stop it unless the batch size just changed; if it just changed, leave it. `judge` answers `Stop run` for the first command. The second finds the previous check of that run and says which one it used.
+It lists your projects (for that it reads only the start of each session file) and asks once before it reads your decisions. You can leave projects out, there or with `--exclude FOLDER`. `playbook connect --dry-run` installs and stores nothing. After connecting, restart Claude Code.
 
-## Connect Claude Code, then ask it one question
-
-```
-playbook mcp --install      # prints one line (the path to this Python is quoted); run that line once, then restart Claude Code
-playbook agents-md          # in your project folder: adds to CLAUDE.md the instruction to call the judge tool; the rest of the file is left alone
-```
-
-The printed line registers the server for every project (`--scope user`). To remove it later: `claude mcp remove playbook -s user`. The block in `CLAUDE.md` lists no rules, so it cannot go out of date; the rules live in the tool and are read on every call.
-
-Claude Code then has two tools. `judge` applies the rules you approved to the readouts it can see and says "ask a human" when it cannot be sure: a value is missing, the rule has few examples, you have not approved it, it failed on checks left out when the rules were fitted, or the numbers are outside what you have seen. When the answer is `none`, it means leave the run alone. `log_decision` records a decision you told the agent you made; it does not teach the rules until you confirm it in `playbook review`. If the agent writes an action in its own words ("killed run" where you say "Stop run"), the answer names the labels you already use, and `review` lets you map it to one of them.
-
-With the sample still stored, try this in Claude Code (any folder):
-
-> Run r12 is new and this is its first check. I see 3 grad-norm spikes and batch size 256. Use the playbook judge tool and tell me what it says.
-
-You should see it call `judge` with `first_check` set and answer that the rule is to stop the run. (`judge` never assumes a first check on its own: without `first_check`, and with no earlier check of that run stored, it asks for the previous batch size. That is the intended behaviour.) Leave `batch_size` out and it should stop and ask you for it.
-
-When you are done trying the sample, remove it so it is never mixed with your own checks: `playbook data --delete-sample`. It deletes only the simulated checks and the rules learned while they were stored (including any review you made of them); `playbook data` shows what is stored.
-
-## Use your own data
-
-Log a check as you make it (a few seconds). Use `--did nothing` for the checks where you looked and left the run alone: those teach the most.
+**2. Let Claude read your earlier remarks.** In Claude Code, type:
 
 ```
-playbook log --run r12 spikes=3 batch_size=512 loss=0.8 --did "Stop run" --why "diverging"
-playbook log --run r12 spikes=0 batch_size=512 loss=0.7 --did nothing --fact warmup     # a fact the screen does not show
+/playbook:learn
 ```
 
-Logged something by mistake? `playbook data --delete-check ID` removes one check (`log` prints its id).
+Most habits are said in passing ("don't use bin/dev for that, use ./bin/dev-local"). Claude reads such remarks from your past sessions and proposes a rule for each lasting one. This uses your normal Claude Code allowance.
 
-A fact needs a name of its own: the name of a value you log (`spikes`) is refused, because it could not mean both.
+**3. Approve what is right.** In Claude Code, send the chat message `playbook rules` to see the numbers (no slash), then exactly `playbook approve 1 3` or `playbook reject 2`. In a terminal, `playbook review` goes through the rules one at a time and lets you edit them or limit them to one project. Read each rule: some proposals are wrong.
 
-Or import past checks from a CSV with columns `run`, `time` and `action`, then your readouts (`time` can be a step number, a timestamp or an ISO date):
+That is all. New sessions are read in the background, and new proposals wait for your review.
+
+## What happens in Claude Code
+
+| When | What |
+|---|---|
+| A session starts | Claude gets your approved rules for this project (at most 1,500 characters; `consult` has the rest). |
+| Claude is about to run or edit something a rule asks to pause for | Claude Code shows its normal permission question with your rule as the reason. You decide. |
+| Claude has a choice to make | It can call `consult`, which returns your rules and similar past decisions, or tells it to ask you. |
+
+Playbook never allows or denies an action by itself. If it fails, Claude Code goes on as if it were not there. Details: [how it works with Claude Code](docs/claude-code.md).
+
+## Useful commands
 
 ```
-playbook ingest my_checks.csv
-playbook ingest metrics.csv --checks my_checks.csv   # metrics.csv has run, time and readouts; each check takes the latest metrics of its run
+playbook teach "never force push"   # add a rule yourself; it holds everywhere unless you add --project FOLDER
+playbook review --list     # all rules, with their numbers
+playbook doctor            # is everything connected and working?
+playbook scan              # read new sessions now
+playbook data              # where the files are, what is stored
+playbook disconnect        # remove the plugin from Claude Code; your rules are kept
+playbook data --delete     # delete everything playbook stored (it asks first)
 ```
 
-Semicolon files, decimal commas, thousands separators, percent signs, time zones and Weights & Biases columns: see [importing CSV files](docs/importing.md). Anything that could be read two ways is refused with a message, never guessed.
+## Training runs
 
-The summary lists the readout names to use from then on (`grad spikes` becomes `grad_spikes`) and the actions it found. `kill`, `Killed it` and `terminated` are three different actions to the rules, so merge the ones that mean the same: `playbook relabel "Killed it" kill`, or `playbook relabel "left it" nothing` (upper and lower case do not matter). A cell that says `NaN` is left out; if a NaN loss is why you stopped, record it as a fact (`--fact loss_is_nan`).
-
-A blank `action` means nobody looked and the row is skipped; only `none` or `nothing` is a decision to leave the run alone. A metrics export with thousands of rows nobody looked at cannot be used on its own, because it would teach false rules.
-
-Then `playbook learn`, `playbook review` (approve, edit, reject or skip each rule, then answer questions about checks no rule explains; without a keyboard, `playbook review --list` and then `playbook review --approve 1 2`), and `playbook learn` again after you log corrections. A rule that changes after learning goes back to unreviewed, and unreviewed or rejected rules only ever make `judge` ask.
-
-## What it will not do
-
-- It never stops, restarts or changes a run. It gives advice to you and your agent.
-- It does not read your tracker, logs or code. It knows only what you log or import.
-- It does not work from a few decisions: `learn` needs at least 6 checks and says it is thin under 40. Rules that combine several conditions need about 100.
-- It does not read numbers off charts. Readouts are numbers you give it.
+Playbook can also learn when you stop, restart or leave a machine learning run alone, from numbers such as loss and gradient spikes, and answer your agent through the `judge` tool. Say the rule yourself (`playbook teach "stop at 2 or more spikes unless the batch size just changed"`) or let it learn from checks you log or import: [training runs](docs/training-runs.md).
 
 ## Privacy
 
-Everything stays on your computer. Checks, answers and rules are plain text files in one folder (`playbook data` prints where; set `PLAYBOOK_HOME` to move it). On macOS and Linux they are readable only by you. There is no telemetry and the tool itself makes no network calls; the MCP server talks to your agent over standard input and output. Text you type, such as `--why`, is scanned for key- and password-like strings before it is written; that reduces leaks, it does not prove there are none. `playbook data --delete` removes everything the tool stored.
+- Before you say yes, playbook reads only the folder name at the start of each session file. After that it reads the projects you did not leave out.
+- It stores excerpts of at most 300 characters of what you typed or chose, and short descriptions of the actions you decided on (`git push --force`). It does not store code or command output. Key- and password-like text is removed first; that reduces leaks, it does not prove there are none.
+- The tool makes no network calls and has no telemetry. What Claude sees becomes part of your Claude Code conversation like anything else you type there: approved rules, `consult` and `judge` answers, and the old remarks when you run `/playbook:learn`.
+- Everything it stores is plain text in one folder (`playbook data` prints it).
+- Please do not send your files or rules back to the project yet: whether that needs an ethics review is still being decided.
 
-**Please do not send your logs back yet.** Whether this needs an ethics review is still being decided.
+## Limits
 
-## Troubleshooting
+- Claude Code deletes sessions after 30 days by default, so at first only the last month is there to learn from.
+- Rules found by word patterns alone are often wrong on real messages. The `/playbook:learn` step finds more and words them better. Either way you are the check.
+- A pause is set only when the rule names one clear command, flag, branch or file. Other rules are told to Claude, which can still forget them.
+- Claude Code does not document the format of its session files, so an update may break the reading. `playbook doctor` checks the basic shape of the newest session.
+- The pause works in the modes where Claude Code asks for permission. It is a reminder, not a security control.
 
-- `playbook` is not found: use the full path (`playbook-env\Scripts\playbook.exe` or `playbook-env/bin/playbook`) or the alias above.
-- `learn` says there are too few checks: log or import more; it names the number it needs.
-- `judge` says "ask a human": read `Why` and `Needed`. Supply the missing value; do not guess it.
-- Windows PowerShell removes double quotes from JSON arguments, so `judge` takes plain `name=value` arguments.
-- Something looks wrong with the stored files: `playbook data` shows them, and a damaged line is reported with its line number.
+## If something is wrong
+
+- `playbook` is not found: with uv, run `uv tool update-shell` and open a new terminal; otherwise use the full path from the install step.
+- Nothing happens in Claude Code: restart it, then run `playbook doctor`.
+- A rule pauses too often: `playbook review --list`, then `playbook reject N`.
+- Upgrading from v0.2: install the new file over the old one, then run `playbook connect`. Your checks and rules are kept. If `playbook connect` mentions an older registration, remove it with the command it prints.
 
 ## More
 
-- [Does it help?](docs/does-it-help.md): tests on simulated engineers and what they leave open.
-- [Research write-up](docs/research.md): the method, the experiments and what failed. [Results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
-- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.2.0b2/workflow_to_playbook-0.2.0b2-py3-none-any.whl"`.
+- [How it works with Claude Code](docs/claude-code.md): files, hooks, pauses.
+- [Does it help?](docs/does-it-help.md) What was tested, on whom, and what is still open.
+- [Research write-up](docs/research.md), [results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
+- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b1/workflow_to_playbook-0.3.0b1-py3-none-any.whl"`.
 - MIT license ([LICENSE](LICENSE)).

@@ -48,11 +48,12 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "work"
         work.mkdir()
-        env = {**os.environ, "PLAYBOOK_HOME": str(Path(tmp) / "home"), "PYTHONIOENCODING": "utf-8"}
-        env.pop("PYTHONPATH", None)
+        env = {**os.environ, "PLAYBOOK_HOME": str(Path(tmp) / "home"), "CLAUDE_CONFIG_DIR": str(Path(tmp) / "claude"), "PYTHONIOENCODING": "utf-8"}  # never the real stores
+        for name in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
+            env.pop(name, None)
 
         def run(*args: str, code: int = 0, cwd: Path = work, timeout: int = 300) -> str:
-            done = subprocess.run([py, *args], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
+            done = subprocess.run([py, *args], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=timeout, stdin=subprocess.DEVNULL)
             label = " ".join(args[:4])
             if done.returncode != code:
                 raise Failed(f"`{label}` exited {done.returncode}, expected {code}\n--- stdout\n{done.stdout[-1500:]}\n--- stderr\n{done.stderr[-1500:]}")
@@ -69,6 +70,11 @@ def main() -> int:
             if missing.strip() != "[]":
                 raise Failed(f"the light install should not contain {missing.strip()}")
             pb("--help")
+            if not pb("--version").startswith("playbook 0."):
+                raise Failed("`--version` did not print the version")
+            hook = subprocess.run([py, "-m", "playbook.hooks", "pre-action"], input="{ not json", cwd=work, env=env, capture_output=True, text=True, timeout=60)
+            if hook.returncode != 0 or hook.stdout.strip():
+                raise Failed("the hook did not stay silent on damaged input")
             if "SIMULATED" not in pb("sample"):
                 raise Failed("`sample` did not say the data is simulated")
             pb("sample", code=1)  # refuses to overwrite
@@ -99,7 +105,7 @@ def main() -> int:
                     or line.index("--env") > line.index("--transport")):
                 raise Failed(f"unexpected install line:\n{line}")
             got = json.loads(run("-c", MCP_CLIENT, timeout=180).strip().splitlines()[-1])
-            if got["tools"] != ["judge", "log_decision"] or got["answer"]["outcome"] != "Stop run" or got["alone"] != "ask a human" or not got["bad_input_is_error"]:
+            if not {"judge", "log_decision"} <= set(got["tools"]) or got["answer"]["outcome"] != "Stop run" or got["alone"] != "ask a human" or not got["bad_input_is_error"]:
                 raise Failed(f"unexpected MCP result: {got}")
             pb("data")
             pb("data", "--delete-sample")

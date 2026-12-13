@@ -1,0 +1,225 @@
+"""Decisions a person made in past coding sessions (`events.jsonl`) and the guidance learned from them (`guidance.json`). Standard library only.
+
+An event is one thing the *person* did: something they typed, a tool call they approved or rejected at the prompt, a question they answered. What settings,
+a classifier, a script or another agent decided is never an event. Guidance is a rule in words; it reaches an agent only when its status is `approved`.
+
+    Event     id, t, session, project, project_name, kind, text, acts, reason, question, options, chosen, recommended, prompted_by
+    Guidance  id, n, text, when, action, scope, scope_name, status, origin, evidence, count, first, last, edited, note
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+from .actions import fits
+from .base import StoreError, _locked, _path, _write_unlocked
+
+KINDS = ("said", "approved", "rejected", "answered", "plan_approved", "plan_rejected", "interrupted")
+STATUSES = ("proposed", "approved", "rejected")
+ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
+MAX_TEXT = 300
+GLOBAL = "*"
+
+events_path = lambda: _path("events.jsonl")  # noqa: E731
+guidance_path = lambda: _path("guidance.json")  # noqa: E731
+sources_path = lambda: _path("sources.json")  # noqa: E731  what the person agreed to read, and how far each file has been read
+
+remarks_path = lambda: _path("remarks.json")  # noqa: E731  ids of the remarks already given to Claude to look for rules in
+asked_path = lambda: _path("asked.jsonl")  # noqa: E731  one line per pause a hook asked for: {"id": tool_use_id, "g": [guidance ids], "t": time}
+
+
+def project_key(cwd: str) -> str:
+    """A short stable key for a project folder (the same folder written with other slashes or, on Windows, in other case is the same project)."""
+    p = str(cwd or "").replace("\\", "/").rstrip("/")
+    if len(p) > 1 and p[1] == ":":
+        p = p.lower()
+    return hashlib.sha256(p.encode()).hexdigest()[:12]
+
+
+def project_name(cwd: str) -> str:
+    return str(cwd or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1][:60]
+
+
+def repo(cwd: str) -> tuple[str, Path | None]:
+    """(project folder, git folder) for cwd, found by walking up to the folder that holds `.git`; no subprocess. A linked worktree counts as its main
+    folder. Outside any repository the project is cwd itself and there is no git folder. A repository in the person's home folder (or above it) does not
+    make everything below it one project."""
+    try:
+        start = Path(cwd).expanduser()
+        top = {Path.home(), *Path.home().parents}
+        for folder in (start, *start.parents):
+            git = folder / ".git"
+            if git.is_file():
+                text = git.read_text(encoding="utf-8", errors="replace")[:1000].strip()
+                if not text.startswith("gitdir:"):
+                    return str(folder), None
+                target = Path(text[7:].strip())
+                target = target if target.is_absolute() else folder / target
+                main = target.parent.parent.parent if target.parent.name == "worktrees" else folder
+                return str(main), (target if target.is_dir() else None)  # a missing git folder: the branch is unknown, never the parent's
+            if git.is_dir():
+                return (str(cwd), None) if folder in top and folder != start else (str(folder), git)
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return str(cwd or ""), None
+
+
+def project_of(cwd: str) -> str:
+    """The key of the project a folder belongs to: its repository, or the folder itself. Everything that stores or matches a project uses this."""
+    return project_key(repo(cwd)[0])
+
+
+def project_chain(cwd: str) -> set[str]:
+    """Keys of the project, the folder and the folders above it up to the home folder: leaving one of these out leaves out what is inside it."""
+    out, folder, above = {project_of(cwd), project_key(cwd)}, str(cwd or "").replace("\\", "/").rstrip("/"), project_key(str(Path.home()))
+    while "/" in folder.strip("/"):
+        folder = folder.rsplit("/", 1)[0]
+        if project_key(folder) == above:
+            break
+        out.add(project_key(folder))
+    return out
+
+
+@dataclass
+class Event:
+    id: str  # from the transcript's own id, so reading a session twice adds nothing
+    t: float
+    session: str
+    project: str
+    kind: str
+    project_name: str = ""
+    text: str = ""  # at most MAX_TEXT characters of the person's own words, redacted
+    acts: list[dict] = field(default_factory=list)  # actions.describe of the call decided on
+    reason: str = ""  # what the person typed when rejecting, redacted
+    question: str = ""
+    options: list[str] = field(default_factory=list)
+    chosen: str = ""
+    recommended: str = ""  # the option marked as recommended, "" if none
+    prompted_by: str = ""  # id of the guidance whose question this decision answered: never evidence for that guidance
+
+
+@dataclass
+class Guidance:
+    id: str
+    text: str  # the rule in words; for `stated` the person's own sentence
+    when: dict = field(default_factory=dict)  # conditions on an act (actions.fits); {} = advice with no action to watch
+    action: str = "tell"  # "tell" (show it to the agent) or "ask" (also pause when an act fits `when`)
+    scope: str = GLOBAL  # a project key, or GLOBAL
+    scope_name: str = ""
+    status: str = "proposed"
+    origin: str = "stated"
+    evidence: list[str] = field(default_factory=list)  # event ids
+    count: int = 1
+    first: float = 0.0
+    last: float = 0.0
+    edited: bool = False
+    n: int = 0  # the number a person types to approve it; given once by update_guidance and never reused
+    retires: int = 0  # number of the approved rule this one contradicts; approving this one rejects that one
+    note: str = ""  # for a person: why it is proposed, or how well it held on decisions left out
+
+
+def _load(cls, raw: dict):
+    names = {f.name for f in fields(cls)}
+    return cls(**{k: v for k, v in raw.items() if k in names})  # a field from a newer version is ignored
+
+
+def read_events() -> list[Event]:
+    path, out = events_path(), []
+    if path.is_file():
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.strip():
+                try:
+                    e = _load(Event, json.loads(line))
+                    if e.kind not in KINDS:
+                        raise ValueError(f"kind {e.kind!r}")
+                except (ValueError, TypeError, AttributeError) as exc:
+                    raise StoreError(f"{path} line {n} is not a valid event ({exc}). Delete that line, or read the sessions again with `playbook scan --again`.") from None
+                out.append(e)
+    return out
+
+
+def add_events(new: list[Event]) -> int:
+    """Append events whose id is not stored yet; how many were added."""
+    path = events_path()
+    with _locked(path):
+        have = {e.id for e in read_events()}
+        fresh = list({e.id: e for e in new if e.id not in have}.values())
+        if fresh:
+            old = path.read_text(encoding="utf-8") if path.is_file() else ""
+            _write_unlocked(path, old + "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in fresh))
+    return len(fresh)
+
+
+def read_guidance() -> list[Guidance]:
+    path = guidance_path()
+    if not path.is_file():
+        return []
+    try:
+        return [_load(Guidance, g) for g in json.loads(path.read_text(encoding="utf-8"))["guidance"]]
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise StoreError(f"{path} cannot be read ({exc}). Move it away and run `playbook scan` to propose the rules again.") from None
+
+
+def update_guidance(change) -> list[Guidance]:
+    """Read, let `change(list)` edit it in place, write back, all under the lock."""
+    path = guidance_path()
+    with _locked(path):
+        items = read_guidance()
+        change(items)
+        top = max((g.n for g in items), default=0)
+        for g in items:
+            if not g.n:
+                top += 1
+                g.n = top
+        _write_unlocked(path, json.dumps({"version": 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
+    return items
+
+
+def forget(n: int) -> bool:
+    """Take guidance number `n` out of sight but keep a mark: a rejected item with no text. The next scan finds the same id or evidence and leaves it, and the number is never given again."""
+    def change(items: list[Guidance]) -> None:
+        for g in items:
+            if g.n == n:
+                g.status, g.text, g.when, g.action, g.note = "rejected", "", {}, "tell", ""
+    return any(g.n == n for g in update_guidance(change))
+
+
+def drop_projects(keys) -> int:
+    """Delete the stored events of these projects (the person stopped sharing them) and the rules that came only from them; how many events were removed.
+    What the person taught directly stays."""
+    path, keys = events_path(), set(keys)
+    gone = {e.id for e in read_events() if e.project in keys}
+
+    def change(items: list[Guidance]) -> None:
+        items[:] = [g for g in items if g.origin == "taught" or not (g.scope in keys or (g.evidence and set(g.evidence) <= gone))]
+    if guidance_path().is_file():
+        update_guidance(change)
+    with _locked(path):
+        old = read_events()
+        keep = [e for e in old if e.project not in keys]
+        if len(keep) < len(old):
+            _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in keep))
+    return len(old) - len(keep)
+
+
+def read_json(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
+    except ValueError:
+        return default
+
+
+def in_scope(g: Guidance, project: str) -> bool:
+    return g.scope in (GLOBAL, project)
+
+
+def approved(items: list[Guidance], project: str) -> list[Guidance]:
+    return [g for g in items if g.status == "approved" and in_scope(g, project)]
+
+
+def conflicts(items: list[Guidance], acts: list[dict], project: str) -> list[Guidance]:
+    """Approved guidance that asks to pause before one of these acts."""
+    return [g for g in approved(items, project) if g.action == "ask" and g.when and any(fits(g.when, a) for a in acts)]

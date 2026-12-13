@@ -7,13 +7,15 @@ import os
 import sys
 from pathlib import Path
 
+from . import code_cli
 from .judgment import InputError
 from .store import UserError
 
-COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data", "relabel")
+COMMANDS = ("log", "ingest", "learn", "review", "agents-md", "mcp", "judge-plain", "sample", "data", "relabel", *code_cli.COMMANDS)
 
 
 def add_parsers(sub) -> None:
+    code_cli.add_parsers(sub)
     lg = sub.add_parser("log", help="record one check: what you saw on a run and what you did (or nothing)",
                         description="Record a check. Facts you state (--fact) are things the screen does not show, such as a warmup phase. A fact you do not "
                                     "mention on a check counts as 'no' when rules are fitted, and stays unknown when `judge` is asked.")
@@ -52,6 +54,11 @@ ISSUES = "https://github.com/xiuruichen/workflow-to-playbook/issues"
 
 
 def run(args, ask=input, say=print) -> int:
+    if args.cmd == "hook":  # a hook fails open: whatever goes wrong, print nothing and let the engineer's work go on
+        try:
+            return _dispatch(args, ask, say)
+        except Exception:  # noqa: BLE001
+            return 0
     try:
         return _dispatch(args, ask, say)
     except (UserError, InputError) as exc:
@@ -75,6 +82,8 @@ def run(args, ask=input, say=print) -> int:
 
 
 def _dispatch(args, ask, say) -> int:
+    if args.cmd in code_cli.COMMANDS:
+        return code_cli.run(args, ask, say)
     from . import store
 
     if args.cmd == "log":
@@ -99,10 +108,12 @@ def _dispatch(args, ask, say) -> int:
         learn.learn(say)
         return 0
     if args.cmd == "review":
-        from . import review
+        from . import coding, review
 
+        if sum(map(bool, (args.list, args.approve, args.approve_all))) > 1:
+            raise UserError("Use only one of --list, --approve and --approve-all. Nothing was changed.")
         if args.list:
-            review.listing(say)
+            _list_rules(say)
         elif args.approve:
             review.approve(args.approve, say)
         elif args.approve_all:
@@ -110,10 +121,15 @@ def _dispatch(args, ask, say) -> int:
                 raise UserError("--approve-all approves every rule without you reading it. Add --yes if that is what you want.")
             review.approve_all(say)
         elif sys.stdin is not None and sys.stdin.isatty():
-            review.review_rules(ask, say)
+            waiting = bool(coding.proposed())
+            if waiting and coding.review(ask, say) == coding.QUIT:
+                return 0
+            if store.read_judgment() is not None or store.read_checks() or not waiting:  # the training-run review, exactly as before
+                review.review_rules(ask, say)
         else:
-            review.listing(say)
-            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or approve rules you have read by number: playbook review --approve 1 2")
+            _list_rules(say)
+            say("Not at a keyboard, so nothing was changed. Run `playbook review` in a terminal, or approve rules you have read by number: "
+                "coding rules with `playbook approve 1 2`, training-run rules with `playbook review --approve 1 2`.")
         return 0
     if args.cmd == "sample":
         path = store.write_sample(args.path)
@@ -140,6 +156,19 @@ def _dispatch(args, ask, say) -> int:
         say(f"Wrote the instruction to call the judge tool to {review.write_agents_md(args.path)}. It lists no rules, so it never goes out of date.")
         return 0
     return 1
+
+
+def _list_rules(say) -> None:
+    """Both kinds of rule, each with the command that approves it: coding rules by `playbook approve N`, training-run rules by `playbook review --approve N`."""
+    from . import coding, events as ev, review, store
+
+    has_coding = any(g.status in ("proposed", "approved") for g in ev.read_guidance())
+    if has_coding:
+        coding.listing(say)
+    if store.read_judgment() is not None or not has_coding:  # with nothing at all, this says what to run
+        if has_coding:
+            say("")
+        review.listing(say)
 
 
 def _log(args, ask, say, notes: list | None = None) -> dict:
@@ -183,7 +212,7 @@ def _judge(args, say) -> int:
     if not readouts:
         raise UserError("Give what you see as numbers, for example: playbook judge --run r12 spikes=3 batch_size=512")
     previous = store.parse_assignments([p for a in args.previously for p in a.split(",") if p])[0] if args.previously else None
-    out = mcp_server.advise(readouts, args.run, words or None, store.parse_facts(args.fact) or None, previous, args.first_check)
+    out = mcp_server.advise(readouts, args.run, words or None, store.parse_facts(args.fact) or None, previous, args.first_check, os.getcwd())
     if args.json:
         say(json.dumps(out))
         return 0
@@ -206,6 +235,8 @@ def _judge(args, say) -> int:
 def _data(args, ask, say) -> int:
     from . import store
 
+    if sum(map(bool, (args.delete, args.delete_sample, args.delete_check))) > 1:
+        raise UserError("Use only one of --delete, --delete-sample and --delete-check. Nothing was deleted.")
     if args.delete_check:
         c = store.delete_check(args.delete_check)
         say(f"Deleted check {c['id']} of run {c['run']} ({c['outcome']}). The rules still count it until you run `playbook learn`.")

@@ -1,8 +1,58 @@
 # Does it help? What was measured, and what it does not show
 
-Every engineer below is made up by a script. These tests show whether the mechanism works on checks it has not seen, and where it does not. They cannot show that it copies a real person: nobody has tested that yet.
+Two things were tested: rules about how you work with a coding agent (part A, new in v0.3.0b1) and rules about training runs (part B). Nearly all of it used made-up engineers. One real person's sessions were used for part A: those of the author. Nobody outside the project has tried it.
 
-## 1. Are the rules right about later runs?
+# Part A: working rules from Claude Code sessions
+
+## A1. Does Claude decide more like the engineer?
+
+`scripts/coding_usefulness.py ask`: 20 made-up engineers with 6 habits each, stated in passing in otherwise ordinary messages. The tool reads the messages, every proposal from a message about a habit is approved, and Claude then answers 12 multiple-choice questions per engineer about later situations. One run per model. Right answers of 240:
+
+| Claude gets | Haiku 5.5 | Sonnet 5.5 |
+|---|---|---|
+| nothing about the engineer | 134 | 180 |
+| rules found by word patterns | 170 | 188 |
+| those, and the rules Claude proposed after reading the remarks (`/playbook:learn`) | **236** | **236** |
+
+- Word patterns found 30 of the 120 habits, with no wrong proposal. After the model read the remarks, 119 were found by either model. That is why `/playbook:learn` is a step of the setup.
+- The reading model also proposed rules that were not habits: 20 of 137 (Haiku) and 7 of 125 (Sonnet). Approving only the right ones was simulated here; in use, that is your job.
+- The messages, habits and questions were written by a language model, and each habit was stated at least once. A habit you never say is not found.
+
+## A2. Are the proposals right?
+
+| Test | Result |
+|---|---|
+| 560 labelled made-up messages (176 with a rule), not used for tuning (`find`) | 115 found, 5 wrong proposals: 96% of proposals right, 65% of rules found |
+| 600 messier made-up messages, long and mostly about the product, not used for tuning (not in the repository) | 70% of proposals right, 47% of rules found |
+| One real person's earlier sessions (below) | 8 proposals, 6 right |
+
+Before this release the word patterns did much worse on the messier messages (41% right): they took wishes about the product ("the menu must always open upwards") for working rules. They now need a word about the work itself, which also lowered how many rules they find.
+
+Pauses: 120 made-up "never do X" rules were kept aside while the parser was written. 51 of them got a pause; the others are only told to Claude as text. The pause fired on 166 of 204 actions that broke the rule, and wrongly on 12 of 204 harmless ones, mostly dry runs. After fixing the causes, 48 rules got a pause: 154 of 192 breaking actions and 1 of 192 harmless ones. The second figure is optimistic, because it uses the same rules that showed the mistakes. A pause is a reminder, not a guard.
+
+## A3. One real person
+
+The author's own sessions, read only on the author's computer; only totals are published. 24 projects, 914 session files, 37 days. The tool learned from the first 70% of the period and was compared with the rest.
+
+- **Repeated instructions.** Of about 19 lasting instructions given in the later part, 15 had already been given in the earlier part. This is the case the tool is for: the person was repeating themselves.
+- **Choices were not predicted.** The later part held 22 questions Claude asked and 10 actions approved or rejected by hand. No learned rule applied to any of them, so the tool did no better than always taking the recommended option (right for 8 of the 13 questions that had one) or always approving (right for 8 of 10).
+- 2 later instructions contradicted an earlier one, so approved rules need an occasional look.
+
+Limits of this test: one person, who also built the tool. An AI assistant labelled the instructions and chose which proposals were right, and the word patterns were adjusted with these sessions in view, so "6 of 8" is optimistic. The sessions held no decisions about training runs.
+
+**This is why v0.3.0b1 is called a preview of a beta.** The bar set beforehand was to predict a real person's later choices better than those two simple guesses, and it was not met.
+
+## A4. Not tested
+
+- Whether engineers other than the author find the proposals useful, or keep reviewing them.
+- The plugin inside a live Claude Code session. Its parts were tested one by one with made-up input; the commands that install it were tested against a stand-in for `claude`.
+- Any coding agent other than Claude Code.
+
+# Part B: training runs
+
+Every engineer in this part is made up by a script. These tests show whether the mechanism works on checks it has not seen, and where it does not. They cannot show that it copies a real person.
+
+## B1. Are the rules right about later runs?
 
 `scripts/usefulness.py` plays an engineer who watches runs with eight readouts (loss falls, learning rate decays, the rest is noise), decides by a habit the tool is never told, and acts against that habit 4% of the time. Their checks are logged, `learn` runs, every rule is approved unread, and `judge` is then asked about the checks of 12 later runs. Averages over 8 engineers per row.
 
@@ -29,10 +79,10 @@ Every engineer below is made up by a script. These tests show whether the mechan
 What to take from it:
 
 - A habit that is one threshold is learned from about 20 checks. A habit with an exception needs about 100; at 20 to 40, 4% to 12% of the answers are wrong, so read the rules before you approve them.
-- When there is nothing to learn, `judge` asks. It did not before v0.2.0b2: after 40 random decisions it answered 70% of the time and was right 64% of those times. A rule now has to predict checks that were left out of its fit, and the rules together have to do at least as well as always giving your most common answer.
+- When there is nothing to learn, `judge` nearly always asks from 40 checks on. It did not before v0.2.0b2: after 40 random decisions it answered 70% of the time and was right 64% of those times. A rule now has to predict checks that were left out of its fit, and the rules together have to do at least as well as always giving your most common answer.
 - Log the few numbers you really look at. With 22 more columns of noise (`--extra 22`, two engineers), a habit with an exception was wrong in about 1 of 10 answers at 40 checks; at 100 it was right again.
 
-## 2. Does it help an agent, and in which form?
+## B2. Does it help an agent, and in which form?
 
 `scripts/local_agent_check.py`: the engineer who stops at 2+ spikes unless the batch size just changed, 100 checks logged, then 30 later checks (20 of them "leave it alone") decided by a model. One engineer, one run per model. Each cell is how many of 30 were right, then how often the model asked a human.
 
@@ -46,9 +96,9 @@ What to take from it:
 Claude was given all 30 cases in one prompt; the local models decided them one at a time.
 
 - **Whether a local model can use rules as text depends on the model; the tool worked with both.** The 2B model asked a human almost every time it was given the text, and the 8B model applied the same text without a mistake. Given the pasted log, the 8B model missed all 10 stops. It skipped the tool call twice, and one of those answers was its only miss.
-- **For a frontier model the tool is not more accurate than pasting the log**, at least for a habit this simple (section 3 has harder ones). What it adds there is different: you read and approve what your agent will rely on, it asks instead of guessing when a number is missing or unusual, the same rules serve every session and every model, and the log does not fill the context. With `judge`, the agent's model also sees only the answer, the rule and that run's previous check, not your whole log.
+- **For a frontier model the tool is not more accurate than pasting the log**, at least for a habit this simple (section B3 has harder ones). What it adds there is different: you read and approve what your agent will rely on, it asks instead of guessing when a number is missing or unusual, the same rules serve every session and every model, and the log does not fill the context. With `judge`, the agent's model also sees only the answer, the rule and that run's previous check, not your whole log.
 
-## 3. Harder habits, and Claude Haiku against Sonnet
+## B3. Harder habits, and Claude Haiku against Sonnet
 
 Three harder habits: two separate reasons to stop, one with an exception; three actions in an order of priority, with an exception and a ratio; and a reason that is not on screen but is logged as a fact. First the rules alone (`scripts/usefulness.py --hard`, averages over 5 engineers):
 
@@ -63,20 +113,6 @@ Three harder habits: two separate reasons to stop, one with an exception; three 
 | spikes, unless warming up (logged as a fact) | 40 | 91% | 98% | 0.0 | 2.2 |
 | spikes, unless warming up (logged as a fact) | 100 | 100% | 100% | 0.0 | 0.0 |
 | spikes, unless warming up (logged as a fact) | 200 | 100% | 100% | 0.0 | 0.0 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | no model | judge alone | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | nothing | 22/30 | 0 | 0 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | log | 28/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | rules | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | haiku | tool | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | nothing | 22/30 | 0 | 0 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | log | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | rules | 29/30 | 0 | 1 |
-| stop on 3+ spikes unless batch size changed, or on a high loss ratio | sonnet | tool | 29/30 | 0 | 1 |
-| restart, else stop (with exception), else lower the learning rate | no model | judge alone | 27/30 | 2 | 1 |
-| restart, else stop (with exception), else lower the learning rate | haiku | nothing | 15/30 | 5 | 0 |
-| restart, else stop (with exception), else lower the learning rate | haiku | log | 21/30 | 0 | 3 |
-| restart, else stop (with exception), else lower the learning rate | haiku | rules | 27/30 | 1 | 2 |
-| restart, else stop (with exception), else lower the learning rate | haiku | tool | 27/30 | 2 | 1 |
 
 Then two Claude models on 30 later checks per habit after 100 logged checks (`scripts/claude_agent_check.py`; one engineer per habit, one run). Each cell is right answers out of 30:
 
@@ -96,7 +132,7 @@ Then two Claude models on 30 later checks per habit after 100 logged checks (`sc
 - For these models the rules as text did as well as the tool. The tool's advantage is that it checks for missing and unusual values the same way every time, and that small local models can use it.
 - The three-action habit still gave 2 to 3 wrong actions per 100 checks at 100 to 200 logged checks. `judge` is advice; do not let an agent act on it alone.
 
-## What this leaves open
+## What part B leaves open
 
 - No real engineer. Real habits may be less regular than these, use numbers nobody logs, or change over time (if yours change, the tool averages the old habit and the new one; it has no notion of "recently").
 - The habits were written by the people who wrote the tool.

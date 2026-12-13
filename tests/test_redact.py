@@ -93,3 +93,12 @@ def test_redact_twice_gives_the_same_text_as_once():
 def test_names_that_only_start_with_a_secret_word_are_left_alone():
     text = "token_count=12345678 eval_token_accuracy: 0.91234567 secret_sauce=abcdefghij"
     assert redact(text) == text
+
+
+def test_home_folders_tokens_and_control_characters(tmp_path):
+    """Home paths with the user name, JWTs, auth headers, glpat/npm tokens, `--password value` and ANSI codes were stored as typed; ordinary text must stay."""
+    from playbook.security import redact
+    out = redact("see C:\\Users\\Bob\\proj and /home/alice/x \x1b[31mred\x1b[0m --password hunter22x Authorization: Basic dXNlcjpwYXNzd29yZA== eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc glpat-" + "a" * 20)
+    assert "Bob" not in out and "alice" not in out and "\x1b" not in out and "hunter22x" not in out and "dXNlcjpw" not in out and "eyJ" not in out and "glpat" not in out
+    ok = "Bearer authentication, Basic usage of @scope/pkg at 3f2a9c1 in /home/ and --token flag"
+    assert redact(ok) == ok

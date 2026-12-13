@@ -38,7 +38,7 @@ python -m playbook pilot elicit pilot_log.json     # interview about the unexpla
 | Better after the correction | after `pilot elicit`, the rule explains more of their choices and has fewer unexplained ones, and the person agrees it reads closer to how they decide |
 | Match with their own words | `pilot_report.md` lists which fitted features the person did and did not mention |
 
-Report all four, including a no. Held-out accuracy in the report uses the first 70% of cases to fit and the last 30% to test (18 cases at 60), so one case moves it by 8 points.
+Report all four, including a no. Held-out accuracy in the report uses the first 70% of cases to fit and the last 30% to test (18 cases at 60), so one case moves it by about 6 points.
 
 ## Limits
 

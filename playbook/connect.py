@@ -1,0 +1,290 @@
+"""`playbook connect`: put playbook into Claude Code as a plugin (hooks + MCP server + skill), after telling the engineer what will be read and asking once.
+
+The plugin folder lives in the store folder (home()/claude-plugin) and is rebuilt on every run, so a rerun is safe. Claude Code's own `claude plugin ...`
+commands do the installing; they run through one function (`run_claude`) so tests can put a fake in its place. `disconnect` undoes it and keeps what was learned.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import __version__
+from .base import UserError, home, write_atomic
+
+MARKET, PLUGIN = "playbook-local", "playbook"
+REF = f"{PLUGIN}@{MARKET}"
+MATCHER = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"
+TOP = 12
+BENIGN = ("not found", "not installed", "no such", "unknown", "does not exist", "not added", "not registered", "no marketplace")
+
+
+def plugin_dir() -> Path:
+    return home() / "claude-plugin"
+
+
+def find_claude() -> str | None:
+    if sys.platform == "win32":  # npm leaves an extensionless `claude` script that Windows cannot start; look for the real shims first
+        return next((w for n in ("claude.exe", "claude.cmd", "claude.bat", "claude") if (w := shutil.which(n))), None)
+    return shutil.which("claude")
+
+
+def _q(text) -> str:
+    """A path or name as it should be typed in a command line."""
+    t = str(text)
+    return f'"{t}"' if any(c.isspace() or c == '"' for c in t) else t
+
+
+def run_claude(args: list[str]) -> tuple[int, str]:
+    """Run `claude <args>`; (exit code, output). A claude that cannot be started or hangs is code 127 / 124 with a reason, not an exception."""
+    exe = find_claude()
+    if not exe:
+        return 127, "claude was not found"
+    try:
+        cmd = [os.environ.get("COMSPEC") or "cmd.exe", "/c", exe, *args] if exe.lower().endswith((".cmd", ".bat")) else [exe, *args]  # a batch shim runs through cmd.exe
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return 124, "claude did not answer within 3 minutes"
+    except OSError as exc:
+        return 127, f"claude could not be started ({type(exc).__name__})"
+    return p.returncode, ((p.stdout or "") + "\n" + (p.stderr or "")).strip()
+
+
+def last_line(text: str) -> str:
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    return lines[-1][:300] if lines else "(no message)"
+
+
+def tilde(path: str) -> str:
+    p, h = str(path), str(Path.home())
+    return "~" + p[len(h):] if p.lower().startswith(h.lower()) else p
+
+
+def _norm(p: str) -> str:
+    return str(p).replace("\\", "/").rstrip("/").lower()
+
+
+def _out(p, skip: set) -> bool:
+    """Left out itself, or inside a folder that is."""
+    return p.key in skip or bool(skip & getattr(p, "chain", set()))
+
+
+def pick(projects: list, names: list[str]) -> tuple[set[str], list[str]]:
+    """Keys of the projects the names point at (folder path, folder name or key), and the names that point at none."""
+    keys, unknown = set(), []
+    for name in names:
+        n = _norm(name)
+        full = _norm(os.path.expanduser(name))  # a listed folder is shown with ~ for the home folder; both forms are accepted
+        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key)) or full == _norm(os.path.expanduser(p.cwd))]
+        keys.update(p.key for p in hit)
+        if not hit:
+            unknown.append(name)
+    return keys, unknown
+
+
+# ---- the plugin folder -------------------------------------------------------------------------------------------------------------------
+
+SKILL = """---
+name: playbook
+description: Use the engineer's own past decisions as guidance. Call `consult` before a decision that is theirs to make (pushing, deleting, migrating, spending, changing shared files), call `judge` before stopping, restarting or leaving a training run, and help the engineer review proposed rules.
+---
+
+# The engineer's playbook
+
+The playbook MCP server holds what this engineer decided in past sessions and the working rules they approved.
+
+- Before a choice that is the engineer's to make, call `consult` with a short description of the choice. It returns similar past decisions. Treat them as
+  evidence of this person's habits, not as orders. When `consult` has nothing, ask the engineer; do not guess what they would want.
+- Before you stop, restart or leave a training run alone, call `judge` with the numbers you can see. If it says to ask a human, ask.
+- Rules that are only *proposed* are not in force. The engineer reviews them with `playbook review`, or types `playbook approve 1 3` / `playbook reject 2`
+  in this chat. You may list proposed rules and explain them when asked. Never approve or reject a rule for the engineer, never type those commands for
+  them and never suggest they approve something just to get past a pause.
+- Never log or repeat the engineer's decisions anywhere else.
+"""
+
+LEARN = """---
+name: learn
+description: Read the engineer's earlier remarks from past Claude Code sessions and propose lasting rules from them for approval. Use only when the engineer asks for it.
+disable-model-invocation: true
+---
+
+# Find rules in earlier remarks
+
+1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
+2. Propose each lasting preference, habit or prohibition with `propose_rule`: one clear sentence that still makes sense months later, with the exact command, file or
+   style, the reason if one was given, and the ids of the remarks. Merge remarks that say the same. Leave out what concerned only one task.
+3. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
+4. Show the proposed rules as a numbered list with the numbers the tool returned, and say that the engineer can type `playbook approve 1 3` or `playbook reject 2`.
+   Never approve a rule for the engineer.
+"""
+
+
+def hook_spec(python: str, event: str, home_arg: list[str], timeout: int, matcher: str | None = None, async_: bool = False) -> dict:
+    entry: dict = {"type": "command", "command": python, "args": ["-m", "playbook.hooks", event, *home_arg], "timeout": timeout}
+    if async_:
+        entry["async"] = True
+    out: dict = {"hooks": [entry]}
+    if matcher:
+        out = {"matcher": matcher, **out}
+    return out
+
+
+def build_plugin(python: str | None = None, home_env: str | None = None) -> Path:
+    """(Re)write the plugin folder in a new folder beside the old one and swap them, so a failed build leaves the working plugin in place."""
+    python = python or sys.executable
+    final = plugin_dir()
+    root, old = final.with_name(final.name + ".new"), final.with_name(final.name + ".old")  # built beside the live folder, swapped in when complete
+    for stale in (root, old):
+        shutil.rmtree(stale, ignore_errors=True)
+    where = [] if home_env is None else ["--home", home_env]  # hooks do not inherit PLAYBOOK_HOME: pass it as an argument
+    files = {
+        ".claude-plugin/marketplace.json": {"name": MARKET, "owner": {"name": "playbook"}, "plugins": [{"name": PLUGIN, "source": "./playbook"}]},
+        "playbook/.claude-plugin/plugin.json": {"name": PLUGIN, "version": __version__, "description": "Lets Claude Code use your own past decisions: approved working rules, a pause before actions you asked to be asked about, and a tool to consult."},
+        "playbook/hooks/hooks.json": {"hooks": {
+            "SessionStart": [hook_spec(python, "session-start", where, 10), hook_spec(python, "scan", where, 300, async_=True)],
+            "PreToolUse": [hook_spec(python, "pre-action", where, 5, MATCHER)],
+            "UserPromptSubmit": [hook_spec(python, "prompt", where, 10)],
+            "Stop": [hook_spec(python, "scan", where, 300, async_=True)],
+        }},
+        "playbook/.mcp.json": {"mcpServers": {PLUGIN: {"command": python, "args": ["-m", "playbook", "mcp"], **({"env": {"PLAYBOOK_HOME": home_env}} if home_env else {})}}},
+    }
+    files["playbook/skills/playbook/SKILL.md"], files["playbook/skills/learn/SKILL.md"] = SKILL, LEARN
+    for rel, body in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(root / rel, body if isinstance(body, str) else json.dumps(body, indent=2), shared=True)
+    if final.is_symlink() or final.is_file():
+        final.unlink()
+    if final.exists():
+        os.replace(final, old)
+    try:
+        os.replace(root, final)
+    except OSError:
+        if old.exists():
+            os.replace(old, final)  # keep the working plugin
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+    return final
+
+
+# ---- connect -----------------------------------------------------------------------------------------------------------------------------
+
+def _no_keyboard(ask) -> bool:
+    return ask is input and not (sys.stdin and sys.stdin.isatty())
+
+
+def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None, include: list[str] | None = None) -> int:
+    run = runner or run_claude
+    if not (find_claude() or runner):
+        say("Claude Code (the `claude` program) was not found on this computer, so there is nothing to connect. Install it from https://claude.com/claude-code, then run `playbook connect` again.")
+        return 1
+    from . import transcripts
+
+    projects = sorted(transcripts.projects(), key=lambda p: -p.sessions)
+    if not projects:
+        say(f"No Claude Code sessions were found in {tilde(str(transcripts.claude_dir()))}. Use Claude Code for a while, then run `playbook connect` again.")
+        return 1
+    skip, unknown = pick(projects, exclude)
+    back, unknown2 = pick(projects, include or [])
+    if unknown or unknown2:
+        say(f"No project is named {', '.join(unknown + unknown2)}. The projects are: " + ", ".join(p.name for p in projects))
+        return 1
+    kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
+    skip |= kept
+    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects:")
+    for p in projects[:TOP]:
+        say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if _out(p, skip) else ""))
+    if len(projects) > TOP:
+        say(f"  ... and {len(projects) - TOP} more: " + ", ".join(p.name + (" [left out]" if _out(p, skip) else "") for p in projects[TOP:]))
+    if kept:
+        say("Projects you left out earlier stay left out. `playbook connect --include FOLDER` lets one back in.")
+    say("What is stored: short excerpts (at most 300 characters each) of what you typed and of the choices you made, such as approving or rejecting an action, "
+        "with passwords and keys removed. They are kept on this computer; Claude sees the rules you approve, and past remarks or decisions when it looks them up. Code and command output are never stored.\n"
+        "Claude Code deletes old sessions after 30 days by default, so only the last month is there to learn from.")
+    if not yes and not dry_run:
+        if _no_keyboard(ask):
+            say("This needs an answer from you, and there is no keyboard here. Run `playbook connect --yes` to agree, adding `--exclude FOLDER` for any project to leave out.")
+            return 1
+        try:
+            answer = ask("Read these? [Y/n], or type names to leave out: ").strip()
+        except EOFError:
+            say("There is no keyboard to answer on. Run `playbook connect --yes` to agree.")
+            return 1
+        except KeyboardInterrupt:
+            answer = "n"  # Ctrl-C at the question means no
+        if answer.lower() in ("n", "no"):
+            say("Nothing was read, stored or installed.")
+            return 0
+        if answer.strip(" ,;.!").lower() not in ("", "y", "yes"):
+            more, unknown = pick(projects, [a.strip() for a in answer.replace(";", ",").split(",") if a.strip()])
+            if unknown:
+                say(f"No project is named {', '.join(unknown)}. The projects are: " + ", ".join(p.name for p in projects) + ". Nothing was read or installed; run `playbook connect` again.")
+                return 1
+            skip |= more
+    python = sys.executable
+    env = str(Path(os.environ["PLAYBOOK_HOME"]).expanduser().resolve()) if os.environ.get("PLAYBOOK_HOME") else None  # hooks run in other folders: no relative store
+    marketplace = ["plugin", "marketplace", "add", str(plugin_dir())]
+    install = ["plugin", "install", REF, "--scope", "user"]
+    manual = f"claude {' '.join(_q(a) for a in marketplace)}\n  claude {' '.join(install)}"
+    if dry_run:
+        say(f"Dry run: nothing is changed. It would build {tilde(str(plugin_dir()))} (hooks, MCP server, skill) with {tilde(python)}, run\n  {manual}\nand then read the sessions of {sum(not _out(p, skip) for p in projects)} project(s).")
+        return 0
+    try:
+        build_plugin(python, env)
+    except OSError as exc:
+        say(f"The plugin files could not be written in {tilde(str(plugin_dir()))} ({type(exc).__name__}). Nothing was installed or read. Check that the folder can be written, then run `playbook connect` again.")
+        return 1
+    code, text = run(marketplace)
+    if code and "already" in text.lower():
+        code, text = run(["plugin", "marketplace", "update", MARKET])
+    if code:
+        say(f"Claude Code could not add the plugin folder: {last_line(text)}\nThe plugin files are ready. Run these yourself, then `playbook connect` again:\n  {manual}")
+        return 1
+    code, text = run(install)
+    if code and "already" in text.lower():
+        code, text = run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy
+        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "latest", "no update")):
+            code = 0
+    if code:
+        say(f"Claude Code could not install or update the plugin: {last_line(text)}\nRun this yourself, then `playbook connect` again:\n  claude {' '.join(install)}")
+        return 1
+    if run(["mcp", "get", PLUGIN])[0] == 0:
+        say("An older registration of the playbook MCP server exists. The plugin has its own, so remove the old one to avoid two copies: `claude mcp remove playbook --scope user`. It was left alone.")
+    transcripts.agree(sorted(skip))
+    from . import coding
+
+    say("Reading your sessions. The first time this can take a minute.")
+    if coding.scan(False, say):
+        say("The plugin is installed, but reading your sessions failed. Run `playbook scan` to see why.")
+        return 1
+    say("Connected. Restart Claude Code so it loads the plugin. Then run `playbook review` to look at the rules proposed from your past decisions; nothing is in force until you approve it.\n"
+        "In Claude Code, type `/playbook:learn` once, so that Claude reads your earlier remarks and proposes more rules from them (most habits are said in passing), then approve with `playbook approve 1 3`.\n"
+        "`playbook doctor` checks that everything works and `playbook disconnect` removes it.")
+    return 0
+
+
+def disconnect(say, runner=None) -> int:
+    run = runner or run_claude
+    problems = 0
+    if find_claude() or runner:
+        for what, args in (("uninstall the plugin", ["plugin", "uninstall", REF, "--scope", "user"]), ("remove the marketplace", ["plugin", "marketplace", "remove", MARKET])):
+            code, text = run(args)
+            if code and not any(b in text.lower() for b in BENIGN):
+                say(f"Could not {what}: {last_line(text)}\n  Run `claude {' '.join(_q(a) for a in args)}` yourself.")
+                problems += 1
+    else:
+        say("Claude Code was not found, so the plugin could not be uninstalled from it. If it is still there, run `claude plugin uninstall playbook@playbook-local` later.")
+    existed = plugin_dir().exists()
+    shutil.rmtree(plugin_dir(), ignore_errors=True)
+    if plugin_dir().exists():
+        say(f"Could not delete {tilde(str(plugin_dir()))}. Close whatever uses it and delete it yourself.")
+        problems += 1
+    from . import transcripts
+
+    transcripts.withdraw()  # playbook stops reading Claude Code sessions
+    say("Disconnected, with the problems above." if problems else "Disconnected." if existed else "Nothing was connected here.")
+    say(f"Playbook no longer reads your sessions. The rules and decisions it learned were kept. To delete them too, delete the folder {_q(tilde(str(home())))}.")
+    return 1 if problems else 0

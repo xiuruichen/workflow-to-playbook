@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "workflow-to-playbook"
-version = "0.2.0b2"
-description = "Learn when an engineer stops, restarts or leaves a training run alone, and let a coding agent ask for that judgment instead of guessing."
+dynamic = ["version"]
+description = "Finds the working rules an engineer states in past Claude Code sessions, lets them approve each one, and gives them to Claude in every new session."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -43,6 +43,9 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 playbook = "playbook.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "playbook.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["playbook*"]

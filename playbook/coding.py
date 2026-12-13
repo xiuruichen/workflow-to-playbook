@@ -1,0 +1,502 @@
+"""Turn what an engineer decided in past coding sessions into guidance they approve once, then hand it to the agent.
+
+Two sources, both from events.jsonl and both only proposals until the person approves:
+
+- `stated`: a lasting preference the person typed ("never commit to main") or gave as the reason for rejecting a tool call. Repeats are merged; when a
+  later statement says the opposite, it wins and the note says so.
+- `fitted`: an act the person keeps rejecting at the prompt (at least 5 decisions, at least 80% rejections, still 80% with any one decision left
+  out). Never a rule that approves anything: what a person let through once says little about what they want.
+
+`merge` keeps whatever the person did (status, edits, number); `scan`, `listing`, `decide`, `review` and `forget` are what the commands call.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import re
+from collections import defaultdict
+from datetime import datetime
+
+from . import events as ev
+from .base import UserError, _locked, _write_unlocked
+from .events import GLOBAL, Event, Guidance
+from .security import redact
+from .stated import Stated, find
+
+MIN_DECISIONS, MIN_REJECT_RATE = 5, 0.8
+SAME_WORDS, SAME_TOPIC = 0.5, 0.7  # how much two sentences must share to count as one rule, and as one subject (to see that one contradicts the other)
+EVERYWHERE = re.compile(r"\b(?:everywhere|all (?:my )?(?:projects|repos|repositories)|in general|in every (?:project|repo)|any project|any repo)\b", re.I)
+EXCEPTION = re.compile(r"\b(unless|except(?: when| for| if)?|without (?:asking|checking|permission)|only when|only if)\b[^,.;]*", re.I)
+
+STOP = set("a an the and or but to of in on at for with from by is are was were be been it its this that these those i me my we our you your they them there here as so if then than "
+           "too very just also please pls can could would will should shall do does did have has had up out into over any some all each every one more most such".split())
+POLARITY = {"never", "always", "dont", "don", "not", "stop", "avoid", "use", "ever", "instead", "rather", "no", "only", "must", "need", "make", "sure", "ensure", "going", "forward", "now"}
+
+
+def stem(w: str) -> str:
+    for suffix in ("ing", "ed", "es", "s", "ly"):
+        if w.endswith(suffix) and len(w) - len(suffix) >= 3:
+            return w[: -len(suffix)]
+    return w
+
+
+def tokens(text: str, drop: set | None = None) -> list[str]:
+    """Words of a sentence as stems, without small words (and without `drop`); `don't` is `dont`."""
+    out = []
+    for w in re.findall(r"[a-z0-9][a-z0-9_.+-]*", str(text).lower().replace("'", "").replace("’", "")):
+        w = w.strip(".-_")
+        if w and w not in STOP and not (drop and w in drop):
+            out.append(stem(w))
+    return out
+
+
+def jaccard(a: set, b: set) -> float:
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def day(t: float) -> str:
+    return datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else "an unknown day"
+
+
+def when_text(when: dict) -> str:
+    """The conditions of a rule as one short line: `git push --force`, `edit db/migrations/*`, `git commit (branch main)`."""
+    if not when:
+        return ""
+    if when.get("tool") == "edit" or (when.get("path") and not when.get("cmd")):
+        base = f"edit {when.get('path', '')}".strip()
+    else:
+        base = " ".join(x for x in (when.get("cmd") or when.get("tool") or "", when.get("flag", ""), when.get("arg", "")) if x)
+    return (base + (f" (branch {when['branch']})" if when.get("branch") else "")).strip()
+
+
+# ---------------------------------------------------------------- stated
+
+def _act_when(reason: str, acts: list[dict]) -> dict:
+    """A rejection reason may refer to the act it rejected ("don't push without asking"): then the act's own words give the condition."""
+    low = set(re.findall(r"[a-z0-9_.*/-]+", reason.lower()))
+    for a in acts:
+        if a.get("tool") == "bash" and a.get("cmd") and all(w in low for w in a["cmd"].split()):
+            return {"cmd": a["cmd"]}
+        if a.get("tool") == "edit" and a.get("path") and (a["path"].rsplit("/", 1)[-1].lower() in low or a["path"].lower() in low):
+            return {"tool": "edit", "path": a["path"]}
+    return {}
+
+
+def _statements(events: list[Event]) -> list[dict]:
+    out = []
+    for e in events:
+        if e.kind == "said" and e.text:
+            found = [(s, False) for s in find(e.text)]
+        elif e.kind in ("rejected", "plan_rejected") and e.reason:
+            found = [(s, True) for s in find(e.reason, lenient=True)]
+        else:
+            continue
+        for s, from_reason in found:
+            when, action = s.when, s.action
+            if from_reason and not when and s.negative:
+                when = _act_when(s.text, e.acts)
+                action = "ask" if when else "tell"
+            strength = min(1.0, s.strength + 0.1) if from_reason else s.strength  # a reason typed while rejecting is strong evidence
+            out.append({"e": e, "s": s, "when": when, "action": action, "strength": strength, "words": set(tokens(s.text)), "topic": set(tokens(s.text, POLARITY))})
+    return out
+
+
+def _stable_id(origin: str, negative: bool, when: dict, words: set) -> str:
+    raw = json.dumps([origin, negative, when, sorted(words)], sort_keys=True)
+    return "g-" + hashlib.sha256(raw.encode()).hexdigest()[:10]
+
+
+def propose(events: list[Event]) -> list[Guidance]:
+    """Proposed guidance from what the person said and gave as reasons for rejecting, plus the acts they keep rejecting."""
+    return _propose(events)[0]
+
+
+def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
+    """`propose`, and for each proposal that says the opposite of an older statement: its id -> the id the older statement's rule has."""
+    events = sorted(events, key=lambda e: e.t)
+    clusters: list[list[dict]] = []
+    for st in _statements(events):
+        for c in clusters:
+            head = c[0]
+            if head["s"].negative == st["s"].negative and head["when"] == st["when"] and jaccard(head["words"], st["words"]) >= SAME_WORDS:
+                c.append(st)
+                break
+        else:
+            clusters.append([st])
+    # a later statement that says the opposite about the same thing replaces the older one, unless each was said in a project of its own
+    where = [None if any(EVERYWHERE.search(x["s"].text) for x in c) or not all(x["e"].project for x in c) else {x["e"].project for x in c} for c in clusters]
+    dropped: dict[int, int] = {}  # index of the replaced cluster -> index of the one that replaces it
+    for i, a in enumerate(clusters):
+        for j, b in enumerate(clusters):
+            if i == j or i in dropped or j in dropped or a[0]["s"].negative == b[0]["s"].negative:
+                continue
+            same = (a[0]["when"] and a[0]["when"] == b[0]["when"]) or jaccard(a[0]["topic"], b[0]["topic"]) >= SAME_TOPIC
+            apart = where[i] is not None and where[j] is not None and len(where[i]) == len(where[j]) == 1 and where[i] != where[j]
+            if same and not apart and a[-1]["e"].t < b[-1]["e"].t:
+                dropped[i] = j
+    out: list[tuple[tuple, Guidance]] = []
+    replaces: dict[str, str] = {}
+    for k, c in enumerate(clusters):
+        if k in dropped:
+            continue
+        gid = _stable_id("stated", c[0]["s"].negative, c[0]["when"], c[0]["words"])
+        c = [x for x in c if x["e"].prompted_by != gid]  # the answer to a pause this rule asked for is not evidence for it
+        if not c:
+            continue
+        evs = list(dict.fromkeys(x["e"].id for x in c))
+        projects = {x["e"].project for x in c if x["e"].project}  # a decision with no known project says nothing about where the rule holds
+        everywhere = any(EVERYWHERE.search(x["s"].text) for x in c)
+        scope = GLOBAL if len(projects) != 1 or everywhere else next(iter(projects))
+        name = "" if scope == GLOBAL else next((x["e"].project_name for x in c if x["e"].project_name), "")
+        last = max(c, key=lambda x: x["e"].t)
+        first_t = min(x["e"].t for x in c)
+        notes = [f"This replaced an older statement that said the opposite: \"{clusters[i][-1]['s'].text[:120]}\"." for i, j in dropped.items() if j == k]
+        if m := EXCEPTION.search(last["s"].text):
+            notes.append(f"It has an exception: \"{m.group(0).strip()}\".")
+        notes = list(dict.fromkeys(notes))
+        when = last["when"]
+        for i, j in dropped.items():
+            if j == k:
+                old = clusters[i]
+                replaces[gid] = _stable_id("stated", old[0]["s"].negative, old[0]["when"], old[0]["words"])
+        g = Guidance(id=gid, text=last["s"].text[:ev.MAX_TEXT], when=when,
+                     action="ask" if when and c[0]["s"].negative else "tell", scope=scope, scope_name=name, status="proposed", origin="stated", evidence=evs,
+                     count=len(evs), first=first_t, last=last["e"].t, note=" ".join(notes))
+        out.append(((-g.count, -max(x["strength"] for x in c), -g.last), g))
+    out.sort(key=lambda p: p[0])
+    return [g for _, g in out] + fitted(events), replaces
+
+
+# ---------------------------------------------------------------- fitted
+
+def _patterns(acts: list[dict]) -> dict[tuple, dict]:
+    """The act patterns of one call, each with the conditions that name it."""
+    found: dict[tuple, dict] = {}
+    for a in acts:
+        if a.get("tool") == "bash" and a.get("cmd"):
+            found[("cmd", a["cmd"])] = {"cmd": a["cmd"]}
+            for f in a.get("flags", []):
+                found[("flag", a["cmd"], f)] = {"cmd": a["cmd"], "flag": f}
+            if a.get("branch"):  # never the branch alone: that would pause every act on it
+                found[("branch", a["cmd"], a["branch"])] = {"cmd": a["cmd"], "branch": a["branch"]}
+        if a.get("tool") == "edit" and "/" in str(a.get("path", "")):
+            top = a["path"].split("/", 1)[0]
+            if top not in ("..", ".", ""):
+                found[("path", top)] = {"tool": "edit", "path": top + "/*"}
+    return found
+
+
+def fitted(events: list[Event]) -> list[Guidance]:
+    """Acts the person usually rejects at the prompt, from calls nothing of ours asked about (`prompted_by` empty)."""
+    rows = []  # (event, rejected?, patterns)
+    for e in events:
+        if e.kind in ("approved", "rejected") and not e.prompted_by and e.acts:
+            rows.append((e, e.kind == "rejected", _patterns(e.acts)))
+    by: dict[tuple, list[tuple[Event, bool]]] = defaultdict(list)
+    spec: dict[tuple, dict] = {}
+    for e, rej, pats in rows:
+        for key, when in pats.items():
+            by[key].append((e, rej))
+            spec[key] = when
+    good = {}
+    for key, decided in by.items():
+        n, rej = len(decided), sum(r for _, r in decided)
+        if n < MIN_DECISIONS or rej / n < MIN_REJECT_RATE:
+            continue
+        # leave each decision out in turn: the pattern must still be mostly rejected (only the rate is re-checked: with exactly 5 decisions a size test would always fail)
+        if all((rej - r) / (n - 1) >= MIN_REJECT_RATE for _, r in decided):
+            good[key] = (n, rej, decided)
+    out = []
+    for key, (n, rej, decided) in good.items():
+        if key[0] == "flag" and ("cmd", key[1]) in good:
+            continue  # the general pattern already says it
+        evs = [e for e, r in decided if r]
+        projects = {e.project for e in evs if e.project}
+        scope = next(iter(projects)) if len(projects) == 1 else GLOBAL
+        text = f"You usually reject `{when_text(spec[key])}`"
+        out.append(Guidance(id=_stable_id("fitted", True, spec[key], set()), text=text, when=spec[key], action="ask", scope=scope,
+                            scope_name=evs[0].project_name if scope != GLOBAL else "", status="proposed", origin="fitted", evidence=[e.id for e in evs], count=len(evs),
+                            first=min(e.t for e in evs), last=max(e.t for e in evs),
+                            note=f"You rejected it {rej} of the {n} times you were asked, and still at least 80% with any one of them left out."))
+    out.sort(key=lambda g: (-g.count, -g.last))
+    return out
+
+
+# ---------------------------------------------------------------- store
+
+def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[Guidance]:
+    """Put proposals into guidance.json. What the person did stays: status, their edits, the number. A rejected item never comes back, and an approved one
+    is never rewritten: new evidence only raises its count and last day. `replaces` (from `_propose`) names the older rule a proposal contradicts; if the person
+    approved that one, the proposal's note says so and approving the proposal retires it."""
+    def change(items: list[Guidance]) -> None:
+        for g in new:
+            old = next((o for o in items if o.id == g.id), None) or next(
+                (o for o in items if o.origin == g.origin == "stated" and o.when == g.when and o.action == g.action and set(o.evidence) & set(g.evidence)
+                 and jaccard(set(tokens(o.text)), set(tokens(g.text))) >= SAME_WORDS), None)
+            prev = next((o for o in items if o.id == (replaces or {}).get(g.id) and o.status == "approved"), None)
+            if prev:
+                g.retires = prev.n
+                g.note = f"This says the opposite of rule {prev.n}, which you approved: \"{prev.text[:120]}\". Approving this one retires rule {prev.n}. {g.note}".strip()
+            if old is None:
+                items.append(g)
+                continue
+            if old.status == "rejected":
+                continue
+            old.evidence = list(dict.fromkeys([*old.evidence, *g.evidence]))
+            old.count, old.first, old.last = max(old.count, g.count, len(old.evidence)), min(x for x in (old.first, g.first) if x) if (old.first and g.first) else (old.first or g.first), max(old.last, g.last)
+            if old.status != "approved" and not old.edited and old.origin != "taught":
+                old.text, old.when, old.action, old.scope, old.scope_name, old.note, old.retires = g.text, g.when, g.action, g.scope, g.scope_name, g.note, g.retires
+    return ev.update_guidance(change)
+
+
+def scan(again: bool, say) -> int:
+    """Read what is new in the sessions the person agreed to, add the events, propose guidance, tell what was found and the next step."""
+    try:
+        transcripts = importlib.import_module("playbook.transcripts")
+    except ImportError:
+        raise UserError("Reading sessions is not available in this version. Update playbook and try again.") from None
+    consent = transcripts.consent()
+    if not consent["agreed"]:
+        say("You have not agreed to read any sessions yet. Run `playbook connect` first.")
+        return 1
+    result = transcripts.read_new(again)
+    if transcripts.consent().get("gen") != consent.get("gen"):  # the agreement changed while the files were read: what was read under the old one is not stored
+        say("What you agreed to changed during the reading, so nothing was stored. Run `playbook scan` again.")
+        return 1
+    added = ev.add_events(result.events)
+    before = {g.id for g in ev.read_guidance()}
+    allowed = [e for e in ev.read_events() if e.project not in consent["excluded"]]
+    items = merge(*_propose(allowed))
+    waiting = [g for g in items if g.status == "proposed"]
+    fresh = [g for g in items if g.id not in before]
+    checks = list(getattr(result, "checks", []) or [])
+    if checks:
+        from . import store
+
+        store.add_checks(checks)
+    result.commit()
+    projects = getattr(result, "projects", None)
+    say(f"Read {getattr(result, 'files', 0)} session files{f' from {projects} projects' if projects else ''}: {added} new decisions.")
+    unknown = getattr(result, "unknown", 0)
+    if unknown:
+        say(f"{unknown} lines were in a shape this version does not know and were skipped.")
+    say(f"{len(fresh)} new rules proposed, {len(waiting)} waiting for you." if waiting else "Nothing to approve yet.")
+    if waiting:
+        say("Next: `playbook review` to go through them one at a time, or `playbook review --list` to see them all.")
+    return 0
+
+
+CUE = re.compile(r"\b(?:don'?t|do not|never|no|not|always|use|using|instead|only|prefer|keep|leave|stop|just|want|like|hate|should|must|need|rather|without|before|unless|avoid|hands off|"
+                 r"remember|again|every|each|wait|ask|first|as usual|like last time)\b", re.I)
+
+
+def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
+    """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
+    passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
+    used = {i for g in ev.read_guidance() for i in g.evidence}
+    with _locked(ev.remarks_path()):
+        seen = (set() if again else set(ev.read_json(ev.remarks_path(), {}).get("seen", []))) | set(done or [])
+        if done or again:
+            _write_unlocked(ev.remarks_path(), json.dumps({"seen": sorted(seen)}))
+    rows = []
+    for e in sorted(ev.read_events(), key=lambda e: e.t):
+        text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
+        if text and e.id not in used and e.id not in seen and len(text.split()) >= 4 and (e.kind != "said" or CUE.search(text.replace("\u2019", "'"))):
+            rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
+    given = rows[:max(1, min(int(limit), 100))]
+    return given, len(rows) - len(given)
+
+
+def suggest(text: str, ids: list[str]) -> tuple[Guidance, str]:
+    """Store a rule Claude worded from the person's own remarks, as a proposal; (the item, what happened: new, known or rejected)."""
+    text = " ".join(redact(text).split())[:ev.MAX_TEXT]
+    by_id = {e.id: e for e in ev.read_events()}
+    missing = [i for i in ids if i not in by_id]
+    if missing:
+        raise UserError(f"No stored remark has the id {', '.join(missing[:3])}. Pass the ids that `past_remarks` gave.")
+    evs = sorted((by_id[i] for i in dict.fromkeys(ids)), key=lambda e: e.t)
+    found = find(text)
+    s = found[0] if len(found) == 1 else None
+    words, projects = set(tokens(text)), {e.project for e in evs}
+    scope = next(iter(projects)) if len(projects) == 1 else GLOBAL
+    quote = f"You said on {day(evs[-1].t)}: \"{(evs[-1].text or evs[-1].reason)[:200]}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
+    g = Guidance(id=_stable_id("suggested", False, {}, words), text=text, when=s.when if s else {}, action=s.action if s else "tell", scope=scope, scope_name=evs[0].project_name if evs and scope != GLOBAL else "",
+                 origin="suggested", evidence=[e.id for e in evs], count=max(1, len(evs)), first=evs[0].t if evs else 0.0, last=evs[-1].t if evs else 0.0, note=quote)
+    state = ["new"]
+
+    def change(items):
+        same = next((o for o in items if o.id == g.id or (jaccard(set(tokens(o.text)), words) >= SAME_TOPIC and o.scope in (g.scope, GLOBAL))), None)
+        if same is None:
+            items.append(g)
+        else:
+            state[0] = "rejected" if same.status == "rejected" else "known"
+            g.id = same.id
+    items = ev.update_guidance(change)
+    return next(o for o in items if o.id == g.id), state[0]
+
+
+def proposed() -> list[Guidance]:
+    return sorted((g for g in ev.read_guidance() if g.status == "proposed"), key=lambda g: g.n)
+
+
+def effect(g: Guidance) -> str:
+    """Where a rule holds and what it does, in a few words."""
+    return f"{_scope_text(g)}; {_what_it_does(g)}"
+
+
+def _what_it_does(g: Guidance) -> str:
+    if g.action == "ask" and g.when:
+        return f"Claude Code will pause before: {when_text(g.when)}"
+    return "Claude is told this at the start of a session"
+
+
+def _said(g: Guidance, by_id: dict[str, Event]) -> str:
+    if g.origin == "fitted":
+        return g.note
+    if g.origin == "taught":
+        return f"you taught this on {day(g.first)}"
+    if g.origin == "suggested" and not g.evidence:
+        return "suggested by Claude"
+    projects = {by_id[i].project_name or by_id[i].project for i in g.evidence if i in by_id}
+    where = (f"in {', '.join(sorted(projects))}" if projects else "") if g.scope == GLOBAL else f"in {g.scope_name or 'one project'}"
+    if g.origin == "suggested":
+        return f"worded by Claude from what you said on {day(g.last)} {where}".strip()
+    times = "once" if g.count == 1 else f"{g.count} times"
+    return f"you said this {times}, last on {day(g.last)} {where}".strip()
+
+
+def _scope_text(g: Guidance) -> str:
+    return "everywhere" if g.scope == GLOBAL else f"only in {g.scope_name or 'one project'}"
+
+
+def listing(say) -> int:
+    items = [g for g in ev.read_guidance() if g.status in ("proposed", "approved")]
+    if not items:
+        say("Nothing proposed yet. Run `playbook scan` after some coding sessions.")
+        return 0
+    by_id = {e.id: e for e in ev.read_events()}
+    say("Coding rules (from your coding sessions):")
+    for title, status in (("Waiting for your decision", "proposed"), ("Approved", "approved")):
+        rows = sorted((g for g in items if g.status == status), key=lambda g: g.n)
+        if rows:
+            say(f"{title}:")
+        for g in rows:
+            say(f"  {g.n}. {g.text}   ({_said(g, by_id)}; {_scope_text(g)}; {_what_it_does(g)})")
+    say("Approve a coding rule with `playbook approve N`, reject it with `playbook reject N`.")
+    return 0
+
+
+def decide(numbers: list[int], status: str, say) -> int:
+    if status not in ev.STATUSES:
+        raise UserError(f"{status!r} is not a status. Use one of: {', '.join(ev.STATUSES)}.")
+    have = {g.n for g in ev.read_guidance()}
+    bad = [n for n in numbers if n not in have]
+    if bad:
+        say(f"No rule is numbered {', '.join(map(str, bad))}. Numbers in use: {', '.join(map(str, sorted(have))) or 'none yet (run `playbook scan`)'}. Nothing was changed.")
+        return 1
+
+    def change(items):
+        for g in items:
+            if g.n in numbers:
+                g.status = status
+        if status == "approved":  # a rule that says the opposite of an approved one retires it
+            retired = {g.retires for g in items if g.n in numbers and g.retires}
+            for g in items:
+                if g.n in retired and g.status == "approved" and g.n not in numbers:
+                    g.status = "rejected"
+    items = ev.update_guidance(change)
+    for g in sorted((g for g in items if g.n in numbers), key=lambda g: g.n):
+        if status == "approved":
+            say(f"Approved {g.n}: {g.text}\n   {_what_it_does(g)}; {_scope_text(g)}.")
+        else:
+            say(f"{'Rejected' if status == 'rejected' else 'Set to ' + status} {g.n}: {g.text}")
+    return 0
+
+
+def forget(number: int, say=print) -> int:
+    if number not in {g.n for g in ev.read_guidance()}:
+        say(f"No rule is numbered {number}. Nothing was changed.")
+        return 1
+    ev.forget(number)  # keeps a mark, so the next scan does not propose the rule again from the same remarks
+    say(f"Forgot {number}. If you say it again in a session, it can be proposed again.")
+    return 0
+
+
+def _origin_project(g: Guidance, by_id: dict[str, Event]) -> tuple[str, str]:
+    for i in g.evidence:
+        if i in by_id and by_id[i].project:
+            return by_id[i].project, by_id[i].project_name
+    return g.scope if g.scope != GLOBAL else "", g.scope_name
+
+
+QUIT = 2
+
+
+def review(ask, say) -> int:
+    """One proposed rule at a time: approve, edit, reject, scope, skip or quit (then it returns QUIT, so a caller can stop there too)."""
+    todo = proposed()
+    if not todo:
+        say("Nothing is waiting for you.")
+        return 0
+    by_id = {e.id: e for e in ev.read_events()}
+    for first in todo:
+        while True:
+            g = next((x for x in ev.read_guidance() if x.n == first.n), None)
+            if g is None or g.status != "proposed":
+                break
+            say(f"\n{g.n}. {g.text}\n   {_said(g, by_id)}; {_scope_text(g)}\n   {_what_it_does(g)}")
+            if g.note and g.origin != "fitted":
+                say(f"   {g.note}")
+            try:
+                answer = str(ask("approve [a], edit [e], reject [r], scope [s], skip [k] or quit [q]? ")).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = "q"
+            word = {"a": "approve", "e": "edit", "r": "reject", "s": "scope", "k": "skip", "q": "quit", "": "skip"}.get(answer, answer)
+            if word == "quit":
+                return QUIT
+            if word == "skip":
+                break
+            if word in ("approve", "reject"):
+                decide([g.n], "approved" if word == "approve" else "rejected", say)
+                break
+            if word == "edit":
+                _edit(g, ask, say)
+            elif word == "scope":
+                _scope(g, by_id, ask, say)
+            else:
+                say("Type a, e, r, s, k or q.")
+    return 0
+
+
+def _edit(g: Guidance, ask, say) -> None:
+    text = " ".join(redact(str(ask("New sentence (empty keeps it): "))).split())[:ev.MAX_TEXT]
+    keep = g.action
+    if g.action == "ask" and g.when:
+        keep = "ask" if str(ask(f"Keep the pause before {when_text(g.when)}? [y/n] ")).strip().lower().startswith("y") else "tell"
+
+    def change(items):
+        for x in items:
+            if x.n == g.n:
+                if text:
+                    x.text = text
+                x.action, x.edited = keep, True
+    ev.update_guidance(change)
+
+
+def _scope(g: Guidance, by_id: dict[str, Event], ask, say) -> None:
+    key, name = _origin_project(g, by_id)
+    if not key:
+        say("This rule has no project to limit it to.")
+        return
+    choice = str(ask(f"Apply it everywhere [e] or only in {name or 'this project'} [p]? ")).strip().lower()
+    if choice[:1] not in ("e", "p"):
+        say("Nothing changed.")
+        return
+
+    def change(items):
+        for x in items:
+            if x.n == g.n:
+                x.scope, x.scope_name, x.edited = (GLOBAL, "", True) if choice[:1] == "e" else (key, name, True)
+    ev.update_guidance(change)

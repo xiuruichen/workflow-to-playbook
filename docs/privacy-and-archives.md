@@ -1,4 +1,6 @@
-# Privacy, security and archives
+# Privacy, security and archives of the recording tools
+
+This page is about screen recordings. What playbook stores from Claude Code sessions is different: plain text files that are **not** encrypted, in one folder, which the tool never sends anywhere but whose approved rules and looked-up decisions Claude sees. See [how it works with Claude Code](claude-code.md#what-is-stored).
 
 ## What the software guarantees
 
