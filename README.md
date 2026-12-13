@@ -4,7 +4,7 @@ You tell Claude Code the same things again and again: use pnpm, never push to ma
 
 You log nothing by hand. Everything is stored on your computer, and no rule is used until you approve it.
 
-**Status: preview, not a beta (v0.3.0b3).** It does what it says, but it does not yet find most of what you repeat: in a trial on the public chat logs of 14 engineers, its rules covered 7 of 31 instructions that they typed again later (23%). The bar for a beta is half. On 6 made-up engineers, Claude Haiku answered 95% of questions about later situations the way the engineer would, and 68% without playbook. Nobody outside the project has used it. It works with Claude Code only. What was measured: [does it help?](docs/does-it-help.md)
+**Status: preview, not a beta (v0.3.0b3).** It does what it says, but it does not yet find most of what you repeat: in a trial on the public chat logs of 14 engineers, its rules covered 7 of 31 instructions that they typed again later (23%). The bar for a beta is half. On 6 made-up engineers that were also used for tuning, Claude Haiku answered 95% of questions about later situations the way the engineer would, and 68% without playbook. Nobody outside the project has used it. It works with Claude Code only. What was measured: [does it help?](docs/does-it-help.md)
 
 ## Install (about 2 minutes)
 
