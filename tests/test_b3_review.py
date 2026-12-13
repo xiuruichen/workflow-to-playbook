@@ -143,7 +143,7 @@ def test_a_batch_of_long_messages_fits_in_a_tool_answer():
     ev.add_events([Event(id=f"e{i:03}", t=float(i + 1), session="s", project=project_key("/work/x"), project_name="x", kind="said", text=(f"Message {i} is about the list. " * 60)[:1500]) for i in range(100)])
     seen, done = [], None
     while (got := mcp_server.past_remarks(done))["remarks"]:
-        assert sum(len(r["said"]) for r in got["remarks"]) <= 36000
+        assert sum(len(r["said"]) for r in got["remarks"]) <= 12000 or len(got["remarks"]) == 1
         done = [r["id"] for r in got["remarks"]]
         seen += done
     assert len(seen) == len(set(seen)) == 100

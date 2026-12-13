@@ -325,10 +325,10 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     return 0
 
 
-BATCH_CHARS = 36000  # Claude Code refuses a tool answer of more than 25,000 tokens
+BATCH_CHARS = 12000  # a reader of many messages at once leaves demands out
 
 
-def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
+def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
     used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and g.origin != "stated" and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
@@ -650,14 +650,14 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
                 dropped.append(n)
             else:
                 refused.append({"number": n, "why": "only a proposal that nobody approved, rejected, edited or taught can be dropped"})
-        for g in [g for g in items if _unchecked(g) and g.check != "checked" and (last or g.origin == "stated")][:40]:
+        for g in [g for g in items if _unchecked(g) and g.check != "checked" and (last or g.origin == "stated")][:80 if last else 40]:  # proposals that say the same can only be joined when they are seen together
             g.check = "offered"
     items = ev.update_guidance(change)
     by_id = {e.id: e for e in ev.read_events()}
     rows = []
     for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
-        more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 300) for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
+        more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 200) for i in g.evidence[-3:] if i in by_id] if g.origin == "suggested" else []
         rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "sessions": ev.spread(g, by_id)[0], "where": _scope_text(g)})
     return rows, dropped, refused
 
