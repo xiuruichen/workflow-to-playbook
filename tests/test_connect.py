@@ -80,7 +80,7 @@ def test_connect_builds_the_plugin_installs_it_agrees_and_scans(env):
     assert skill.startswith("---\nname: playbook\ndescription:") and "`consult`" in skill and "`judge`" in skill and "Never approve" in skill
     assert fake.calls == [f"plugin marketplace add {root}", "plugin install playbook@playbook-local --scope user", "mcp get playbook"]
     assert env.agreed == [] and env.scans == 1
-    assert "Restart Claude Code" in text and "playbook review" in text and "Found 3 decisions" in text
+    assert "restart Claude Code, then type `/playbook:learn`" in text and "playbook doctor" in text and "Found 3 decisions" in text
 
 
 def test_the_text_says_what_is_stored_lists_twelve_projects_and_the_30_day_limit(env):
@@ -215,7 +215,7 @@ def test_reconnect_keeps_earlier_exclusions_and_says_how_to_learn_more(env):
     env.consent.update(agreed=True, excluded=["k3"])
     code, text = go(env, Fake())
     assert code == 0 and env.agreed == ["k3"]
-    assert "/playbook:learn" in text and "playbook approve 1 3" in text
+    assert "/playbook:learn" in text and text.count("Next") == 1
 
 
 def test_a_left_out_project_comes_back_only_when_named(env):

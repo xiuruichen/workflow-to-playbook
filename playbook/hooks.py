@@ -147,7 +147,8 @@ def session_parts(items: list, project: str) -> tuple[str, list]:
         if len(keep) == len(lines):
             break
     out = [lines[i] for i in keep]
-    left = [g for i, g in enumerate(rules) if i not in set(keep)]
+    kept = set(keep)
+    left = [g for i, g in enumerate(rules) if i not in kept]
     if left:
         out.append(f"({len(left)} more: use the consult tool; one that fits a message is added to it)")
     return "\n".join([HEAD, *out, TAIL]), left
@@ -172,6 +173,24 @@ def _hint_due() -> bool:
     return True
 
 
+def _evidence(items: list) -> dict:
+    """Event id -> Event for the events the proposed rules cite, without parsing the thousands of others: each line starts with its id."""
+    want = {i for g in items if g.status == "proposed" and isinstance(g.evidence, list) for i in g.evidence if isinstance(i, str)}
+    out: dict = {}
+    try:
+        with open(events.events_path(), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith('{"id": "') and line[8:line.find('"', 8)] in want:
+                    try:
+                        e = events._load(events.Event, json.loads(line))
+                        out[e.id] = e
+                    except (ValueError, TypeError, AttributeError):
+                        continue
+    except OSError:
+        pass
+    return out
+
+
 def _repeat_line(items: list, project: str) -> str:
     """One line for the person about the proposal they repeated most and have not been told of twice; "" when none or one was shown in the last 12 hours."""
     path = home() / "repeats.json"
@@ -185,7 +204,7 @@ def _repeat_line(items: list, project: str) -> str:
     last = events._num(st.get("t"))
     if 0 <= now - last < REPEAT_EVERY:
         return ""
-    g = next((g for g in events.repeats(items) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
+    g = next((g for g in events.repeats(items, _evidence(items)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
     if g is None:
         return ""
     shown[str(g.n)] = events._num(shown.get(str(g.n))) + 1
@@ -344,10 +363,13 @@ def _late(data: dict) -> dict | None:
     query_text = str(data.get("prompt") or "")
     if not left or not query_text.strip():
         return None
-    from .coding import tokens  # only when something was left out: the import is the costly part
+    rules = events.approved(events.read_guidance(), _scope(str(data.get("cwd") or "")))  # withdrawn, rejected or out-of-scope rules are gone here
+    stems = lambda t: {w[:4] for w in re.findall(r"[a-z0-9]{4,}", str(t).lower())}  # noqa: E731
+    if not stems(query_text) & set().union(*(stems(g.text) for g in rules if g.id in left)):
+        return None  # no shared word at all: skip importing the matcher (the import is the costly part)
+    from .coding import tokens
 
     query = tokens(query_text)
-    rules = events.approved(events.read_guidance(), _scope(str(data.get("cwd") or "")))  # withdrawn, rejected or out-of-scope rules are gone here
     docs = [tokens(g.text) for g in rules]
     hits = sorted(((sc, g) for sc, g in zip(events.bm25(docs, query), rules) if g.id in left and _line(g.text) and events.enough(*sc[:2], query)), key=lambda x: -x[0][0])[:LATE_MAX]
     if not hits:

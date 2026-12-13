@@ -14,17 +14,20 @@ Only what you typed or chose yourself counts as a decision. Approvals that came 
 | You type | Where | What it does |
 |---|---|---|
 | `playbook rules` | Claude Code or terminal | Lists the rules with their numbers, where they hold and what they do |
-| `playbook approve 1 3`, `playbook reject 2` | Claude Code or terminal | Decides on those rules. In Claude Code type exactly this; a hook answers it and the model does not see it |
+| `playbook approve 1 3`, `playbook reject 2` | Claude Code or terminal | Decides on those rules. In Claude Code type exactly this; a hook answers it and the model does not see it. Claude Code puts "operation blocked by hook" in front of the answer: that is its own wording for any hook that answers a message, and the answer starts with "Done." |
 | `playbook review` | terminal | Shows one rule at a time: approve, edit, reject, limit to one project, skip |
 | `playbook teach "never force push"` | terminal | Adds an approved rule after showing how it was understood. It holds everywhere unless you add `--project FOLDER` |
 
 ## What Claude gets
 
-- **At the start of a session:** the approved rules that hold in this project, at most 1,500 characters. If some do not fit, Claude is told how many are left and that `consult` has them.
+- **At the start of a session:** the approved rules that hold in this project, at most 6,000 characters (Claude Code allows 10,000). Rules of this project come first, then rules for everywhere, the most often said and most recent first. The text tells Claude that these are standing instructions you approved, to follow without being asked again, and that what you say in the session comes first. Each rule is quoted text on one line, so odd characters in a rule cannot change the format. If some do not fit, Claude is told how many are left.
+- **When you type a message:** a rule that did not fit at the start is added to your message when its words match the message (the same matching `consult` uses). At most 3 rules per message, each at most once per session. When everything fitted, nothing is added. A small note per session (`note-*.json` in the store, only rule ids) remembers what was left out and added; notes older than 7 days are deleted.
 - **Before an action:** if a rule names one clear command, flag, branch or file, Claude Code shows its normal permission question with your rule as the reason. Example: with "never push to main" approved, `git push origin main` pauses and `git push origin my-branch` does not. Dry runs do not pause. A command with which Claude would approve or add rules itself (`playbook approve`, `playbook teach`) always pauses.
 - **When it asks:** the tool `consult` returns the approved rules that fit, at most 4 similar past decisions, and advice. A past decision is marked as a fact, not an instruction. A proposed rule can appear there only as something you said, marked as not confirmed.
 
 The pause is documented for Claude Code's default and automatic modes. In the modes that skip permission questions (`bypassPermissions`, `dontAsk`) do not count on it. With `claude -p` nobody can answer the question, so the action was refused when we tried it. A pause is a reminder, not a security control.
+
+**Told to you, not to Claude.** At the start of a session you may see one line from playbook (the hook field `systemMessage`; Claude does not get it). If a proposed rule was said in 2 or more sessions or on 2 or more days, it reads: `playbook: you have said this 3 times: "use pnpm, not npm". Type "playbook approve 7" to make it a rule, or "playbook reject 7".` One rule per start, each rule at most twice, at most one such line per 12 hours. When nothing repeats, you get the once-a-day line about proposals that wait for review.
 
 Hooks never allow or deny an action. If one fails, it prints nothing and Claude Code goes on.
 
@@ -39,7 +42,7 @@ All of it is in one folder, as plain text (`playbook data` prints the place). Te
 | `guidance.json` | The rules: text, status, where they hold, what they pause before |
 | `remarks.json`, `asked.jsonl` | Which remarks Claude has read; which pauses a rule caused |
 | `checks.jsonl`, `judgment.json`, `reviews.json` | [Training runs](training-runs.md) only |
-| `hooks.log`, `hint.json`, `scan.stamp` | Error types without content, and times |
+| `hooks.log`, `hint.json`, `repeats.json`, `note-*.json`, `scan.stamp` | Error types without content, and times |
 
 `playbook disconnect` removes the plugin, stops the reading and keeps your rules. `playbook data --delete` deletes all of these files; run `playbook disconnect` first if you also want the plugin gone. Your Claude Code sessions are never changed.
 

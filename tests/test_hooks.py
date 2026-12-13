@@ -97,7 +97,7 @@ def test_session_start_lists_project_rules_first_newest_first_and_cuts_whole_rul
     put([rule(f"x{i}", f"rule number {i} " + "w" * 150, last=100 + i) for i in range(60)])
     ctx = run_main(monkeypatch, capsys, "session-start", {"cwd": cwd})["hookSpecificOutput"]["additionalContext"]
     assert len(ctx) <= hooks.MAX_CONTEXT
-    assert "more: use the consult tool)" in ctx
+    assert "more: use the consult tool" in ctx
     assert not any("rule number" in l and not l.endswith("w" * 150 + '"') for l in ctx.splitlines())  # no rule is cut in the middle
 
 
