@@ -356,7 +356,7 @@ def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None)
 
 
 def repeated(most: int = 60, done: bool = False) -> list[dict]:
-    """Sentences the person typed in two or more sessions in the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
+    """Sentences the person typed in two or more sessions in the same or nearly the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
     so an interrupted reading loses nothing. A reader of hundreds of remarks misses them, counting does not."""
     found: dict[tuple, list[tuple[Event, str]]] = defaultdict(list)
     for e in sorted(ev.read_events(), key=lambda e: e.t):
@@ -366,10 +366,18 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
                 if len(part) <= 400 and len(set(key := tuple(tokens(part)))) >= 2:
                     found[key].append((e, part))
     rows = {}
-    for key, said in found.items():
+    groups: list[tuple[set, list[tuple]]] = []
+    for key in sorted(found, key=lambda k: (len(set(k)), k)):  # the shortest wording opens a group; a longer one joins when it holds nearly the same words
+        words = set(key)
+        home = next((g for g in groups if len(words) <= 12 and len(g[0] & words) >= 2 and jaccard(g[0], words) >= 0.6), None)
+        home[1].append(key) if home else groups.append((words, [key]))
+    for _, keys in groups:
+        said = sorted((x for k in keys for x in found[k]), key=lambda x: x[0].t)
+        key = keys[0]
         n = len({e.session for e, _ in said})
         if n >= 2:
-            rows[" ".join(key)] = {"said": said[-1][1], "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
+            ways = list(dict.fromkeys(found[k][-1][1] for k in keys))
+            rows[" ".join(key)] = {"said": said[-1][1], **({"also_said": [w for w in ways if w != said[-1][1]][:4]} if len(ways) > 1 else {}), "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
     with _locked(ev.remarks_path()):
         raw = ev.read_json(ev.remarks_path(), {})
         raw = raw if isinstance(raw, dict) else {}

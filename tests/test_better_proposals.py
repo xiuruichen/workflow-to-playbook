@@ -360,3 +360,10 @@ def test_a_ban_with_a_pause_is_shown_at_once():
     store(remark("a", text="never push to main"))
     g, _ = coding.suggest("Never push to main.", ["a"])
     assert g.action == "ask" and [x.n for x in coding.proposed()] == [g.n]
+
+
+def test_nearly_the_same_request_in_two_sessions_is_one_repeat():
+    store(remark("a", session="s1", text="update memory bank and commit"), remark("b", session="s2", day=1, text="update memory bank commit changes"), remark("c", session="s3", day=2, text="rename the login page"))
+    rows = coding.repeated()
+    assert len(rows) == 1 and rows[0]["sessions"] == 2 and set(rows[0]["remark_ids"]) == {"a", "b"}
+    assert {rows[0]["said"], *rows[0]["also_said"]} == {"update memory bank and commit", "update memory bank commit changes"}

@@ -94,9 +94,9 @@ SECOND_LOOK = ("All remarks are read. `to_check` are the proposals as the engine
                "one joins demands that could be approved apart, propose each as a rule of its own, only the first with its number in `replaces`. To drop one, pass its "
                "number in `not_rules`. A good one: do nothing. Then call `past_remarks` once more with `done_ids` as an empty list and `not_rules`.")
 
-REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same words; the program counted. What someone types again and again is usually a standing demand, "
+REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same or nearly the same words (`also_said`); the program counted. What someone types again and again is usually a standing demand, "
                  "also when it is short or worded as a task. Go through every one: if it says how the agent should work and no rule so far covers all of it, call `propose_rule` with a rule that keeps every part; if a rule "
-                 "covers it, propose that rule again in the same words with these `remark_ids`. Leave out greetings, approvals (\"continue\", \"yes\"), questions, pasted errors and wishes about the product. "
+                 "covers it, propose that rule again in the same words with these `remark_ids`. Keep every act that any of the wordings asks for. A task they ask for again and again needs its moment, taken from the remarks: \"When a piece of work is done, run the linter and tag the version\", not \"Run the linter\". Leave out greetings, approvals (\"continue\", \"yes\"), questions, pasted errors and wishes about the product. "
                  "Then call `past_remarks` again with `done_ids` as an empty list.")
 
 MEANING = "leave the run alone"
