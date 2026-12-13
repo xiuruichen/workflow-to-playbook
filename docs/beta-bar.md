@@ -19,6 +19,11 @@ How it is run:
 - Tuning uses made-up data and the first part only. If a check fails and the code is changed, the test is run again, and the number of runs is published with the result.
 - If any check fails, the release is called a preview, not a beta.
 
+## Changes to the test after it was written
+
+- **Check 3, a reason first.** The questions now ask the model for a short reason before each answer. It is the same for every arm (no rules, with playbook, true habits).
+- **Check 1, resuming.** The script stopped twice before it gave a result for check 1: once on a wrong import, once when the computer ran low on memory. A continued run keeps the rules that were already approved, it does not learn again.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
