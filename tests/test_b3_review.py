@@ -196,7 +196,7 @@ def test_flags_and_branches_that_mean_the_same_act():
     assert not fits({"cmd": "git push", "branch": "main"}, describe("Bash", {"command": "git push origin dev"}, "", "dev")[0])
 
 
-@pytest.mark.parametrize("text", ["PASS=hunter2hunter2", "pass=hunter2hunter2", "dbpass=hunter2hunter2", "oauth2Pass=hunter2hunter2", "the password for the on-prem db.example.com box is hunter2hunter2"])
+@pytest.mark.parametrize("text", ["PASS=hunter2hunter2", "pass=hunter2hunter2", "dbpass=hunter2hunter2", "pass = hunter2hunter2", "the password for the company's db/prod box is hunter2hunter2", "oauth2Pass=hunter2hunter2", "the password for the on-prem db.example.com box is hunter2hunter2"])
 def test_more_ways_to_write_a_password(text):
     from playbook.security import redact
 
