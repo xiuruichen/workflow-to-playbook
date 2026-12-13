@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -17,9 +18,12 @@ SAMPLE = json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo doctor
 
 
 def tilde(path) -> str:
-    p, h = str(path), str(Path.home())
-    if p.lower().startswith(h.lower()):
-        return "~" + p[len(h):]
+    p = Path(path)
+    try:
+        return "~/" + p.relative_to(Path.home()).as_posix()
+    except ValueError:
+        pass
+    p = str(path)
     return ".../" + Path(p).name  # outside the home folder: the whole path could name a person or a client, the last part is enough to find it
 
 
@@ -37,10 +41,13 @@ def claude_version() -> str | None:
 
 
 def _run_hook(python: str, h: Path) -> tuple[int, float, bytes, bytes]:
-    env = {**os.environ, "PLAYBOOK_HOME": str(h)}
-    t = time.perf_counter()
-    p = subprocess.run([python, "-m", "playbook.hooks", "pre-action"], input=SAMPLE.encode(), capture_output=True, env=env, timeout=30)
-    return p.returncode, (time.perf_counter() - t) * 1000, p.stdout, p.stderr
+    """One hook run on harmless input in a temporary store, so nothing is written to the real one."""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "sources.json").write_text('{"agreed": true}')
+        env = {**os.environ, "PLAYBOOK_HOME": tmp}
+        t = time.perf_counter()
+        p = subprocess.run([python, "-m", "playbook.hooks", "pre-action"], input=SAMPLE.encode(), capture_output=True, env=env, timeout=30)
+        return p.returncode, (time.perf_counter() - t) * 1000, p.stdout, p.stderr
 
 
 def _newest_session(root: Path) -> Path | None:
@@ -72,7 +79,7 @@ def _recognised(path: Path) -> bool:
 
 
 def doctor(say, claude_version_fn=None, run_hook=None) -> int:
-    bad = 0
+    bad, agreed = 0, False
 
     def line(ok: bool | None, what: str, detail: str = "", fix: str = "") -> None:
         nonlocal bad
@@ -87,15 +94,18 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
     cv = (claude_version_fn or claude_version)()
     line(bool(cv), "Claude Code", cv or ("not found" if cv is None else "did not answer to --version"), "Install it, or make sure `claude` runs in this terminal")
     try:
-        h.mkdir(parents=True, exist_ok=True)
-        probe = h / f".doctor-{os.getpid()}"
-        probe.write_text("x")
-        probe.unlink()
+        if not h.is_dir():
+            raise FileNotFoundError
+        tempfile.NamedTemporaryFile(dir=h).close()
         line(True, "store folder", f"{tilde(h)} is writable")
+    except FileNotFoundError:
+        line(False, "store folder", f"{tilde(h)} does not exist yet", "Run `playbook connect`")
     except OSError as exc:
         line(False, "store folder", f"{tilde(h)} cannot be written ({type(exc).__name__})", "Set PLAYBOOK_HOME to a folder you can write to")
     n_events = n_prop = n_appr = 0
     try:
+        if not h.is_dir():
+            raise StoreError("no store")
         n_events = len(events.read_events())
         items = events.read_guidance()
         n_prop, n_appr = sum(g.status == "proposed" for g in items), sum(g.status == "approved" for g in items)
@@ -105,7 +115,8 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
     try:
         from . import transcripts
 
-        c = transcripts.consent()
+        c = transcripts.consent() if h.is_dir() else {}
+        agreed = bool(c.get("agreed"))
         line(bool(c.get("agreed")), "consent", f"agreed, {len(c.get('excluded') or [])} project(s) left out" if c.get("agreed") else "not given yet", "Run `playbook connect`")
         root = transcripts.claude_dir()
     except Exception as exc:  # noqa: BLE001
@@ -115,10 +126,15 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
     hooks_json = plugin / "playbook" / "hooks" / "hooks.json"
     if hooks_json.is_file():
         try:
-            cmds = {e["command"] for evs in json.loads(hooks_json.read_text(encoding="utf-8"))["hooks"].values() for g in evs for e in g["hooks"]}
+            entries = [e for evs in json.loads(hooks_json.read_text(encoding="utf-8"))["hooks"].values() for g in evs for e in g["hooks"]]
+            cmds = {e["command"] for e in entries}
+            stores = {a[i + 1] for e in entries for a in [e.get("args") or []] for i, x in enumerate(a[:-1]) if x == "--home"}
+            want = {str(h.resolve())} if os.environ.get("PLAYBOOK_HOME") else set()
             missing = [c for c in cmds if not Path(c).exists()]
             python = next(iter(sorted(cmds)), python) if not missing else python
-            line(not missing, "plugin folder", f"{tilde(plugin)}, Python path exists" if not missing else "the Python it points to no longer exists", "Run `playbook connect` again")
+            problem = ("the Python it points to no longer exists" if missing else "it uses another Python than this one" if cmds != {sys.executable}
+                       else "it points to another store folder than this one" if {os.path.normcase(x) for x in stores} != {os.path.normcase(x) for x in want} else "")
+            line(not problem, "plugin folder", f"{tilde(plugin)}, same Python and store" if not problem else problem, "Run `playbook connect` again")
         except (OSError, ValueError, KeyError, TypeError):
             line(False, "plugin folder", "hooks.json cannot be read", "Run `playbook connect` again")
     else:
@@ -140,14 +156,16 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
     log = h / "hooks.log"
     if log.is_file():
         try:
-            last = [l for l in log.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+            last = [l for l in log.read_bytes()[-4000:].decode("utf-8", "replace").splitlines() if l.strip()]
         except OSError:
             last = []
         line(True if not last else None, "hook log", f"last entry: {last[-1][:120]}" if last else "empty", "Errors in hooks are ignored so Claude Code keeps working; run `playbook doctor` after the next one")
     else:
         line(True, "hook log", "no errors recorded")
-    newest = _newest_session(root)
-    if newest is None:
+    newest = _newest_session(root) if agreed else None
+    if not agreed:
+        line(None, "session files", "not read: no consent given", "Run `playbook connect`")
+    elif newest is None:
         line(None, "session files", "none found yet", "Use Claude Code once, then run this again")
     else:
         try:

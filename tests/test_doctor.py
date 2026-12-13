@@ -30,7 +30,7 @@ def healthy(env):
     events.update_guidance(lambda cur: cur.extend([events.Guidance(id="a", text="SECRET RULE TEXT", status="approved"), events.Guidance(id="b", text="other", status="proposed")]))
     hooks = env.home / "claude-plugin" / "playbook" / "hooks"
     hooks.mkdir(parents=True)
-    (hooks / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": sys.executable, "args": []}]}]}}))
+    (hooks / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": sys.executable, "args": ["-m", "playbook.hooks", "pre-action", "--home", str(env.home.resolve())]}]}]}}))
     (env.cfg / "settings.json").write_text(json.dumps({"enabledPlugins": {"playbook@playbook-local": True}}))
     d = env.cfg / "projects" / "-work-secret-client"
     d.mkdir(parents=True)
@@ -88,3 +88,17 @@ def test_the_real_hook_run_on_harmless_input_is_fast_enough(env, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parent.parent))
     code, ms, out, err = doctor._run_hook(sys.executable, env.home)
     assert (code, out, err) == (0, b"", b"") and ms < 2000
+
+
+def test_no_consent_means_no_session_reading_and_a_missing_store_is_not_created(env, tmp_path, monkeypatch):
+    """Doctor read session files without consent, created the store folder, and did not notice plugin files pointing at another store."""
+    healthy(env)
+    env.agreed = False
+    rc, text = run(env)
+    assert "session files: not read" in text and "newest session file" not in text
+    hooks = env.home / "claude-plugin/playbook/hooks/hooks.json"
+    hooks.write_text(hooks.read_text().replace("play home", "other store"))
+    assert "another store folder" in run(env)[1]
+    gone = tmp_path / "gone"
+    monkeypatch.setenv("PLAYBOOK_HOME", str(gone))
+    assert "does not exist" in run(env)[1] and not gone.exists()
