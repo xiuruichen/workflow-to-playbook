@@ -463,6 +463,23 @@ def _pause_from_one(text: str, example: str, also: set = frozenset()) -> tuple[d
     return when, ""
 
 
+def passage(text: str, about: str, most: int = 400) -> str:
+    """The part of a long message that is closest to a sentence, so that whoever sees the rule sees where it came from."""
+    text = " ".join(text.split())
+    if len(text) <= most:
+        return text
+    parts, want = re.split(r"(?<=[.!?;])\s+", text), set(tokens(about))
+    parts = [p[k:k + most] for p in parts for k in range(0, len(p), most)]
+    best = max(range(len(parts)), key=lambda i: len(want & set(tokens(parts[i]))))
+    a = b = best
+    while True:
+        grown = [(a - 1, b)] * (a > 0) + [(a, b + 1)] * (b + 1 < len(parts))
+        fit = next(((x, y) for x, y in grown if len(" ".join(parts[x:y + 1])) <= most), None)
+        if fit is None:
+            return " ".join(parts[a:b + 1])
+        a, b = fit
+
+
 def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: str | None = None, replaces: list[int] | None = None) -> tuple[Guidance, str]:
     """Store a rule Claude worded from the person's own remarks, as a proposal; (the item, what happened: new, known, widened or rejected).
     `everywhere`: True when it is a habit of the person, False when it is about this code base, None to follow where the remarks were said.
@@ -495,7 +512,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
         mine = (when, action)
         when, _ = pause_from_example(text, example)
         when, action = (when, "ask") if when else mine
-    quote = f"You said on {day(evs[-1].t)}: \"{(evs[-1].text or evs[-1].reason)[:200]}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
+    quote = f"You said on {day(evs[-1].t)}: \"{passage(evs[-1].text or evs[-1].reason, text, 200)}\"" if evs else "Claude suggested this; you did not say it in a session that was read."
     g = Guidance(id=_stable_id("suggested", False, {}, {" ".join(order)}), text=text, when=when, action=action, scope=scope, scope_name=evs[0].project_name if evs and scope != GLOBAL else "",
                  origin="suggested", evidence=[e.id for e in evs], count=max(1, len(evs)), first=evs[0].t if evs else 0.0, last=evs[-1].t if evs else 0.0, note=quote)
     state = ["new"]
@@ -584,8 +601,8 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
     rows = []
     for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
-        more = [" ".join((by_id[i].text or by_id[i].reason or "").split())[:200] for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
-        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": " ".join(((e.text or e.reason) if e else "").split())[:300]}), "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
+        more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 300) for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
+        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
     return rows, dropped, refused
 
 

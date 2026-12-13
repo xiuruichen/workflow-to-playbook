@@ -108,23 +108,10 @@ def learn(reader: str) -> None:
         done = [x["id"] for x in got["remarks"]]
 
 
-def passage(text: str, about: str, most: int = 400) -> str:
-    """The part of a long message that is closest to a sentence, so that a judge sees it."""
-    from playbook.coding import tokens
+def passage(*a, **k) -> str:
+    from playbook.coding import passage as f
 
-    text = " ".join(text.split())
-    if len(text) <= most:
-        return text
-    parts, want = re.split(r"(?<=[.!?;])\s+", text), set(tokens(about))
-    parts = [p[k:k + most] for p in parts for k in range(0, len(p), most)]
-    best = max(range(len(parts)), key=lambda i: len(want & set(tokens(parts[i]))))
-    a = b = best
-    while True:
-        grown = [(a - 1, b)] * (a > 0) + [(a, b + 1)] * (b + 1 < len(parts))
-        fit = next(((x, y) for x, y in grown if len(" ".join(parts[x:y + 1])) <= most), None)
-        if fit is None:
-            return " ".join(parts[a:b + 1])
-        a, b = fit
+    return f(*a, **k)
 
 
 def decide(model: str) -> tuple[list, list]:

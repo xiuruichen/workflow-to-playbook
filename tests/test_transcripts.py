@@ -615,3 +615,17 @@ def test_longer_excerpts_wait_for_a_new_agreement_and_then_replace_the_short_one
     tr.agree([])
     coding.scan(False, lambda *_: None)
     assert len(ev.read_events()) == 1 and len(ev.read_events()[0].text) > 500
+
+
+def test_the_person_and_the_second_look_see_the_part_of_a_long_message_a_rule_came_from(env):
+    from playbook import coding
+
+    s = Session(env)
+    s.say("The report has a header and a footer. " * 15 + "Commit after each step. " + "The page has a menu. " * 15)
+    s.write()
+    tr.agree([])
+    coding.scan(False, lambda *_: None)
+    g, _ = coding.suggest("Commit after each step.", [ev.read_events()[0].id], True)
+    assert "Commit after each step." in g.note
+    rows = coding.pattern_checks(True, None, last=True)[0]
+    assert any("Commit after each step." in r for x in rows for r in x.get("remarks", []))
