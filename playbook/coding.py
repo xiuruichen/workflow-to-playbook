@@ -262,7 +262,7 @@ def merge(new: list[Guidance], replaces: dict[str, str] | None = None) -> list[G
     return ev.update_guidance(change)
 
 
-def scan(again: bool, say) -> int:
+def scan(again: bool, say, budget_s: float | None = None) -> int:
     """Read what is new in the sessions the person agreed to, add the events, propose guidance, tell what was found and the next step."""
     try:
         transcripts = importlib.import_module("playbook.transcripts")
@@ -272,7 +272,7 @@ def scan(again: bool, say) -> int:
     if not consent["agreed"]:
         say("You have not agreed to read any sessions yet. Run `playbook connect` first.")
         return 1
-    result = transcripts.read_new(again)
+    result = transcripts.read_new(again, budget_s=budget_s) if budget_s is not None else transcripts.read_new(again)
     if transcripts.consent().get("gen") != consent.get("gen"):  # the agreement changed while the files were read: what was read under the old one is not stored
         say("What you agreed to changed during the reading, so nothing was stored. Run `playbook scan` again.")
         return 1

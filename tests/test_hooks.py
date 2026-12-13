@@ -149,7 +149,7 @@ def fake_scan(monkeypatch):
     tr = types.ModuleType("playbook.transcripts")
     tr.consent = lambda: {"agreed": True, "excluded": [], "files": {}}
     co = types.ModuleType("playbook.coding")
-    co.scan = lambda again, say: calls.append(again) or 0
+    co.scan = lambda again, say, budget_s=None: calls.append(again) or 0
     monkeypatch.setitem(sys.modules, "playbook.transcripts", tr)
     monkeypatch.setitem(sys.modules, "playbook.coding", co)
     import playbook

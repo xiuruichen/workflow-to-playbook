@@ -12,7 +12,9 @@ Nothing is printed to stdout except the protocol. Errors are one or two plain se
 
 from __future__ import annotations
 
+import os
 import sys
+from pathlib import PureWindowsPath
 from typing import Any
 
 from . import events as ev
@@ -86,7 +88,7 @@ def previous_for(run: str) -> dict | None:
 def advise(readouts, run=None, words=None, facts=None, previous=None, first_check=False, project="") -> dict:
     """The `judge` tool, without the protocol around it. Rules the engineer taught (`playbook teach`) come before the fitted ones and work alone, without a learned judgment."""
     data = store.read_judgment()
-    judgment = teach.with_taught(data["judgment"] if data else None, project)
+    judgment = teach.with_taught(data["judgment"] if data else None, project or os.getcwd())
     if judgment is None:
         raise UserError("No rules have been learned yet. Ask the engineer to run `playbook learn` and then `playbook review`.")
     used, note = None, None
@@ -245,9 +247,11 @@ def install_command(python: str | None = None) -> str:
     if any(ch in python for ch in '"$`'):
         raise UserError(f"The path of this Python ({python}) contains a quote, $ or backtick, which cannot be quoted safely for every shell. "
                         "Install playbook in a virtual environment with a plainer path and run this again.")
-    import os
-
     env = os.environ.get("PLAYBOOK_HOME")
+    if env:
+        env = os.path.expanduser(env)
+        if not env.startswith(("/", "\\")) and not PureWindowsPath(env).drive:
+            env = os.path.abspath(env)  # the server is started from other folders, where a relative store would be another one
     if env and any(ch in env for ch in '"$`'):
         raise UserError("PLAYBOOK_HOME contains a quote, $ or backtick, which cannot be quoted safely for every shell. Choose a plainer folder name.")
     # `--env` takes several values, so another option must stand between it and the name (else the name is read as one more variable: "Invalid environment

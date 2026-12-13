@@ -38,7 +38,7 @@ asked_path = lambda: _path("asked.jsonl")  # noqa: E731  one line per pause a ho
 def project_key(cwd: str) -> str:
     """A short stable key for a project folder (the same folder written with other slashes or, on Windows, in other case is the same project)."""
     p = str(cwd or "").replace("\\", "/").rstrip("/")
-    if len(p) > 1 and p[1] == ":":
+    if p.startswith("//") or (len(p) > 1 and p[1] == ":"):
         p = p.lower()
     return hashlib.sha256(p.encode()).hexdigest()[:12]
 
@@ -57,12 +57,14 @@ def repo(cwd: str) -> tuple[str, Path | None]:
         for folder in (start, *start.parents):
             git = folder / ".git"
             if git.is_file():
+                if folder in top and folder != start:
+                    return str(cwd), None
                 text = git.read_text(encoding="utf-8", errors="replace")[:1000].strip()
                 if not text.startswith("gitdir:"):
                     return str(folder), None
                 target = Path(text[7:].strip())
                 target = target if target.is_absolute() else folder / target
-                main = target.parent.parent.parent if target.parent.name == "worktrees" else folder
+                main = (target.parent.parent.parent if target.parent.parent.name == ".git" else target.parent.parent) if target.parent.name == "worktrees" else folder  # a bare repository has no .git folder
                 return str(main), (target if target.is_dir() else None)  # a missing git folder: the branch is unknown, never the parent's
             if git.is_dir():
                 return (str(cwd), None) if folder in top and folder != start else (str(folder), git)
@@ -134,12 +136,16 @@ def _load(cls, raw: dict):
 def read_events() -> list[Event]:
     path, out = events_path(), []
     if path.is_file():
-        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if line.strip():
+        with open(path, "rb") as f:
+            for n, raw in enumerate(f, 1):
+                if not raw.strip():
+                    continue
                 try:
-                    e = _load(Event, json.loads(line))
+                    e = _load(Event, json.loads(raw.decode("utf-8")))
                     if e.kind not in KINDS:
                         raise ValueError(f"kind {e.kind!r}")
+                except UnicodeDecodeError:
+                    raise StoreError(f"{path} line {n} is not UTF-8 text. Delete that line, or read the sessions again with `playbook scan --again`.") from None
                 except (ValueError, TypeError, AttributeError) as exc:
                     raise StoreError(f"{path} line {n} is not a valid event ({exc}). Delete that line, or read the sessions again with `playbook scan --again`.") from None
                 out.append(e)
@@ -158,28 +164,36 @@ def add_events(new: list[Event]) -> int:
     return len(fresh)
 
 
-def read_guidance() -> list[Guidance]:
+def _read_guidance() -> tuple[list[Guidance], int]:
     path = guidance_path()
     if not path.is_file():
-        return []
+        return [], 0
     try:
-        return [_load(Guidance, g) for g in json.loads(path.read_text(encoding="utf-8"))["guidance"]]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        items = [_load(Guidance, g) for g in data["guidance"]]
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise StoreError(f"{path} cannot be read ({exc}). Move it away and run `playbook scan` to propose the rules again.") from None
+    saved = data.get("next_n") if isinstance(data, dict) else 0
+    return items, saved - 1 if isinstance(saved, int) and not isinstance(saved, bool) and saved > 0 else 0
+
+
+def read_guidance() -> list[Guidance]:
+    return _read_guidance()[0]
 
 
 def update_guidance(change) -> list[Guidance]:
-    """Read, let `change(list)` edit it in place, write back, all under the lock."""
+    """Read, let `change(list)` edit it in place, write back, all under the lock. Numbers come from the saved high-water mark, so a dropped rule's number is never given again."""
     path = guidance_path()
     with _locked(path):
-        items = read_guidance()
+        items, top = _read_guidance()
+        top = max(top, max((g.n for g in items), default=0))
         change(items)
-        top = max((g.n for g in items), default=0)
+        top = max(top, max((g.n for g in items), default=0))
         for g in items:
             if not g.n:
                 top += 1
                 g.n = top
-        _write_unlocked(path, json.dumps({"version": 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
+        _write_unlocked(path, json.dumps({"version": 1, "next_n": top + 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
     return items
 
 

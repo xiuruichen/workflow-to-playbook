@@ -225,6 +225,9 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
         say(f"No project is named {', '.join(unknown + unknown2)}. The projects are: " + ", ".join(p.name for p in projects))
         return 1
     back |= {p.key for p in projects if _out(p, back)}  # letting a folder back in lets the folders inside it back in too
+    if transcripts.consent().get("damaged"):  # it also held which projects were left out: never guess that
+        say(f"The file that holds what you agreed to is damaged: {tilde(home() / 'sources.json')}. Delete it, then run `playbook connect` again and leave out with `--exclude` what you left out before. Nothing was read or installed.")
+        return 1
     kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
     skip |= kept
     say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects (the biggest are listed):")
