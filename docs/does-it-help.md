@@ -1,10 +1,38 @@
 # Does it help? What was measured, and what it does not show
 
-Two things were tested: rules about how you work with a coding agent (part A, new in v0.3.0b1) and rules about training runs (part B). Nearly all of it used made-up engineers. One real person's sessions were used for part A: those of the author. Nobody outside the project has tried it.
+Two things were tested: rules about how you work with a coding agent (part A) and rules about training runs (part B). Nearly all of it used made-up engineers. One real person's sessions were used for part A: those of the author. Nobody outside the project has tried it.
 
 # Part A: working rules from Claude Code sessions
 
-## A1. Does Claude decide more like the engineer?
+## A0. v0.3.0b2 against the bar for a beta
+
+The bar was written down before the tests: [beta-bar.md](beta-bar.md). These are the results of the first run. The 30 engineers of check 3 were set aside before any tuning. The sessions of check 2 were also used while the proposals were being improved (as the bar allows), so its 80% is optimistic.
+
+| # | Check | Bar | Result |
+|---|---|---|---|
+| 1 | Repeated instructions of one real person that an approved rule covers | at least 50% | **not measured**: the test was stopped before it gave a result |
+| 2 | Proposals a blind judge approves (real person, first part) | at least 75% | **8 of 10 (80%)**, met |
+| 3 | Right answers of Claude Haiku on 30 new made-up engineers | at least 85%, and 15 points above no rules | **92.1%, 15.3 points above** 76.9%, met, the second part narrowly |
+| 4 | Wrong pauses in that person's later sessions | at most 1 per 10 sessions | **not measured**, same reason |
+| 5 | Real Claude Code on Windows, macOS and Linux | all pass | met: in CI on all three systems with a scripted stand-in for the model, and on Windows with real models (A5) |
+| 6 | No serious open bug after an independent check, CI passes | none open | an independent check (by an AI agent) found none of high severity; the six smaller problems it reproduced are fixed |
+
+Because checks 1 and 4 have no result, v0.3.0b2 is a preview and not a beta. The prediction of choices, which the bar also wants published, was not measured again either: the last result is in A3.
+
+Rules were judged blind by Claude Haiku. More from the 30 made-up engineers (check 3 counts 471 of 480 questions; two readings by another model found the other 9 undecided by the habit):
+
+| Claude gets | Haiku 5.5 | Sonnet 5.5 |
+|---|---|---|
+| nothing about the engineer | 362 (76.9%) | 386 (82.0%) |
+| the rules playbook learned and the judge approved | **434 (92.1%)** | **437 (92.8%)** |
+| the engineer's true habits | 470 (99.8%) | 471 (100%) |
+
+- The judge approved 171 of 221 proposals (77%).
+- Of 150 later messages that repeat a habit, 87 (58%) were covered by a rule Claude had already been given. So about 4 in 10 repeats would still have to be said.
+- Pauses are rare: 30 of 268 commands that break a habit paused, and none of 270 harmless ones. Most habits are told to Claude as text only.
+- The numbers come from commit `8e248e9`. After it, the mistakes found by the independent check were fixed. One fix changed the pattern that removes secrets from what is read, and one added a pause when an agent edits the stored rules; how rules are proposed, chosen and given to Claude is the same. The run was not repeated.
+
+## A1. Does Claude decide more like the engineer? (v0.3.0b1)
 
 `scripts/coding_usefulness.py ask`: 20 made-up engineers with 6 habits each, stated in passing in otherwise ordinary messages. The tool reads the messages, every proposal from a message about a habit is approved, and Claude then answers 12 multiple-choice questions per engineer about later situations. One run per model. Right answers of 240:
 
@@ -18,7 +46,7 @@ Two things were tested: rules about how you work with a coding agent (part A, ne
 - The reading model also proposed rules that were not habits: 20 of 137 (Haiku) and 7 of 125 (Sonnet). Approving only the right ones was simulated here; in use, that is your job.
 - The messages, habits and questions were written by a language model, and each habit was stated at least once. A habit you never say is not found.
 
-## A2. Are the proposals right?
+## A2. Are the proposals right? (v0.3.0b1)
 
 | Test | Result |
 |---|---|
@@ -30,7 +58,7 @@ Before this release the word patterns did much worse on the messier messages (41
 
 Pauses: 120 made-up "never do X" rules were kept aside while the parser was written. 51 of them got a pause; the others are only told to Claude as text. The pause fired on 166 of 204 actions that broke the rule, and wrongly on 12 of 204 harmless ones, mostly dry runs. After fixing the causes, 48 rules got a pause: 154 of 192 breaking actions and 1 of 192 harmless ones. The second figure is optimistic, because it uses the same rules that showed the mistakes. A pause is a reminder, not a guard.
 
-## A3. One real person
+## A3. One real person (v0.3.0b1)
 
 The author's own sessions, read only on the author's computer; only totals are published. 24 projects, 914 session files, 37 days. The tool learned from the first 70% of the period and was compared with the rest.
 
@@ -45,12 +73,16 @@ Limits of this test: one person, who also built the tool. An AI assistant labell
 ## A4. Not tested
 
 - Whether engineers other than the author find the proposals useful, or keep reviewing them.
-- The installed plugin on macOS and Linux, and the pause as a person sees it in an interactive session (see A5).
+- The installed plugin with a real model on macOS and Linux (see A5).
 - Any coding agent other than Claude Code.
 
-## A5. One live trial
+## A5. Live trials
 
-After the release, the published version was installed on the author's Windows computer and tried in Claude Code 2.1.346, mostly by an AI agent that had the README and a list of steps. From the start of the install to connected took 2 minutes 23 seconds. `doctor` reported no problems. Claude listed the approved rules at the start of a session, `consult` returned them, `/playbook:learn` raised the number of proposals from 10 to 40, and approving a rule by chat message worked. With "never push to main" approved, `git push origin main` was stopped with the rule as the reason although the command had been allowed beforehand; a push to another branch was not stopped. All sessions were run with `claude -p`, where a pause ends in a refusal because nobody can answer it. Disconnecting left the list of plugins as it was before.
+**In CI, on Windows, macOS and Linux.** `scripts/live_claude_check.py` installs the real Claude Code program and the plugin, and puts a scripted stand-in in the place of the model, because CI has no account. It checks connecting, the rules at the start of a session, the pause before `git push origin main`, approving by chat message and disconnecting. It also opens an interactive session, sees the permission question with the rule in it, and answers yes and no. For "no" it only shows that the command did not run.
+
+**With real models, on one Windows computer (v0.3.0b2).** Made-up past sessions, the plugin loaded for the test sessions only, `claude -p`, Claude Haiku and Sonnet. Both named the approved rule at the start of a session, both were stopped before `git push origin main` with the rule as the reason, and both could push another branch. Approving by chat message worked. `/playbook:learn` (Sonnet) turned two remarks from different days into one clear rule. One mistake was found and fixed before the release: `consult` returned no project rules when Claude did not name the project folder, which it often leaves out.
+
+**With real models, the version before (v0.3.0b1).** The published version was installed on the author's Windows computer and tried in Claude Code 2.1.346, mostly by an AI agent that had the README and a list of steps. From the start of the install to connected took 2 minutes 23 seconds. `doctor` reported no problems. Claude listed the approved rules at the start of a session, `consult` returned them, `/playbook:learn` raised the number of proposals from 10 to 40, and approving a rule by chat message worked. With "never push to main" approved, `git push origin main` was stopped with the rule as the reason although the command had been allowed beforehand; a push to another branch was not stopped. All sessions were run with `claude -p`, where a pause ends in a refusal because nobody can answer it. Disconnecting left the list of plugins as it was before.
 
 # Part B: training runs
 

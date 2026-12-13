@@ -1,0 +1,338 @@
+"""Where a rule holds, merging of repeats, pauses from an example, order of proposals and `repeats`."""
+
+from __future__ import annotations
+
+import pytest
+
+from playbook import coding, mcp_server
+from playbook import events as ev
+from playbook.events import Event
+
+DAY = 86400.0
+T0 = 1_790_000_000.0
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYBOOK_HOME", str(tmp_path / "store"))
+
+
+def remark(i, project="p1", session="s1", day=0, text="a remark of the person about how to work"):
+    return Event(id=i, t=T0 + day * DAY, session=session, project=project, project_name="shop" if project == "p1" else "blog", kind="said", text=text)
+
+
+def store(*events):
+    ev.add_events(list(events))
+
+
+def only():
+    return ev.read_guidance()
+
+
+# ---- where a rule holds
+
+def test_everywhere_true_widens_and_false_or_missing_keeps_the_project():
+    store(remark("a"), remark("b"), remark("c"))
+    coding.suggest("Write dates as 2026-01-31 in notes.", ["a"], everywhere=True)
+    coding.suggest("Run the tests with pytest -q in the shop.", ["b"], everywhere=False)
+    coding.suggest("Keep the shop checkout code in one module.", ["c"])
+    assert [g.scope for g in only()] == [ev.GLOBAL, "p1", "p1"]
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, [], {}])
+def test_wrong_types_give_a_user_error(bad):
+    store(remark("a"))
+    with pytest.raises(mcp_server.UserError):
+        mcp_server.propose_rule("never rebase shared branches", ["a"], bad)
+    with pytest.raises(mcp_server.UserError):
+        mcp_server.propose_rule("never rebase shared branches", ["a"], None, [["nested"], bad])
+    with pytest.raises(mcp_server.UserError):
+        coding.suggest("never rebase shared branches", "a")
+    with pytest.raises(mcp_server.UserError):
+        coding.suggest(["x"], [])
+    assert only() == []
+
+
+# ---- merging
+
+def test_same_rule_again_adds_evidence_and_widens_a_proposal_from_another_project():
+    store(remark("a", day=0), remark("b", project="p2", session="s2", day=3))
+    first, _ = coding.suggest("Commit in small steps, one change each.", ["a"])
+    g, state = coding.suggest("Commit in small steps: one change each.", ["b"])
+    assert state == "widened" and len(only()) == 1
+    assert g.id == first.id and set(g.evidence) == {"a", "b"} and g.count == 2 and g.scope == ev.GLOBAL and g.last == T0 + 3 * DAY
+
+
+def test_same_project_again_stays_in_the_project_and_everywhere_true_widens():
+    store(remark("a"), remark("b", session="s2", day=1), remark("c", session="s3", day=2))
+    coding.suggest("Commit in small steps, one change each.", ["a"])
+    assert coding.suggest("Commit in small steps, one change each.", ["b"])[1] == "known" and only()[0].scope == "p1"
+    assert coding.suggest("Commit in small steps, one change each.", ["c"], everywhere=True)[1] == "widened" and only()[0].scope == ev.GLOBAL
+
+
+def test_an_approved_rule_is_never_changed():
+    store(remark("a"), remark("b", session="s2", day=2))
+    g, _ = coding.suggest("Never rebase shared branches.", ["a"])
+    coding.decide([g.n], "approved", lambda *_: None)
+    before = only()[0]
+    text, scope, when, action = before.text, before.scope, before.when, before.action
+    got, state = coding.suggest("Never rebase shared branches!", ["b"], example="git rebase main")
+    after = only()
+    assert len(after) == 1 and state == "known" and (after[0].text, after[0].scope, after[0].when, after[0].action) == (text, scope, when, action)
+    assert set(after[0].evidence) == {"a", "b"} and after[0].count == 2 and after[0].status == "approved"
+    got, state = coding.suggest("Never rebase shared branches!", ["b"], everywhere=True)  # wider than the approved one: a proposal of its own
+    assert state == "new" and got.scope == ev.GLOBAL and [x.status for x in only()] == ["approved", "proposed"] and only()[0].scope == scope
+
+
+def test_a_rejected_rule_does_not_come_back_not_even_widened():
+    store(remark("a"), remark("b", project="p2", session="s2"))
+    g, _ = coding.suggest("Never rebase shared branches.", ["a"])
+    coding.decide([g.n], "rejected", lambda *_: None)
+    assert coding.suggest("Never rebase shared branches.", ["b"], everywhere=True)[1] == "rejected"
+    assert [x.status for x in only()] == ["rejected"]
+    out = mcp_server.propose_rule("Never rebase shared branches.", ["b"])
+    assert out["stored"] is None and out["status"] == "rejected"
+
+
+def test_a_forgotten_rule_is_not_proposed_again_from_its_remark():
+    store(remark("a"))
+    g, _ = coding.suggest("Never rebase shared branches.", ["a"])
+    ev.forget(g.n)
+    assert coding.suggest("Do not rebase on shared branches at all.", ["a"])[1] == "rejected"
+
+
+@pytest.mark.parametrize("a,b", [("Always rebase before merging.", "Never rebase before merging."), ("Use pytest instead of unittest.", "Use unittest instead of pytest."),
+                                 ("Always add type hints to new functions.", "Never add type hints to new functions."), ("Enable the linter on save.", "Disable the linter on save.")])
+def test_opposite_meaning_is_not_merged(a, b):
+    store(remark("a"), remark("b", session="s2", day=1))
+    coding.suggest(a, ["a"])
+    coding.suggest(b, ["b"])
+    assert len(only()) == 2
+
+
+def test_a_rule_approved_in_another_project_does_not_swallow_a_new_proposal_for_this_one():
+    store(remark("a"), remark("b", project="p2", session="s2"))
+    g, _ = coding.suggest("Commit in small steps, one change each.", ["a"])
+    coding.decide([g.n], "approved", lambda *_: None)
+    got, state = coding.suggest("Commit in small steps, one change each.", ["b"])
+    assert state == "new" and got.scope == "p2" and len(only()) == 2
+
+
+# ---- the pause from an example
+
+@pytest.mark.parametrize("text,example,when", [
+    ("Never force-push.", "git push --force origin main", {"cmd": "git push", "flag": "--force"}),
+    ("Never force-push, it rewrites history.", "git push -f origin feature", {"cmd": "git push", "flag": "--force"}),
+    ("Never push to main.", "git push origin main", {"cmd": "git push", "branch": "main"}),
+    ("Ask me before running terraform apply.", "terraform apply -auto-approve", {"cmd": "terraform apply"}),
+    ("Never edit the migrations by hand.", "edit db/migrations/001_init.sql", {"tool": "edit", "path": "db/migrations/*"}),
+    ("Never edit package-lock.json.", "edit web/package-lock.json", {"tool": "edit", "path": "package-lock.json"}),
+])
+def test_example_gives_the_narrowest_pause(text, example, when):
+    assert coding.pause_from_example(text, example) == (when, "")
+
+
+@pytest.mark.parametrize("text,example", [
+    ("Never force-push.", "git push origin main"),  # the example is not what the rule forbids
+    ("Never force-push.", "git push --force origin main | tee log"),  # a pipeline
+    ("Never force-push.", "git push --force origin main && rm -rf build"),
+    ("Never force-push.", "rm -rf build"),  # unrelated to the rule
+    ("Never push to prod.", "git push origin main"),  # the rule says more than the example shows
+    ("Never push to main.", "git push origin dev"),
+    ("Never push to main unless I say so.", "git push origin main"),  # an exception
+    ("Always use pytest -q.", "pytest -q"),  # not a prohibition
+    ("Never rm -rf anything.", "rm -rf build"),  # two short flags together
+    ("Never edit package-lock.json.", "edit README.md"),
+    ("Never commit .env.", "edit .env"),  # the rule is not about editing
+    ("Never edit the migrations.", "edit ../outside/migrations/x.sql"),
+    ("Never edit the migrations.", "edit /etc/migrations/x.sql"),
+    ("Never force-push.", "git push --force https://user:hunter2secret@host.io/a.git"),  # a secret
+    ("Never force-push.", "git push --force --password hunter2secret"),
+    ("Never force-push.", ""),
+    ("Never force-push.", "x" * 600),
+])
+def test_example_that_does_not_fit_gives_no_pause(text, example):
+    assert coding.pause_from_example(text, example)[0] == {}
+
+
+def test_a_proposal_with_an_example_pauses_and_shows_what_it_pauses():
+    store(remark("a"))
+    out = mcp_server.propose_rule("Never force-push.", ["a"], True, "git push --force origin main")
+    g = only()[0]
+    assert (g.action, g.when, g.status) == ("ask", {"cmd": "git push", "flag": "--force"}, "proposed") and out["pauses_before"] == "git push --force"
+    lines = []
+    coding.listing(lines.append)
+    assert any("pause before: git push --force" in x for x in lines)
+    assert "pause_ignored" not in out
+
+
+def test_a_bad_example_leaves_a_plain_tell_and_says_why():
+    store(remark("a"))
+    out = mcp_server.propose_rule("Write dates as 2026-01-31 in notes.", ["a"], None, "rm -rf build")
+    g = only()[0]
+    assert (g.action, g.when) == ("tell", {}) and out["pauses_before"] == "" and out["pause_ignored"]
+
+
+def test_the_example_is_never_stored():
+    store(remark("a"))
+    mcp_server.propose_rule("Never force-push.", ["a"], None, "git push --force https://user:hunter2secret@host.io/a.git")
+    assert "hunter2secret" not in ev.guidance_path().read_text(encoding="utf-8")
+
+
+def test_an_example_does_not_replace_the_pause_the_sentence_already_gives():
+    store(remark("a"))
+    g, _ = coding.suggest("Never push to main.", ["a"], example="git push --force origin dev")
+    assert g.when.get("cmd") == "git push" and g.when.get("branch") == "main" or g.when == {}
+
+
+# ---- order and repeats
+
+def test_proposed_is_strongest_first_and_numbers_do_not_change():
+    store(remark("w1", session="a", day=0), remark("s1", session="b", day=1), remark("s2", session="c", day=2), remark("s3", session="d", day=3), remark("m1", session="e", day=9), remark("m2", session="e", day=9))
+    coding.suggest("Weak one: ask me before deleting branches.", ["w1"])
+    coding.suggest("Strong one: never amend pushed commits.", ["s1", "s2", "s3"])
+    coding.suggest("Middle one: keep replies short.", ["m1", "m2"])
+    assert [g.n for g in coding.proposed()] == [2, 3, 1]
+    assert [g.n for g in only()] == [1, 2, 3]
+    lines = []
+    coding.listing(lines.append)
+    nums = [int(x.split(".")[0]) for x in lines if x.startswith("  ") and x.strip()[0].isdigit()]
+    assert nums == [2, 3, 1]
+
+
+def test_repeats_needs_two_days_or_two_sessions_and_only_proposals():
+    store(remark("a", session="s1", day=0), remark("b", session="s1", day=0), remark("c", session="s1", day=0), remark("d", session="s2", day=0), remark("e", session="s3", day=1), remark("f", session="s3", day=5))
+    coding.suggest("Never amend pushed commits.", ["a", "b"])  # one session, one day
+    coding.suggest("Keep replies short and plain.", ["c", "d"])  # two sessions
+    coding.suggest("Ask me before deleting branches.", ["e", "f"])  # two days
+    approved, _ = coding.suggest("Never rebase shared branches.", ["a", "e"])
+    coding.decide([approved.n], "approved", lambda *_: None)
+    got = coding.repeats(ev.read_guidance())
+    assert {g.text for g in got} == {"Keep replies short and plain.", "Ask me before deleting branches."}
+    assert coding.repeats([]) == [] and ev.repeats(ev.read_guidance(), {}) == []
+
+
+def test_repeats_is_importable_without_the_heavy_modules():
+    import subprocess
+    import sys
+
+    code = "import sys, playbook.events as e; assert callable(e.repeats); assert 'playbook.coding' not in sys.modules and 'playbook.stated' not in sys.modules"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def test_the_tool_answer_has_what_the_skill_shows():
+    store(remark("a", session="s1", day=0), remark("b", session="s2", day=2))
+    out = mcp_server.propose_rule("Never amend pushed commits.", ["a", "b"], False)
+    assert (out["said"], out["sessions"], out["days"], out["where"]) == (2, 2, 2, "only in shop")
+
+
+# ---- the reader checks word-pattern proposals
+
+def pattern(i="w1", text="never push to main", n=1):
+    store(remark(i, text=text))
+    coding.merge(coding.propose(ev.read_events()))
+    return only()[0]
+
+
+def test_to_check_lists_unchecked_pattern_proposals_until_the_batch_is_done():
+    g = pattern()
+    got = mcp_server.past_remarks()
+    assert [r["number"] for r in got["to_check"]] == [g.n] and got["to_check"][0]["remark"]
+    assert [r["number"] for r in mcp_server.past_remarks()["to_check"]] == [g.n], "given again until the reader says it is done"
+    assert "to_check" not in mcp_server.past_remarks([])
+
+
+def test_not_rules_drops_only_untouched_pattern_proposals():
+    a = pattern("w1", "never push to main")
+    store(remark("w2", text="never force push"))
+    coding.merge(coding.propose(ev.read_events()))
+    b = [g for g in only() if g.n != a.n][0]
+    coding.decide([b.n], "approved", lambda *_: None)
+    t = ev.Guidance(id="t", text="taught", origin="taught", status="approved")
+    ev.update_guidance(lambda items: items.append(t))
+    got = mcp_server.past_remarks(None, False, [a.n, b.n, 99, 3])
+    assert got["dropped"] == [a.n] and {x["number"] for x in got["not_dropped"]} == {b.n, 99, 3}
+    assert {g.n: g.status for g in only() if g.n in (a.n, b.n)} == {a.n: "dropped", b.n: "approved"}
+    assert coding.proposed() == []
+    lines = []
+    coding.listing(lines.append)
+    assert not any("never push to main" in x for x in lines)
+    coding.listing(lines.append, True)
+    assert any("never push to main" in x for x in lines)
+    coding.merge(coding.propose(ev.read_events()))  # a later scan does not bring it back
+    assert coding.proposed() == [] and len(only()) == 3
+
+
+def test_an_edited_proposal_cannot_be_dropped_and_wrong_types_are_errors():
+    g = pattern()
+    ev.update_guidance(lambda items: setattr(items[0], "edited", True))
+    assert mcp_server.past_remarks(None, False, [g.n])["not_dropped"][0]["number"] == g.n and only()[0].status == "proposed"
+    for bad in ("1", [True], ["1"], 1, [1.5]):
+        with pytest.raises(mcp_server.UserError):
+            mcp_server.past_remarks(None, False, bad)
+
+
+def test_rewording_with_the_same_remarks_replaces_the_pattern_proposal():
+    g = pattern("w1", "never push to main, it breaks the build")
+    out = mcp_server.propose_rule("Do not push to main without asking me.", ["w1"], True)
+    assert len(only()) == 1 and only()[0].n == g.n and only()[0].origin == "suggested" and only()[0].text.startswith("Do not push") and out["stored"] == g.n
+    coding.merge(coding.propose(ev.read_events()))  # the scan does not undo the rewording
+    assert only()[0].text.startswith("Do not push") and len(only()) == 1
+
+
+def test_rewording_never_touches_an_approved_pattern_rule():
+    g = pattern()
+    coding.decide([g.n], "approved", lambda *_: None)
+    mcp_server.propose_rule("Do not push to main without asking me.", ["w1"])
+    assert only()[0].text == "never push to main" and only()[0].status == "approved"
+
+
+def test_the_reader_gets_the_ids_and_one_clean_rule_replaces_several_raw_ones():
+    from playbook import mcp_server
+
+    evs = [ev.Event(id=f"s{i}#0", t=1_790_000_000.0 + i * 90_000, session=f"s{i}", project="p1", project_name="shop", kind="said", text=t)
+           for i, t in enumerate(["ALWAYS use the short format when you write to me", "from now on always use the short format for text you write to me pls"])]
+    ev.add_events(evs)
+    ev.update_guidance(lambda items: items.extend(ev.Guidance(id=f"g-{i}", text=e.text, when={}, action="tell", scope="p1", scope_name="shop", origin="stated", evidence=[e.id], count=1, first=e.t, last=e.t)
+                                                  for i, e in enumerate(evs)))
+    raw = mcp_server.past_remarks()["to_check"]
+    assert {i for r in raw for i in r["remark_ids"]} == {e.id for e in evs}
+    out = mcp_server.propose_rule("Use the short format in every text written to the engineer.", raw[0]["remark_ids"], True, None, [r["number"] for r in raw])
+    live = [g for g in ev.read_guidance() if g.status == "proposed"]
+    assert len(live) == 1 and live[0].n == out["stored"] and live[0].scope == ev.GLOBAL and set(live[0].evidence) == {e.id for e in evs}
+
+
+def test_replaces_never_touches_what_the_person_decided():
+    from playbook import mcp_server
+
+    e = ev.Event(id="s1#0", t=1_790_000_000.0, session="s1", project="p1", project_name="shop", kind="said", text="always use pnpm here")
+    ev.add_events([e])
+    ev.update_guidance(lambda items: items.append(ev.Guidance(id="g-1", text="always use pnpm here", when={}, action="tell", scope="p1", scope_name="shop", status="approved", origin="stated", evidence=[e.id], count=1, first=e.t, last=e.t)))
+    n = ev.read_guidance()[0].n
+    mcp_server.propose_rule("Write tests before the code.", [], True, None, [n])
+    g = next(g for g in ev.read_guidance() if g.n == n)
+    assert g.status == "approved" and g.text == "always use pnpm here"
+
+
+def test_a_rule_that_names_two_commands_pauses_both():
+    from playbook.actions import describe, fits
+
+    when, _ = coding.pause_from_example("Do not commit or push; leave finished changes uncommitted in the working tree.", ["git commit -m x", "git push origin main"])
+    hit = lambda c: any(fits(when, a) for a in describe("Bash", {"command": c}))  # noqa: E731
+    assert hit("git commit -am 'x'") and hit("npm test && git push") and not hit("git status") and not hit("git add -A")
+    assert coding.when_text(when) == "git commit or git push"
+
+
+@pytest.mark.parametrize("rule, examples", [
+    ("Do not commit secrets or push to main.", ["git commit -m x", "git push origin main"]),  # says more than every commit
+    ("Use sed and perl freely.", ["sed -i x", "perl -i x"]),
+])
+def test_several_examples_do_not_make_a_pause_wider_than_the_rule(rule, examples):
+    when, _ = coding.pause_from_example(rule, examples)
+    assert "git commit" not in coding.when_text(when) and "sed" not in coding.when_text(when)
+
+
+def test_an_ending_with_two_dots_covers_every_such_file():
+    from playbook.actions import fits
+
+    assert fits({"tool": "edit", "path": ".gen.go"}, {"tool": "edit", "path": "api/routes.gen.go"}) and not fits({"tool": "edit", "path": ".env"}, {"tool": "edit", "path": "shop.env"})

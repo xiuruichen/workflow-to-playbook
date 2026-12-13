@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 def _number(text: str) -> int:
@@ -29,7 +30,7 @@ def add_parsers(sub) -> None:
     te.add_argument("--yes", action="store_true", help="approve it as read, without asking")
     te.add_argument("--project", type=Path, help="only for this project folder (default: everywhere)")
     sub.add_parser("doctor", help="check that Claude Code, the plugin, the hooks and the stored files work; prints nothing private")
-    sub.add_parser("rules", help="list the rules from your coding sessions with their numbers")
+    sub.add_parser("rules", help="list the rules from your coding sessions with their numbers").add_argument("--all", action="store_true", help="also show proposals judged not to be working rules")
     for name in ("approve", "reject"):
         p = sub.add_parser(name, help=f"{name} proposed rules by the number `playbook review` shows")
         p.add_argument("numbers", type=_number, nargs="+")
@@ -55,7 +56,20 @@ def run(args, ask=input, say=print) -> int:
     if args.cmd == "teach":
         from . import teach
 
-        return teach.teach(" ".join(args.text), args.yes, args.project, ask, say)
+        project = str(args.project or "")
+        if project and not os.path.isdir(os.path.expanduser(project)):  # a name as `playbook connect` lists it, or a mistake
+            from . import transcripts
+
+            known = transcripts.projects()
+            named = [p for p in known if project.lower().replace("\\", "/") in (p.name.lower(), p.cwd.lower().replace("\\", "/"))]
+            if len(named) != 1:
+                say(f"No folder or project is called {project}." if not named else f"{len(named)} projects are called {project}: give the folder.")
+                if known and not named:
+                    say(f"The projects are: {', '.join(sorted({p.name for p in known}))}.")
+                say("Nothing was stored.")
+                return 1
+            project = named[0].cwd
+        return teach.teach(" ".join(args.text), args.yes, project or None, ask, say)
     if args.cmd == "doctor":
         from . import doctor
 
@@ -63,7 +77,7 @@ def run(args, ask=input, say=print) -> int:
     if args.cmd == "rules":
         from . import coding
 
-        return coding.listing(say)
+        return coding.listing(say, bool(getattr(args, "all", False)))
     if args.cmd in ("approve", "reject"):
         from . import coding
 

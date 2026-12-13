@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import time
+from collections import Counter
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -19,6 +22,7 @@ from .base import StoreError, _locked, _path, _write_unlocked
 
 KINDS = ("said", "approved", "rejected", "answered", "plan_approved", "plan_rejected", "interrupted")
 STATUSES = ("proposed", "approved", "rejected")
+DROPPED = "dropped"  # a proposal the reader found not to be a working rule: out of sight, not rejected by the person, not offered again unchanged
 ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
 MAX_TEXT = 300
 GLOBAL = "*"
@@ -53,12 +57,14 @@ def repo(cwd: str) -> tuple[str, Path | None]:
         for folder in (start, *start.parents):
             git = folder / ".git"
             if git.is_file():
+                if folder in top and folder != start:
+                    return str(cwd), None
                 text = git.read_text(encoding="utf-8", errors="replace")[:1000].strip()
                 if not text.startswith("gitdir:"):
                     return str(folder), None
                 target = Path(text[7:].strip())
                 target = target if target.is_absolute() else folder / target
-                main = target.parent.parent.parent if target.parent.name == "worktrees" else folder
+                main = (target.parent.parent.parent if target.parent.parent.name == ".git" else target.parent.parent) if target.parent.name == "worktrees" else folder  # a bare repository has no .git folder
                 return str(main), (target if target.is_dir() else None)  # a missing git folder: the branch is unknown, never the parent's
             if git.is_dir():
                 return (str(cwd), None) if folder in top and folder != start else (str(folder), git)
@@ -118,6 +124,7 @@ class Guidance:
     edited: bool = False
     n: int = 0  # the number a person types to approve it; given once by update_guidance and never reused
     retires: int = 0  # number of the approved rule this one contradicts; approving this one rejects that one
+    check: str = ""  # a word-pattern proposal and the reader: "" not looked at, "offered" given to Claude to judge, "checked" judged
     note: str = ""  # for a person: why it is proposed, or how well it held on decisions left out
 
 
@@ -129,14 +136,22 @@ def _load(cls, raw: dict):
 def read_events() -> list[Event]:
     path, out = events_path(), []
     if path.is_file():
-        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if line.strip():
+        with open(path, "rb") as f:
+            for n, raw in enumerate(f, 1):
+                if not raw.strip():
+                    continue
                 try:
-                    e = _load(Event, json.loads(line))
+                    e = _load(Event, json.loads(raw.decode("utf-8")))
                     if e.kind not in KINDS:
                         raise ValueError(f"kind {e.kind!r}")
+                except UnicodeDecodeError:
+                    if not raw.endswith(b"\n"):
+                        break  # a last line cut off half way: what came before it is sound
+                    raise StoreError(f"{path} line {n} is not UTF-8 text. Delete that line, then run `playbook scan --again`.") from None
                 except (ValueError, TypeError, AttributeError) as exc:
-                    raise StoreError(f"{path} line {n} is not a valid event ({exc}). Delete that line, or read the sessions again with `playbook scan --again`.") from None
+                    if not raw.endswith(b"\n"):
+                        break
+                    raise StoreError(f"{path} line {n} is not a valid event ({exc}). Delete that line, then run `playbook scan --again`.") from None
                 out.append(e)
     return out
 
@@ -148,34 +163,71 @@ def add_events(new: list[Event]) -> int:
         have = {e.id for e in read_events()}
         fresh = list({e.id: e for e in new if e.id not in have}.values())
         if fresh:
-            old = path.read_text(encoding="utf-8") if path.is_file() else ""
-            _write_unlocked(path, old + "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in fresh))
+            old = path.read_bytes() if path.is_file() else b""
+            if old and not old.endswith(b"\n"):
+                cut = old.rfind(b"\n") + 1
+                try:
+                    json.loads(old[cut:].decode("utf-8"))
+                    old += b"\n"
+                except ValueError:
+                    old = old[:cut]  # read_events left this half line out too
+            _write_unlocked(path, old.decode("utf-8") + "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in fresh))
     return len(fresh)
 
 
-def read_guidance() -> list[Guidance]:
+def _read_guidance() -> tuple[list[Guidance], int]:
     path = guidance_path()
     if not path.is_file():
-        return []
+        return [], 0
     try:
-        return [_load(Guidance, g) for g in json.loads(path.read_text(encoding="utf-8"))["guidance"]]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        items = [_load(Guidance, g) for g in data["guidance"]]
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise StoreError(f"{path} cannot be read ({exc}). Move it away and run `playbook scan` to propose the rules again.") from None
+    saved = data.get("next_n") if isinstance(data, dict) else 0
+    return items, saved - 1 if isinstance(saved, int) and not isinstance(saved, bool) and saved > 0 else 0
+
+
+def read_guidance() -> list[Guidance]:
+    return _read_guidance()[0]
 
 
 def update_guidance(change) -> list[Guidance]:
-    """Read, let `change(list)` edit it in place, write back, all under the lock."""
+    """Read, let `change(list)` edit it in place, write back, all under the lock. Numbers come from the saved high-water mark, so a dropped rule's number is never given again."""
     path = guidance_path()
     with _locked(path):
-        items = read_guidance()
+        items, top = _read_guidance()
+        top = max(top, max((g.n for g in items), default=0))
         change(items)
-        top = max((g.n for g in items), default=0)
+        top = max(top, max((g.n for g in items), default=0))
         for g in items:
             if not g.n:
                 top += 1
                 g.n = top
-        _write_unlocked(path, json.dumps({"version": 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
+        _write_unlocked(path, json.dumps({"version": 1, "next_n": top + 1, "guidance": [asdict(g) for g in items]}, ensure_ascii=False, indent=1))
     return items
+
+
+def spread(g: Guidance, by_id: dict) -> tuple[int, int]:
+    """(different sessions, different days) the rule was said on, from the events its evidence names."""
+    seen = [by_id[i] for i in g.evidence if i in by_id]
+    return len({e.session for e in seen if e.session}), len({time.strftime("%Y-%m-%d", time.localtime(e.t)) for e in seen if e.t})
+
+
+def strength(g: Guidance, by_id: dict) -> tuple:
+    """Sort key, strongest first: more sessions, more days, then more recent. The number breaks ties, so the order is stable."""
+    sessions, days = spread(g, by_id)
+    return (-sessions, -days, -_num(g.last), g.n)
+
+
+def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
+    """Proposed rules said on at least 2 different days or in 2 different sessions, strongest first. Pure and light: a hook may call it
+    (pass `by_id`, event id -> Event, to save a second reading of events.jsonl)."""
+    wanted = [g for g in items if g.status == "proposed" and g.evidence]
+    if not wanted:
+        return []
+    by_id = {e.id: e for e in read_events()} if by_id is None else by_id
+    return sorted((g for g in wanted if max(spread(g, by_id)) >= 2), key=lambda g: strength(g, by_id))
 
 
 def forget(n: int) -> bool:
@@ -223,3 +275,38 @@ def approved(items: list[Guidance], project: str) -> list[Guidance]:
 def conflicts(items: list[Guidance], acts: list[dict], project: str) -> list[Guidance]:
     """Approved guidance that asks to pause before one of these acts."""
     return [g for g in approved(items, project) if g.action == "ask" and g.when and any(fits(g.when, a) for a in acts)]
+
+
+# ---- matching and repeats, shared by consult and the hooks ------------------------------------------------------------------------------------
+
+MIN_SHARE = 0.3  # of the query's words (weighted) a text must contain to count as matching
+
+
+def bm25(docs: list[list[str]], query: list[str], k1: float = 1.5, b: float = 0.75) -> list[tuple[float, int]]:
+    """For each doc: its score as a share (0..1) of the best a doc could get from the query words that occur anywhere, and how many query words it has.
+    Words nobody has used do not count against it: a situation is usually worded more widely than the past."""
+    n = len(docs)
+    avg = (sum(map(len, docs)) / n) if n else 1.0
+    df = Counter(w for d in docs for w in set(d))
+    seen = [w for w in set(query) if df[w]]
+    idf = {w: math.log(1 + (n - df[w] + 0.5) / (df[w] + 0.5)) for w in seen}
+    best = sum(idf[w] * (k1 + 1) / (1 + k1 * (1 - b)) for w in seen) or 1.0
+    out = []
+    for d in docs:
+        tf = Counter(d)
+        score = sum(idf[w] * tf[w] * (k1 + 1) / (tf[w] + k1 * (1 - b + b * len(d) / avg)) for w in seen if tf[w])
+        out.append((score / best, sum(1 for w in seen if tf[w])))
+    return out
+
+
+def enough(share: float, matched: int, query: list[str]) -> bool:
+    return share >= MIN_SHARE and matched >= min(2, len(set(query)))
+
+
+def _num(x, default=0.0) -> float:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf") else default
+
+
+def order(rules: list[Guidance], project: str) -> list[Guidance]:
+    """This project's rules first, then by how often they were said, then the most recent."""
+    return sorted(rules, key=lambda g: (g.scope != project, -_num(g.count), -_num(g.last)))

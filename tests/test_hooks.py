@@ -94,16 +94,16 @@ def test_session_start_lists_project_rules_first_newest_first_and_cuts_whole_rul
     assert ctx.index("project new") < ctx.index("project old") < ctx.index("global old")
     assert "other project" not in ctx and "proposed one" not in ctx
     assert "consult" in ctx and "ask the engineer" in ctx
-    put([rule(f"x{i}", f"rule number {i} " + "w" * 150, last=100 + i) for i in range(30)])
+    put([rule(f"x{i}", f"rule number {i} " + "w" * 150, last=100 + i) for i in range(60)])
     ctx = run_main(monkeypatch, capsys, "session-start", {"cwd": cwd})["hookSpecificOutput"]["additionalContext"]
-    assert len(ctx) <= 1500
-    assert "more: use the consult tool)" in ctx
-    assert not any("rule number" in l and not l.endswith("w" * 150) for l in ctx.splitlines())  # no rule is cut in the middle
+    assert len(ctx) <= hooks.MAX_CONTEXT
+    assert "more: use the consult tool" in ctx
+    assert not any("rule number" in l and not l.endswith("w" * 150 + '"') for l in ctx.splitlines())  # no rule is cut in the middle
 
 
 def test_session_start_hints_at_proposed_rules_once_a_day(store, monkeypatch, capsys):
     put([rule("p1", "a", status="proposed"), rule("p2", "b", status="proposed")])
-    first = run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"})["hookSpecificOutput"]["additionalContext"]
+    first = run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"})["systemMessage"]  # for the person, so not in the context Claude gets
     assert "2 proposed" in first and "playbook review" in first
     assert run_main(monkeypatch, capsys, "session-start", {"cwd": "/x"}) is None
 
@@ -128,7 +128,7 @@ def fake_coding(monkeypatch):
 @pytest.mark.parametrize("text, want", [("playbook approve 1 3", ([1, 3], "approved")), ("/Playbook REJECT 2", ([2], "rejected")), ("playbook approve 1, 3,4", ([1, 3, 4], "approved"))])
 def test_prompt_commands_are_answered_and_blocked(store, monkeypatch, capsys, fake_coding, text, want):
     out = run_main(monkeypatch, capsys, "prompt", {"prompt": text})
-    assert out["decision"] == "block" and out["reason"].startswith(want[1])
+    assert out["decision"] == "block" and out["reason"].startswith("Done.") and want[1] in out["reason"] and "Claude was not asked" in out["reason"]
     assert fake_coding == [want]
 
 
@@ -149,7 +149,7 @@ def fake_scan(monkeypatch):
     tr = types.ModuleType("playbook.transcripts")
     tr.consent = lambda: {"agreed": True, "excluded": [], "files": {}}
     co = types.ModuleType("playbook.coding")
-    co.scan = lambda again, say: calls.append(again) or 0
+    co.scan = lambda again, say, budget_s=None: calls.append(again) or 0
     monkeypatch.setitem(sys.modules, "playbook.transcripts", tr)
     monkeypatch.setitem(sys.modules, "playbook.coding", co)
     import playbook
@@ -328,9 +328,9 @@ def test_git_dash_c_does_not_use_this_projects_branch(store, monkeypatch, capsys
 
 def test_a_shorter_rule_still_fits_after_a_long_one_that_did_not(store):
     """The text stopped at the first rule that did not fit, dropping shorter ones that would have."""
-    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(5)] + [rule("s", "short rule", last=1)]
+    items = [rule(f"l{i}", "x" * 290, last=10 + i) for i in range(25)] + [rule("s", "short rule", last=1)]
     text = hooks.session_text(items, events.GLOBAL)
-    assert "short rule" in text and text.count("x" * 290) == 4 and "(1 more" in text and len(text) <= 1500
+    assert "short rule" in text and 0 < text.count("x" * 290) < 25 and "more:" in text and len(text) <= hooks.MAX_CONTEXT
 
 
 def test_a_torn_pause_note_does_not_block_later_notes(store):
@@ -362,3 +362,50 @@ def test_the_cli_hook_command_takes_home_and_never_fails_and_version_is_one_valu
 
     assert playbook.__version__ in capsys.readouterr().out
     assert f'version = {{ attr = "playbook.__version__" }}' in (ROOT / "pyproject.toml").read_text() and 'version = "' not in (ROOT / "pyproject.toml").read_text().split("[project.optional")[0]
+
+
+def test_git_dash_c_status_then_local_push_pauses(store, monkeypatch, capsys):
+    put([PUSH])
+    cwd = store.parent / "r"
+    (cwd / ".git").mkdir(parents=True)
+    (cwd / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    out = run_main(monkeypatch, capsys, "pre-action", {"tool_name": "Bash", "tool_input": {"command": "git -C ../other status && git push origin"}, "cwd": str(cwd)})
+    assert out is not None and out["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+def test_background_scan_passes_budget(store, monkeypatch, capsys, fake_scan):
+    seen = []
+    monkeypatch.setattr(sys.modules["playbook.coding"], "scan", lambda again, say, budget_s=None: (seen.append(budget_s), 0)[1])
+    run_main(monkeypatch, capsys, "scan", {})
+    assert seen and seen[0] is not None and 0 < seen[0] <= 300
+
+
+def test_prompt_rules_shows_truncation(store, monkeypatch, capsys):
+    put([rule(f"p{i}", f"proposed {i}", status="proposed") for i in range(35)] + [rule(f"a{i}", f"approved {i}") for i in range(35)])
+    out = run_main(monkeypatch, capsys, "prompt", {"prompt": "playbook rules"})
+    assert out["reason"].count("and 5 more") == 2
+
+
+def test_a_change_to_the_stored_rules_by_the_agent_pauses(store):
+    from playbook.base import home
+
+    for tool, given in (("Write", {"file_path": str(home() / "guidance.json")}), ("Edit", {"file_path": str(home() / "sources.json")}), ("Bash", {"command": f'echo x > "{(home() / "guidance.json").as_posix()}"'})):
+        out = hooks.pre_action({"tool_name": tool, "tool_input": given, "cwd": "/work/shop"})
+        assert out and out["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert hooks.pre_action({"tool_name": "Bash", "tool_input": {"command": f'cat "{(home() / "guidance.json").as_posix()}"'}, "cwd": "/work/shop"}) is None
+    assert hooks.pre_action({"tool_name": "Write", "tool_input": {"file_path": "/work/shop/guidance.json"}, "cwd": "/work/shop"}) is None
+
+
+def test_an_approval_typed_while_the_store_is_busy_is_answered_before_claude_code_ends_the_hook(store):
+    put([rule("a", "use pnpm", status="proposed")])
+    hold = "import sys, time; from pathlib import Path; from playbook.base import _locked\nwith _locked(Path(sys.argv[1])):\n    print('held', flush=True); time.sleep(30)"
+    other = subprocess.Popen([sys.executable, "-c", hold, str(events.guidance_path())], stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": str(Path(hooks.__file__).parents[1])})
+    try:
+        assert other.stdout.readline().strip() == "held"
+        began = time.monotonic()
+        got = subprocess.run([sys.executable, "-m", "playbook.hooks", "prompt", "--home", str(store)], input=json.dumps({"prompt": "playbook approve 1", "cwd": "/work/shop"}), capture_output=True, text=True, timeout=25,
+                             env={**os.environ, "PYTHONPATH": str(Path(hooks.__file__).parents[1])})
+        assert "Not done" in got.stdout and time.monotonic() - began < 9
+    finally:
+        other.kill()
+        other.wait()

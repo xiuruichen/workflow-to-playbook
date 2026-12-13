@@ -115,3 +115,14 @@ def test_negated_and_quoted_instructions_and_screens_in_results_are_not_the_pers
     row = {"type": "user", "origin": {"kind": "human"}, "message": {"content": [{"type": "tool_result", "content": "please stop the run now"}]}}
     assert p._person(row, row["message"]["content"]) == (None, "")
     assert p._person({"type": "user", "origin": {"kind": "human"}, "message": {}}, 'my boss says "stop the run" is silly') == ("my boss says   is silly", "typed")
+
+
+def test_a_long_log_of_repeated_headers_is_read_once():
+    import time
+
+    from playbook.runs import readouts
+
+    began = time.perf_counter()
+    readouts("loss|reward\n" * 8000)
+    assert time.perf_counter() - began < 2
+    assert readouts("step | loss | reward\n1 | 2.5 | 0.1\n2 | 2.25 | 0.2\n")["loss"] == 2.25

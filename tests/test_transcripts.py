@@ -471,3 +471,115 @@ def test_left_out_projects_are_remembered_after_withdrawing_and_read_once_let_ba
     assert tr.consent()["excluded"] == [key]
     tr.agree([])
     assert [e.kind for e in tr.read_new().events] == ["said"]
+
+
+def test_excluding_parent_deletes_subfolder_events(env):
+    a = Session(env, cwd='/work/shop', sid='a')
+    a.say('keep parent')
+    a.write()
+    b = Session(env, cwd='/work/shop/api', sid='b')
+    b.say('drop subfolder')
+    b.write()
+    tr.agree([])
+    ev.add_events(scan().events)
+    tr.agree([ev.project_key('/work/shop')])
+    assert ev.read_events() == []
+
+
+def test_projects_lists_every_project_in_mixed_file(env):
+    s = Session(env, cwd='/work/shop')
+    s.say('shop remark')
+    s.cwd = '/work/secret'
+    s.say('secret remark')
+    s.write()
+    assert {p.name for p in tr.projects()} == {'shop', 'secret'}
+
+
+def test_project_listed_when_cwd_past_head(env):
+    p = env / 'projects' / 'x' / 's1.jsonl'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    row = {'message': {'role': 'user', 'content': 'x' * 300000}, 'uuid': 'u1', 'sessionId': 's1', 'cwd': '/work/shop', 'type': 'user'}
+    p.write_text(json.dumps(row) + '\n')
+    assert [x.name for x in tr.projects()] == ['shop']
+
+
+def test_training_check_survives_scan_split(env):
+    s = Session(env)
+    s.call('Bash', {'command': 'python train.py --run_name r7'}, output='step=10 loss=3.4 grad_norm=80.1')
+    s.write()
+    tr.agree([])
+    scan()
+    s.say('kill it')
+    s.write(append=True)
+    assert [c['outcome'] for c in scan().checks] == ['Stop run']
+
+
+def test_replaced_file_same_head_is_reread(env):
+    s = Session(env, sid='a')
+    s.say('A' * 500)
+    s.say('old branch decision')
+    s.write()
+    tr.agree([])
+    scan()
+    s2 = Session(env, sid='a')
+    s2.say('A' * 500)
+    s2.say('new branch decision never push')
+    s2.say('padding padding padding to pass the old size')
+    s2.write()
+    assert any(('new branch' in e.text for e in scan().events))
+
+
+def test_excluding_parent_drops_subfolder_events(env):
+    a = Session(env, cwd='/work/shop', sid='a')
+    a.say('never push to main')
+    a.write()
+    b = Session(env, cwd='/work/shop/api', sid='b')
+    b.say('never deploy on friday')
+    b.write()
+    tr.agree([])
+    ev.add_events(scan().events)
+    tr.agree([ev.project_key('/work/shop')])
+    assert ev.read_events() == []
+
+
+def test_project_found_after_long_first_message(env):
+    p = env / 'projects/-work-shop/s9.jsonl'
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({'message': {'role': 'user', 'content': 'x' * 300000}, 'sessionId': 's9', 'cwd': '/work/shop', 'type': 'user'}) + '\n')
+    assert [x.name for x in tr.projects()] == ['shop']
+
+
+def test_rerun_agree_completes_interrupted_drop(env):
+    s = Session(env, cwd='/work/secret', sid='s')
+    s.say('never deploy on friday')
+    s.write()
+    tr.agree([])
+    ev.add_events(scan().events)
+    orig = tr.drop_projects
+    tr.drop_projects = lambda keys: (_ for _ in ()).throw(KeyboardInterrupt())
+    try:
+        tr.agree([ev.project_key('/work/secret')])
+    except KeyboardInterrupt:
+        pass
+    finally:
+        tr.drop_projects = orig
+    tr.agree([ev.project_key('/work/secret')])
+    assert ev.read_events() == []
+
+
+def test_late_cwd_project_is_listed(env):
+    p = env / 'projects' / 'x' / 'a.jsonl'
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({'message': {'role': 'user', 'content': 'x' * 300000}, 'cwd': '/work/shop', 'type': 'user'}) + '\n')
+    assert [x.name for x in tr.projects()] == ['shop']
+
+
+def test_overlong_unterminated_line_counted(env, monkeypatch):
+    monkeypatch.setattr(tr, 'MAX_LINE', 1024)
+    monkeypatch.setattr(tr, 'CHUNK', 1024)
+    p = env / 'projects' / 'x' / 'a.jsonl'
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b'x' * 200000)
+    tr.agree([])
+    r = scan()
+    assert r.unknown == 1 and tr.consent()['files']['projects/x/a.jsonl']['offset'] == 200000

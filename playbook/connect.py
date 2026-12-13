@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from . import __version__
@@ -20,7 +23,7 @@ MARKET, PLUGIN = "playbook-local", "playbook"
 REF = f"{PLUGIN}@{MARKET}"
 MATCHER = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"
 TOP = 12
-BENIGN = ("not found", "not installed", "no such", "unknown", "does not exist", "not added", "not registered", "no marketplace")
+BENIGN = ("not found", "not installed", "no such", "unknown plugin", "unknown marketplace", "does not exist", "not added", "not registered", "no marketplace")
 
 
 def plugin_dir() -> Path:
@@ -45,7 +48,11 @@ def run_claude(args: list[str]) -> tuple[int, str]:
     if not exe:
         return 127, "claude was not found"
     try:
-        cmd = [os.environ.get("COMSPEC") or "cmd.exe", "/c", exe, *args] if exe.lower().endswith((".cmd", ".bat")) else [exe, *args]  # a batch shim runs through cmd.exe
+        if exe.lower().endswith((".cmd", ".bat")):  # a batch shim runs through cmd.exe, which splits at a bare & in a path: one quoted command line
+            inner = " ".join(f'"{x}"' for x in (exe, *args))  # none of our arguments holds a quote; with /s cmd.exe drops only the outer pair
+            cmd = f'"{os.environ.get("COMSPEC") or "cmd.exe"}" /d /s /c "{inner}"'
+        else:
+            cmd = [exe, *args]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return 124, "claude did not answer within 3 minutes"
@@ -76,13 +83,21 @@ def _out(p, skip: set) -> bool:
 def pick(projects: list, names: list[str]) -> tuple[set[str], list[str]]:
     """Keys of the projects the names point at (folder path, folder name or key), and the names that point at none."""
     keys, unknown = set(), []
+    paths = {p.key: _norm(os.path.abspath(os.path.expanduser(p.cwd))) for p in projects}
     for name in names:
         n = _norm(name)
-        full = _norm(os.path.expanduser(name))  # a listed folder is shown with ~ for the home folder; both forms are accepted
-        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key)) or full == _norm(os.path.expanduser(p.cwd))]
+        full = _norm(os.path.abspath(os.path.expanduser(name)))  # a listed folder is shown with ~ for the home folder, and may be relative; both forms are accepted
+        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key)) or full == paths[p.key] or paths[p.key].startswith(full + "/")]
         keys.update(p.key for p in hit)
         if not hit:
             unknown.append(name)
+    widened = True
+    while widened:  # leaving a folder out leaves out the folders inside it
+        widened = False
+        for p in projects:
+            if p.key not in keys and keys & set(getattr(p, "chain", set()) or set()):
+                keys.add(p.key)
+                widened = True
     return keys, unknown
 
 
@@ -115,11 +130,26 @@ disable-model-invocation: true
 # Find rules in earlier remarks
 
 1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
-2. Propose each lasting preference, habit or prohibition with `propose_rule`: one clear sentence that still makes sense months later, with the exact command, file or
-   style, the reason if one was given, and the ids of the remarks. Merge remarks that say the same. Leave out what concerned only one task.
-3. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
-4. Show the proposed rules as a numbered list with the numbers the tool returned, and say that the engineer can type `playbook approve 1 3` or `playbook reject 2`.
-   Never approve a rule for the engineer.
+2. Propose a rule with `propose_rule` only when it is something the engineer said or plainly showed, is meant to last beyond the task, is one idea (make two
+   rules of what could be approved and rejected separately), names the exact command, file or style, and makes sense alone months later. Merge remarks that say the same and pass all their ids. What they repeat, on different days or in
+   different sessions, matters most. Leave out wishes about the product being built, instructions for one task, facts about the code, and what any good engineer does anyway.
+   Hard test for each candidate: is it about how the AGENT works (tools, commands, git, files it may touch, tests, code style, how it talks and reports), or about what the PRODUCT
+   does or shows? If it is about the product, its users, screens, texts, prices or data, leave it out, even when it says always, never or must. Do not add a reason or a scope the engineer did not say.
+   Stay close to the remarks. A remark tied to the task of that moment ("for now", "this time", "next", "as before", "just here") is not a rule unless it was said more than once or said to be
+   general. Do not make a rule wider than the engineer said, and do not add claims, examples, tools or reasons they did not say. Said once: a rule only if it plainly states a standing habit.
+   - Good: "Write dates as 2026-01-31 in notes." / "Commit in small steps, one change each." / "Run the tests with `pytest -q`, not `pytest`."
+   - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Write clean code." (any good engineer does)
+3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
+   commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
+   (one shell command, or `edit PATH`; a list when the rule names several, such as "never commit or push") so Claude Code pauses before it. Give the plainest form: `git push`, `rm notes.txt`. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
+4. `past_remarks` may also return `to_check`: raw proposals that word patterns found, often wrong or badly worded. Go through every one. If it is a lasting rule for how you should
+   work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
+   product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
+5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
+   At the end it returns your own proposals once more in `to_check`: look at each as the engineer will see it, word unclear or too wide ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
+6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
+   "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
+   Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.
 """
 
 
@@ -138,8 +168,9 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
     python = python or sys.executable
     final = plugin_dir()
     root, old = final.with_name(final.name + ".new"), final.with_name(final.name + ".old")  # built beside the live folder, swapped in when complete
-    for stale in (root, old):
-        shutil.rmtree(stale, ignore_errors=True)
+    if not final.exists() and not final.is_symlink() and old.exists():
+        os.replace(old, final)  # a swap interrupted half way left the working plugin here: put it back before anything else can lose it
+    shutil.rmtree(root, ignore_errors=True)  # the old folder goes only when the new build is complete and swapped in
     where = [] if home_env is None else ["--home", home_env]  # hooks do not inherit PLAYBOOK_HOME: pass it as an argument
     files = {
         ".claude-plugin/marketplace.json": {"name": MARKET, "owner": {"name": "playbook"}, "plugins": [{"name": PLUGIN, "source": "./playbook"}]},
@@ -159,6 +190,7 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
     if final.is_symlink() or final.is_file():
         final.unlink()
     if final.exists():
+        shutil.rmtree(old, ignore_errors=True)
         os.replace(final, old)
     try:
         os.replace(root, final)
@@ -192,9 +224,13 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     if unknown or unknown2:
         say(f"No project is named {', '.join(unknown + unknown2)}. The projects are: " + ", ".join(p.name for p in projects))
         return 1
+    back |= {p.key for p in projects if _out(p, back)}  # letting a folder back in lets the folders inside it back in too
+    if transcripts.consent().get("damaged"):  # it also held which projects were left out: never guess that
+        say(f"The file that holds what you agreed to is damaged: {tilde(home() / 'sources.json')}. Delete it, then run `playbook connect` again and leave out with `--exclude` what you left out before. Nothing was read or installed.")
+        return 1
     kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
     skip |= kept
-    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects:")
+    say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects (the biggest are listed):")
     for p in projects[:TOP]:
         say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if _out(p, skip) else ""))
     if len(projects) > TOP:
@@ -246,23 +282,44 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
     code, text = run(install)
     if code and "already" in text.lower():
         code, text = run(["plugin", "update", REF])  # the files were rebuilt: ask Claude Code to take the new copy
-        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "latest", "no update")):
+        if code and any(w in text.lower() for w in ("up to date", "up-to-date", "at the latest version", "on the latest version", "is the latest version", "already the latest", "no update")):
             code = 0
     if code:
         say(f"Claude Code could not install or update the plugin: {last_line(text)}\nRun this yourself, then `playbook connect` again:\n  claude {' '.join(install)}")
         return 1
     if run(["mcp", "get", PLUGIN])[0] == 0:
         say("An older registration of the playbook MCP server exists. The plugin has its own, so remove the old one to avoid two copies: `claude mcp remove playbook --scope user`. It was left alone.")
+    skip |= {p.key for p in projects if _out(p, skip)}  # folders inside a left-out folder are stored as left out too, so their saved decisions are dropped
     transcripts.agree(sorted(skip))
     from . import coding
 
     say("Reading your sessions. The first time this can take a minute.")
-    if coding.scan(False, say):
+    listed = sum(p.sessions for p in projects)
+
+    def tell(msg: str) -> None:
+        m = re.match(r"Read (\d+) session files(?: from (\d+) projects)?(.*)", msg, re.S)
+        if m and (int(m.group(1)) != listed or (m.group(2) and int(m.group(2)) != len(projects))):
+            msg += f"\n(The list above counted {listed} sessions in {len(projects)} projects; a session can have several files, and a file can hold rows of other projects than the one it starts in.)"
+        if not msg.startswith("Next:"):  # one next step only, at the end
+            say(msg)
+
+    done, tick = threading.Event(), time.monotonic()
+
+    def progress() -> None:
+        while not done.wait(5):
+            say(f"  still reading... {int(time.monotonic() - tick)} s")
+
+    ticker = threading.Thread(target=progress, daemon=True)
+    ticker.start()
+    try:
+        failed = coding.scan(False, tell)
+    finally:
+        done.set()
+    if failed:
         say("The plugin is installed, but reading your sessions failed. Run `playbook scan` to see why.")
         return 1
-    say("Connected. Restart Claude Code so it loads the plugin. Then run `playbook review` to look at the rules proposed from your past decisions; nothing is in force until you approve it.\n"
-        "In Claude Code, type `/playbook:learn` once, so that Claude reads your earlier remarks and proposes more rules from them (most habits are said in passing), then approve with `playbook approve 1 3`.\n"
-        "`playbook doctor` checks that everything works and `playbook disconnect` removes it.")
+    say("Connected. Next step: restart Claude Code, then type `/playbook:learn`.\n"
+        "If something does not work: `playbook doctor`.")
     return 0
 
 
@@ -286,5 +343,5 @@ def disconnect(say, runner=None) -> int:
 
     transcripts.withdraw()  # playbook stops reading Claude Code sessions
     say("Disconnected, with the problems above." if problems else "Disconnected." if existed else "Nothing was connected here.")
-    say(f"Playbook no longer reads your sessions. The rules and decisions it learned were kept. To delete them too, delete the folder {_q(tilde(str(home())))}.")
+    say(f"Playbook no longer reads your sessions. The rules and decisions it learned were kept. To delete them too: `playbook data --delete` (they are in {_q(tilde(str(home())))}).")
     return 1 if problems else 0

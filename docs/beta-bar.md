@@ -1,0 +1,39 @@
+# The bar for calling playbook a beta
+
+Written and committed on 12 December 2026 (late evening, New York), before any of the tests below were run on v0.3.0b2. The section "Definitions" was added minutes later, also before any run. The bar does not move afterwards. Results, with the number of runs they took, go to [does it help?](does-it-help.md).
+
+Playbook exists to stop an engineer repeating instructions to their coding agent, so the bar is about repeated instructions. v0.3.0b1 had a different bar, predicting an engineer's later choices. It failed that one, and this result stays published. Choices are measured again here and published, but they do not decide the label.
+
+| # | Check | Pass |
+|---|---|---|
+| 1 | **Repeats covered.** One real person's sessions, split by time: learn from the first 70%, test on the rest. Of the later standing instructions that repeat something from the first part, the share for which an approved rule says the same and would have been given to Claude in that session (in the text at its start, with a message, or as a pause) | at least 50% |
+| 2 | **Proposals right.** Share of all proposed rules from the first part that a blind judge accepts: the person said it, it is meant to last, and it is clear without the conversation | at least 75% |
+| 3 | **Claude acts on it.** New made-up engineers that were not used while building. A blind judge, not an answer key, approves the rules. Right answers about later situations | at least 85%, and at least 15 points above Claude with no rules |
+| 4 | **Not annoying.** Every later command of the same real person is replayed against the approved rules. A wrong pause is one the rule's own words do not ask for | at most 1 wrong pause per 10 sessions |
+| 5 | **Works live.** Real Claude Code on Windows, macOS and Linux: connect, rules at the start of a session, pause, approve, disconnect. On Windows also the question as a person sees and answers it | all pass |
+| 6 | **No serious open bug** after an independent check of the final code, and every CI job passes | none open |
+
+How it is run:
+
+- Rules are judged blind: the judge sees the remark and the proposed rule, not the later sessions, the test or the bar. The judge of "repeats" and "says the same" does not know which answer helps.
+- Tuning uses made-up data and the first part only. If a check fails and the code is changed, the test is run again, and the number of runs is published with the result.
+- If any check fails, the release is called a preview, not a beta.
+
+## Changes to the test after it was written
+
+- **Check 3, a reason first.** The questions now ask the model for a short reason before each answer. It is the same for every arm (no rules, with playbook, true habits).
+- **Check 1, resuming.** The script stopped twice before it gave a result for check 1: once on a wrong import, once when the computer ran low on memory. A continued run keeps the rules that were already approved, it does not learn again.
+- **Check 3, resuming.** The run on the 30 engineers stopped after 20 of them when the usage limit of the account was reached. The 8 that were half done were started again from the beginning with the same code, and the last 2 followed. No answers to questions had been asked for before the stop.
+
+## Definitions
+
+- **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
+- **Check 1, what is counted.** Every later message the person typed is read by Claude Sonnet, which lists the standing instructions in it. For each one a blind judge (Claude Haiku) sees the earlier remarks that come closest and says whether the person had already said it. Those that had been said are the denominator. Last time this was 15, so 50% means about 8; a small number, and it is published as a count.
+- **Check 1, what is covered.** The blind judge sees the instruction next to the text that the real `session_text`, `prompt` and pause code produce for that session, and says whether a rule in it already tells Claude the same. Related but weaker or different rules do not count. Order and labels do not reveal which answer is good for the tool.
+- **Approval.** A blind judge (Claude Haiku) approves or rejects each proposal from its text and the remarks it came from, as a careful engineer would. Only approved rules reach checks 1, 3 and 4.
+- **Check 2** divides the approved proposals by all proposals shown to the person in the first part, whichever way they were found.
+- **Check 3** is decided by Claude Haiku, the smaller model. Claude Sonnet is measured too and published. The engineers used are the 30 that were set aside when they were made.
+- **Check 4, a wrong pause.** A pause for a command or file that the rule's own sentence, read plainly, does not cover. The blind judge sees the rule and the command.
+- **Check 5 in CI** uses the real Claude Code program with a scripted stand-in for the model, because CI has no account. On Windows it is also run with real models.
+- **Check 3, which questions count.** Added on 13 December after a trial of the script on six of the engineers meant for tuning: even when told the true habits, Haiku got only 81% right, because some questions are not decided by the habit they were written for. So two independent readings by another model (Muse Ember 1.1) see the true habit and the question, without the tool or its rules. A question counts only if both pick the intended answer. This is done once, before the 30 set-aside engineers are used, and the result on all questions is published next to it.
+- **Check 1, a message never covers itself.** A rule that is added because of the very message in which the person repeats an instruction came too late and does not count.

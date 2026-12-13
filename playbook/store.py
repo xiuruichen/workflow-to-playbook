@@ -410,7 +410,7 @@ def read_answers() -> list:
 
 SAMPLE_PREFIX = "sample-"  # every run in the packaged sample has this prefix, so it can be told apart from the engineer's own runs
 OWNED = ("checks.jsonl", "answers.jsonl", "reviews.json", "judgment.json", "judgment.prev.json", "events.jsonl", "guidance.json", "sources.json", "asked.jsonl", "remarks.json",
-         "hooks.log", "hint.json", "scan.stamp", "scan.lock")
+         "hooks.log", "hint.json", "repeats.json", "scan.stamp", "scan.lock")
 
 
 def is_sample(check_or_run) -> bool:
@@ -436,7 +436,7 @@ def _owned_files() -> list[Path]:
     """The beta store's own files in its folder (including a lock, a temporary file or the previous rules left beside them); nothing else."""
     if not home().exists():
         return []
-    return sorted(p for p in home().iterdir() if p.is_file() and any(p.name == n or (p.name.startswith(n + ".") and p.name.endswith((".lock", ".tmp"))) for n in OWNED))
+    return sorted(p for p in home().iterdir() if p.is_file() and (p.name.startswith("note-") and ".json" in p.name) or any(p.name == n or (p.name.startswith(n + ".") and p.name.endswith((".lock", ".tmp"))) for n in OWNED))
 
 
 def describe() -> list[str]:
@@ -448,7 +448,8 @@ def describe() -> list[str]:
     checks = read_checks()
     runs = {c["run"] for c in checks}
     by = {s: sum(c["source"] == s for c in checks) for s in SOURCES}
-    lines.append(f"{len(checks)} check(s) in {len(runs)} run(s) ({', '.join(f'{n} {s}' for s, n in by.items() if n)}); {len(read_answers())} answer(s).")
+    kinds = ", ".join(f"{n} {s}" for s, n in by.items() if n)
+    lines.append(f"{len(checks)} check(s) in {len(runs)} run(s){' (' + kinds + ')' if kinds else ''}; {len(read_answers())} answer(s).")
     if any(is_sample(c) for c in checks):
         lines.append(f"{sum(is_sample(c) for c in checks)} of them are SIMULATED sample checks (runs named {SAMPLE_PREFIX}...). Remove them with: playbook data --delete-sample")
     from . import events as ev

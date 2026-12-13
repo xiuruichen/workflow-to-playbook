@@ -100,3 +100,72 @@ def test_a_dry_run_does_not_meet_a_rule_about_the_command():
 def test_runners_and_short_names():
     act = lambda line: describe("Bash", {"command": line})[0]  # noqa: E731
     assert fits({"cmd": "npx"}, act("npx tsc")) and fits({"cmd": "tsc"}, act("npx tsc")) and fits({"cmd": "npm i"}, act("npm install x")) and fits({"cmd": "npm install"}, act("npm i x"))
+
+
+def test_aws_region_global_flag():
+    acts = describe('Bash', {'command': 'aws --region eu-west-1 s3 rm s3://bucket/file'})
+    assert any(fits({'cmd': 'aws s3 rm'}, a) for a in acts)
+
+
+def test_ssh_unquoted_remote_command():
+    acts = describe('Bash', {'command': 'ssh prod git push --force origin main'})
+    assert any(fits({'cmd': 'git push', 'flag': '--force'}, a) for a in acts)
+
+
+def test_make_assignment_before_target():
+    acts = describe('Bash', {'command': 'make ENV=prod deploy'})
+    assert any(fits({'cmd': 'make deploy'}, a) for a in acts)
+
+
+def test_conda_run_named_env():
+    acts = describe('Bash', {'command': 'conda run -n ml-dev pytest -q'})
+    assert any(fits({'cmd': 'pytest'}, a) for a in acts)
+
+
+def test_git_restore_is_an_edit():
+    acts = describe('Bash', {'command': 'git restore db/schema.sql'})
+    assert any(fits({'tool': 'edit', 'path': 'db/schema.sql'}, a) for a in acts)
+
+
+def test_carrier_inner_after_env_and_flag_values():
+    assert any(fits({"cmd": "alembic upgrade"}, a) for a in describe("Bash", {"command": "FOO=1 uv run alembic upgrade head"}))
+    assert any(fits({"cmd": "pytest"}, a) for a in describe("Bash", {"command": "conda run -n ml-dev pytest -q"}))
+
+
+def test_backslash_path_is_a_written_file():
+    acts = describe("PowerShell", {"command": r"Set-Content -Path src\db\schema.sql -Value hello"}, r"C:\p")
+    assert any(fits({"tool": "edit", "path": "src/db/schema.sql"}, a) for a in acts)
+
+
+def test_push_as_thirteenth_act_is_kept():
+    cmd = '; '.join([f'ls {c}' for c in 'abcdefghijkl'] + ['git push --force origin main'])
+    assert any((fits({'cmd': 'git push', 'flag': '--force'}, a) for a in describe('Bash', {'command': cmd})))
+
+
+def test_compose_exec_inner_command():
+    acts = describe("Bash", {"command": "docker compose exec app pytest -q"})
+    assert any(fits({"cmd": "pytest"}, a) for a in acts)
+
+
+def test_aws_profile_before_subcommand():
+    act = describe("Bash", {"command": "aws --profile prod ec2 describe-instances --instance-ids i-0123"})[0]
+    assert fits({"cmd": "aws ec2 describe-instances"}, act)
+
+
+def test_ps_literal_assignment_secret_not_stored():
+    assert 'hunter2secret' not in str(describe('PowerShell', {'command': '$env:MY_TOKEN = "hunter2secret"; tool run'}))
+
+
+def test_secret_flag_continuation_value_not_stored():
+    cmd = 'tool --token ' + chr(92) + '\n  hunter2secret https://example.com'
+    assert 'hunter2secret' not in str(describe('Bash', {'command': cmd}))
+
+
+def test_conda_run_dash_n_inner_command():
+    acts = describe('Bash', {'command': 'conda run -n ml-dev python train.py'})
+    assert 'python' in [a.get('cmd') for a in acts]
+
+
+def test_powershell_backtick_continuation_force_push():
+    acts = describe('PowerShell', {'command': 'git push ' + chr(96) + '\n--force origin main'})
+    assert any(fits({'cmd': 'git push', 'flag': '--force'}, a) for a in acts)

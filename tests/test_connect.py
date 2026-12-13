@@ -80,7 +80,7 @@ def test_connect_builds_the_plugin_installs_it_agrees_and_scans(env):
     assert skill.startswith("---\nname: playbook\ndescription:") and "`consult`" in skill and "`judge`" in skill and "Never approve" in skill
     assert fake.calls == [f"plugin marketplace add {root}", "plugin install playbook@playbook-local --scope user", "mcp get playbook"]
     assert env.agreed == [] and env.scans == 1
-    assert "Restart Claude Code" in text and "playbook review" in text and "Found 3 decisions" in text
+    assert "restart Claude Code, then type `/playbook:learn`" in text and "playbook doctor" in text and "Found 3 decisions" in text
 
 
 def test_the_text_says_what_is_stored_lists_twelve_projects_and_the_30_day_limit(env):
@@ -215,7 +215,7 @@ def test_reconnect_keeps_earlier_exclusions_and_says_how_to_learn_more(env):
     env.consent.update(agreed=True, excluded=["k3"])
     code, text = go(env, Fake())
     assert code == 0 and env.agreed == ["k3"]
-    assert "/playbook:learn" in text and "playbook approve 1 3" in text
+    assert "/playbook:learn" in text and text.count("Next") == 1
 
 
 def test_a_left_out_project_comes_back_only_when_named(env):
@@ -238,7 +238,7 @@ def test_disconnect_withdraws_the_agreement_and_says_how_to_delete_what_was_lear
     env.consent.update(agreed=True)
     out = []
     assert connect.disconnect(out.append, runner=Fake()) == 0
-    assert env.withdrawn and "no longer reads" in "\n".join(out) and "delete the folder" in "\n".join(out)
+    assert env.withdrawn and "no longer reads" in "\n".join(out) and "playbook data --delete" in "\n".join(out)
 
 
 def test_a_relative_store_is_written_as_an_absolute_path_and_a_failed_build_keeps_the_old_plugin(env, monkeypatch, tmp_path):
@@ -266,3 +266,41 @@ def test_yes_with_dry_run_is_refused_before_anything_happens(env, capsys):
     from playbook import __main__ as cli
 
     assert cli.main(["connect", "--yes", "--dry-run"]) == 2 and env.agreed is None
+
+
+def test_exclude_parent_stores_nested_too(env):
+    env.projects[3].chain={'k3','k2'}
+    code,_=go(env,Fake(),exclude=['proj2'])
+    assert code==0 and env.agreed==['k2','k3']
+
+
+def test_update_failing_to_fetch_latest_is_failure(env):
+    fake=Fake({'plugin install':(1,'plugin is already installed'),'plugin update':(1,'failed to fetch the latest version: cache locked')})
+    code,_=go(env,fake)
+    assert code==1 and env.agreed is None
+
+
+def test_excluding_parent_also_stores_child_key(env):
+    env.projects=[NS(key='kw',name='work',cwd='/work',sessions=1,chain={'kw'}),NS(key='ka',name='app',cwd='/work/app',sessions=1,chain={'ka','kw'})]
+    code,_=go(env,Fake(),exclude=['work'])
+    assert code==0 and set(env.agreed)=={'kw','ka'}
+
+
+def test_failed_build_after_interrupted_swap_keeps_old_plugin(env, monkeypatch):
+    connect.build_plugin()
+    final = connect.plugin_dir()
+    connect.os.replace(final, final.with_name('claude-plugin.old'))
+    monkeypatch.setattr(connect, 'write_atomic', lambda *a, **k: (_ for _ in ()).throw(OSError('disk full')))
+    with pytest.raises(OSError):
+        connect.build_plugin()
+    assert (final / 'playbook/hooks/hooks.json').is_file()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="cmd.exe")
+def test_batch_arg_with_ampersand_is_quoted(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(connect, "find_claude", lambda: "claude.cmd")
+    monkeypatch.setattr(connect.subprocess, "run", lambda cmd, **k: seen.update(cmd=cmd) or types.SimpleNamespace(returncode=0, stdout="", stderr=""))
+    connect.run_claude(["plugin", "marketplace", "add", "C:/R&D/store"])
+    line = seen["cmd"] if isinstance(seen["cmd"], str) else connect.subprocess.list2cmdline(seen["cmd"])
+    assert '"C:/R&D/store"' in line

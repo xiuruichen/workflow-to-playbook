@@ -12,22 +12,23 @@ import re
 from dataclasses import dataclass, field
 
 from .actions import RUNNERS, SUBCOMMANDS
+from .security import redact
 
 LASTING_NOUNS = {"repo", "repos", "repository", "project", "projects", "codebase", "code", "service", "services", "app", "apps", "team", "org", "company", "monorepo",
                  "workspace", "package", "packages", "stack", "language", "library", "framework", "machine", "environment", "setup"}
 # "this <thing>" that means the one thing in front of us: a rule about it is a one-off
-SCOPE_THIS = re.compile(r"\b(?:in|for|on|during|within|with|of|to|at|until|before|after|from|inside|under|across)\s+(?:this|that|these|those)\s+((?:[\w'./-]+\s+){0,2}?[\w'./-]+)", re.I)
+SCOPE_THIS = re.compile(r"\b(?:in|for|on|during|within|with|of|to|at|until|before|after|from|inside|under|across)\s+(?:this|that|these|those)\s+((?:[\w'./-]+\s+){0,2}[\w'./-]+)", re.I)
 ONE_OFF = re.compile(
     r"\bnever\s?mind\b|\bfor now\b|\bfor today\b|\btoday\b|\btonight\b|\btomorrow\b|\bthis (?:time|once|week|sprint|morning|afternoon|session|round|turn|run|pr|branch|ticket|one|task|fix|change|commit|file)\b"
     r"|\bnext (?:week|sprint|time i|release)\b|\bright now\b|\bat the moment\b|\bfor the (?:moment|time being|demo|release|rest of|duration)\b|\bjust (?:this|for|once|here for)\b"
     r"|\bone-?offs?\b|\bmy wip\b|\b(?:that|it|this) again\b|(?<!we )\b(?:do|use|run|touch|say|delete|commit|push|change|edit|add|remove)\s+(?:that|it|this|them)\b(?!\s+(?:in|for|on|when|if|unless)\b.*\b(?:repo|project|codebase|everywhere))"
     r"|\bonly for\b|\bone[- ]time\b|\btemporar\w+|\bthrowaway\b|\buntil (?:i|we|the|next|tomorrow|further|then|later|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\bthis once\b|\bfor a (?:while|bit|sec)\b|\bfor the moment\b"
-    r"|\b(?:just )?for (?:this|that|these|those)\b|\bthis \w+ only\b|\bonly (?:in|on|for) (?:this|that)\b|\bjust to (?:test|check|see|try)\b|\bfor (?:testing|reproducing|debugging)\b|\bin this (?:pr|branch|ticket|run|fix)\b",
+    r"|\b(?:just )?for (?:this|that|these|those)(?!\s+(?:[\w'-]+\s+){0,2}?(?:repos?|repositor(?:y|ies)|projects?|code ?bases?|monorepos?|services?|apps?|teams?)\b)\b|\bthis \w+ only\b|\bonly (?:in|on|for) (?:this|that)\b|\bjust to (?:test|check|see|try)\b|\bfor (?:testing|reproducing|debugging)\b|\bin this (?:pr|branch|ticket|run|fix)\b",
     re.I)
 EXPLICIT = re.compile(
     r"\bgoing forward\b|\bfrom now on\b|\bfrom here on\b|\bin (?:the )?future\b|\bfor (?:the )?future\b|\bfuture (?:work|changes|prs|sessions|tasks|commits)\b|\bnext time\b|\bpermanent\w*\b"
     r"|\bgeneral rule\b|\bas a rule\b|\bstanding (?:rule|order|instruction)\b|\beverywhere\b|\ball (?:projects|repos|my projects|of my projects)\b|\bin general\b|\bevery time\b|\beach time\b"
-    r"|\bwhenever\b|\bby default\b|\bdefault to\b|\bin (?:this|our|the) (?:repo|repository|project|codebase|code base|monorepo|service|app|team)\b|\bfor (?:this|our) (?:repo|team|project|codebase|service|app)\b"
+    r"|\bwhenever\b|\bby default\b|\bdefault to\b|\bin (?:this|our|the) (?:repo|repository|project|codebase|code base|monorepo|service|app|team)\b|\bfor (?:this|that|these|those|our) (?:[\w'-]+\s+){0,2}?(?:repos?|repositor(?:y|ies)|projects?|code ?bases?|monorepos?|services?|apps?|teams?)\b"
     r"|\b(?:our|the team'?s|the project'?s|house) (?:convention|standard|rule|policy)s?\b|\bwe(?: all)? (?:always|never|don'?t|do not|use|banned|ban|standardi[sz]ed|prefer|only|keep|avoid|stick|require)\b|\bbanned\b"
     r"|\bin new code\b|\bin all (?:new )?(?:code|files|prs|commits|tests)\b|\bno matter what\b|\bevery (?:bug ?fix|pr|commit|change|test|query|call|file|endpoint|function|view|component)\b|\bremember (?:that |to |we |for )|\bfor later\b|\bfor the next \w+ too\b",
     re.I)
@@ -82,6 +83,7 @@ def _is_rule(clause: str, explicit: bool, lenient: bool) -> float:
     if c.endswith("?") or BAD_DONT.search(c):
         return 0.0
     body = LEAD.sub("", c).strip()
+    body = re.sub(r"^(?:no|nope|yes|yeah|yep|ok|okay|thanks?|sure|right|perfect|great|nice|lgtm)\s*(?:,\s*|\s+)(?=(?:never|always|don'?t|do not|stop|avoid|no|not|only|every|use|prefer|keep|ask|check|make|ensure|follow|stick|default|in|for|when|with|before|after|unless|all|actually)\b)", "", body, flags=re.I)
     if not body or re.match(r"^(?:actually|never\s?mind|instead of)\b", body, re.I):
         return 0.0
     if re.match(r"^stop\b(?!\s+(?:\w+ing)\b)", body, re.I):  # "stop the server", "stop, revert": an order, not a habit
@@ -149,7 +151,7 @@ INTRO = {"run", "running", "runs", "use", "using", "do", "doing", "before", "no"
 FILL = {"a", "an", "the", "any", "anyone", "anybody", "agent", "claude", "it", "me", "ever", "first", "directly", "to", "up", "off", "on", "just", "even", "ok", "my", "real", "actual", "that", "silently", "anything", "someone", "they", "i"}
 SPAN_STOP = {"pls", "please", "plz", "because", "since", "while", "when", "if", "or", "and", "so", "but", "that", "it", "unless", "without", "ok", "okay", "on", "in", "at", "from", "is", "are", "for",
              "as", "which", "they", "i", "me", "ask", "pause", "ping", "first", "to", "over", "into", "onto", "instead", "then", "once", "after", "until", "anywhere", "directly", "manually", "by", "hand", "again", "style", "paths", "path", "files", "file", "anything", "everything", "stuff", "ever", "here", "there", "now", "whenever", "just", "only", "really", "actually", "automatically", "silently", "myself"}
-ENGLISH = {"a", "an", "the", "any", "all", "every", "more", "new", "my", "your", "our", "it", "this", "that", "those", "these", "direct", "directly", "force", "forcing", "edit", "editing", "touch", "touching", "push", "pushing", "commit", "committing",
+ENGLISH = {"a", "an", "the", "any", "all", "every", "more", "new", "my", "your", "our", "it", "this", "that", "those", "these", "direct", "directly", "force", "forcing", "skip", "bypass", "ignore", "edit", "editing", "touch", "touching", "push", "pushing", "commit", "committing",
            "delete", "deleting", "remove", "removing", "change", "changing", "modify", "modifying", "write", "writing", "overwrite", "create", "creating", "add", "adding", "ever", "anything", "everything", "someone", "anyone", "agent", "claude", "real",
            "actual", "big", "build", "dump", "nuke", "wipe", "drop", "merge", "revert", "leak", "expose", "print", "attach", "upload", "download", "send", "share", "bare", "fire", "top-level", "hand-edit", "direct-edit", "overwrite", "hardcode", "main", "master", "develop", "release", "just", "one", "long", "heavy", "full", "whole", "stuff", "things", "thing", "files", "file", "code", "work", "changes", "then", "just", "here", "there", "once", "twice", "again", "silently", "let", "make", "do", "run", "use", "using", "running", "be", "get", "go", "so", "up", "down", "out", "off", "on", "in", "with", "without", "not", "no", "nothing", "something", "somebody", "somewhere", "install", "my"}
 BENIGN = {"pls", "please", "plz", "ok", "okay", "first", "again", "directly", "manually", "ever", "anything", "everything", "stuff", "without", "asking", "me", "checking", "permission", "my", "the", "a", "an", "it", "this", "that", "i", "unless", "ask", "check", "with",
@@ -174,13 +176,13 @@ PROGRAMS = SUBCOMMANDS | RUNNERS | set("rm mv cp dd sed find chmod chown kill pk
 
 
 def _command_like(tok: str) -> bool:
-    t = _clean(tok)
-    return bool(t) and t.lower() == t and t not in ENGLISH and not t.endswith("ing") and not t.startswith("-") and not re.search(r"\.(?:py|sh|js|ts|rb|ps1|bat)$", t) and not EDIT_VERB.fullmatch(t) and bool(re.match(r"^[a-z][\w.:/+-]*$", t)) or bool(re.match(r"^(?:\./|\.\./|/)[\w./-]+$|^[A-Za-z]:[\\/]", t))
+    t = _clean(tok).replace("\\", "/").lower()
+    return bool(t) and t not in ENGLISH and not t.endswith("ing") and not t.startswith("-") and not re.search(r"\.(?:py|sh|js|ts|rb|ps1|bat)$", t) and not EDIT_VERB.fullmatch(t) and bool(re.match(r"^[a-z][\w.:/+-]*$", t)) or bool(re.match(r"^(?:\./|\.\./|/)[\w./-]+$|^[A-Za-z]:[\\/]", t))
 
 
 def _spans(clause: str):
     """Candidate command spans of one clause: from each word that may introduce a command up to the next word that ends it."""
-    words = clause.replace("`", " ").split()
+    words = clause.replace("`", " ").replace("\\", "/").split()
     for i, w in enumerate(words):
         low = _clean(w).lower()
         if not (low in INTRO or (low in ("to", "with", "on", "in") and i and words[i - 1].startswith("-"))):
@@ -282,7 +284,7 @@ def _branch_of(s: str) -> tuple[str, str]:
 def _edit_when(s: str) -> dict | None:
     """{"tool": "edit", "path"} when an edit verb is followed by a file or folder name; keeps the case of the letters."""
     for m in EDIT_VERB.finditer(s):
-        rest = s[m.end():].replace("`", " ")
+        rest = s[m.end():].replace("`", " ").replace("\\", "/")
         toks = rest.split()
         for k, t in enumerate(toks[:6]):
             tok = t.strip(",;:!?)(\"'").rstrip(".")  # a leading dot is part of the name (.github/, .env)
@@ -290,6 +292,8 @@ def _edit_when(s: str) -> dict | None:
                 continue
             if tok.startswith("/") and not tok.startswith("//") and tok.count("/") >= 2 and not tok.startswith(("/src", "/app")):
                 return None  # outside the project the path is only a file name: too wide
+            if tok.startswith("~/"):
+                return None  # a redacted home path: the act's relative path never carries it, so a pause would be dead
             if re.match(r"^[\w.*@+-]+(?:/[\w.*@+-]+)+/?$", tok) and not FILENAME.match(tok):
                 return {"tool": "edit", "path": tok.rstrip("/") + "/*"}  # a folder: everything under it
             if FILENAME.match(tok):
@@ -306,6 +310,10 @@ def _edit_when(s: str) -> dict | None:
     return None
 
 
+WIDE = SUBCOMMANDS | {"chmod", "chown", "curl", "ssh"}
+NEUTRAL = {"repo", "repository", "project", "codebase", "command", "commands", "cli", "tool", "package", "manager", "machine", "computer", "laptop", "please", "okay", "permission", "asking", "approval", "dont", "never"}
+
+
 def _when(body: str) -> dict:
     """Conditions on an act, only when the sentence plainly names it; {} when unsure."""
     s = LEAD.sub("", body).replace("’", "'").strip()
@@ -317,11 +325,16 @@ def _when(body: str) -> dict:
     segs = [x.strip() for x in first.split(",") if x.strip()]
     low = rest.lower()
     # "use X, not Y" and "use X instead of Y" prohibit Y: look at what comes after the negation first
-    segs = [re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] for x in segs]
-    segs = [x for x in segs if re.match(r"^(?:not|no)\b\s*\w", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no)\b\s*\w", x, re.I)] if any(re.match(r"^not\b", x, re.I) for x in segs[1:]) else segs
+    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) else x for x in segs]
+    segs = [x for x in segs if re.match(r"^(?:not|no|never)\b\s*\w", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no|never)\b\s*\w", x, re.I)] if any(re.match(r"^(?:not|no|never)\b", x, re.I) for x in segs[1:]) else segs
     # an edit of a named file or folder
     if segs:
-        edit = _edit_when(first)
+        edit = None
+        if re.match(r"^(?:not|no|never)\b", segs[0], re.I):
+            bare = re.sub(r"^(?:not|no|never)\s+", "", segs[0], flags=re.I)
+            verb = EDIT_VERB.search(first)
+            edit = _edit_when(segs[0]) or (_edit_when(f"{verb[0]} {bare}") if verb else None)
+        edit = edit or _edit_when(first)
         if edit and not re.fullmatch(r"\.(?:md|py|js|tsx?|json|ya?ml|txt|sh|toml|lock)", edit["path"]):  # half of a file name
             return {**edit, **({"branch": branch} if branch else {})}
     when = None
@@ -332,9 +345,10 @@ def _when(body: str) -> dict:
         if when:
             break
     if not when:
+        other_program = bool({_clean(t).strip(".,;:`").lower() for t in s.split()} & (PROGRAMS - {"git"}))
         if re.search(r"\bforce[- ]?push", rest, re.I):
             when = {"cmd": "git push", "flag": "--force"}
-        elif m := re.search(r"--force(?:-with-lease)?(?![\w-])", rest, re.I):  # --force-with-lease is its own flag
+        elif (m := re.search(r"--force(?:-with-lease)?(?![\w-])", rest, re.I)) and (branch or re.search(r"\bpush\w*\b", s, re.I) or not other_program):  # --force-with-lease is its own flag; with another program named, --force belongs to that program
             when = {"cmd": "git push", "flag": m[0].lower()}
         elif m := re.search(r"\b(?:never|don'?t|do not|not|stop|avoid|no)\s+(?:to\s+)?(?:ever\s+)?(?:directly\s+)?(commit|push)(?:ting)?\s*(?:anything|code|changes)?(?:\s+(?:unless|without|until|automatically|on your own|yourself|by yourself)\b|\s*$|\s*[,.](?:\s|$))", rest, re.I):
             when = {"cmd": f"git {m[1].lower()}"}  # "don't push unless I ask": the act itself, not a file or a message
@@ -346,6 +360,13 @@ def _when(body: str) -> dict:
     named = {t.strip(".,;:!?)(\"'`") for t in first.split() if re.search(r"\w/\w|^/\w", t)} - {str(when.get("arg")), branch}
     if any(t not in str(when.get("cmd")) for t in named) or re.search(r"\b(?:ALTER|DROP|DELETE|SELECT|INSERT|UPDATE|TRUNCATE) [A-Z]", first):
         return {}  # the sentence narrows the act to a path or a statement that `when` does not hold
+    cmd = str(when.get("cmd", ""))
+    if cmd and re.search(rf"\b(?:always|only)\s+(?:use|run|call|do)\s+`?{re.escape(cmd)}\b", s, re.I):
+        return {}  # "always use rm -i" asks for the act
+    if cmd in WIDE and set(when) == {"cmd"} and not branch:  # "never delete services via kubectl" is not about every kubectl call
+        about = re.split(r"\b(?:because|since|as|so)\b", next((x for x in segs if cmd in x.lower()), first), maxsplit=1)[0].lower().replace("'", "")
+        if any(w not in ENGLISH and w not in INTRO and w not in SPAN_STOP and w not in NEUTRAL for w in re.findall(r"[a-z]{3,}", about.replace(cmd, " "))):
+            return {}
     if branch:
         when["branch"] = branch
     return when
@@ -380,6 +401,7 @@ def find(text: str, lenient: bool = False) -> list[Stated]:
     """The lasting rules a person states in `text`. `lenient` also accepts weaker wording (the reason typed when rejecting an act)."""
     if not isinstance(text, str) or not text.strip():
         return []
+    text = redact(re.sub(r"[\ud800-\udfff]", "\ufffd", text[:4096]))
     sents = _sentences(re.sub(r"^(?:no|nope|wait|hmm|ugh|actually no)[,.!]?\s+", "", text.strip(), flags=re.I) if lenient else text)
     out: list[Stated] = []
     explicit_lead = prev_kept = False

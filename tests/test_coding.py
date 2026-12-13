@@ -266,3 +266,124 @@ def test_rules_command_lists_numbers_scope_and_effect(capsys):
     assert cli.main(["rules"]) == 0
     out = capsys.readouterr().out
     assert "1. never push to main" in out and "pause before" in out
+
+
+def test_editing_a_rule_moves_its_pause_with_the_words():
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    coding.review(answers("e", "never push to develop", "y", "a"), lambda *_: None)
+    g = ev.read_guidance()[0]
+    assert g.status == "approved" and g.action == "ask" and g.when == {"cmd": "git push", "branch": "develop"}
+
+
+def test_editing_the_command_out_of_a_rule_drops_its_pause():
+    coding.merge(coding.propose([said(1, "never push to main")]))
+    coding.review(answers("e", "always write short commit messages", "a"), lambda *_: None)
+    g = ev.read_guidance()[0]
+    assert g.status == "approved" and g.action == "tell" and g.when == {}
+
+
+def test_suggested_rule_unknown_project_does_not_widen_scope():
+    ev.add_events([said(1, 'use ./bin/dev-local here', 'p1'), said(2, 'use ./bin/dev-local here', '')])
+    g, _ = coding.suggest('Never use bin/dev, use ./bin/dev-local.', ['s1', 's2'])
+    assert g.scope == 'p1'
+
+
+def test_suggest_opposite_of_approved_is_new():
+    ev.add_events([said(1, 'always use the legacy dev server script for local work')])
+    ev.update_guidance(lambda xs: xs.append(Guidance(id='g-old', text='never use the legacy dev server script for local work', status='approved', origin='taught')))
+    g, state = coding.suggest('always use the legacy dev server script for local work', ['s1'])
+    assert state == 'new'
+
+
+def test_unknown_project_statement_keeps_opposite_projects_separate():
+    got = coding.propose([said(1, 'always use npm for the install', 'p1'), said(2, 'always use npm for the install', ''), said(3, 'never use npm for the install', 'p2', 'blog')])
+    assert sorted((g.scope for g in got)) == ['p1', 'p2']
+
+
+def test_later_opposite_retires_earlier():
+    a = said(1, 'always add comments to public functions')
+    b = said(2, 'stop adding comments to public functions')
+    coding.merge(coding.propose([a]))
+    coding.merge(*coding._propose([a, b]))
+    coding.decide([1], 'approved', lambda *_: None)
+    coding.decide([2], 'approved', lambda *_: None)
+    assert [(g.n, g.status) for g in ev.read_guidance()] == [(1, 'rejected'), (2, 'approved')]
+
+
+def test_suggest_opposite_is_new():
+    a = said(1, 'always add comments to every public function in the codebase')
+    n = said(2, 'never add comments to every public function in the codebase')
+    ev.add_events([a, n])
+    coding.merge(coding.propose([a]))
+    coding.decide([1], 'approved', lambda *_: None)
+    g, state = coding.suggest('never add comments to every public function in the codebase', ['s2'])
+    assert state == 'new' and g.text.startswith('never')
+
+
+def test_scan_agreement_change_during_propose(monkeypatch):
+    ev.sources_path().write_text('{"agreed": true}', encoding='utf-8')
+    fake_transcripts(monkeypatch, [said(1, 'never push to main')])
+    real = coding._propose
+
+    def sneaky(evs):
+        out = real(evs)
+        real_transcripts.agree(['p1'])
+        return out
+    monkeypatch.setattr(coding, '_propose', sneaky)
+    assert coding.scan(False, lambda *_: None) == 1 and ev.read_guidance() == [] and (ev.read_events() == [])
+
+
+def test_excluding_parent_drops_child_remark(tmp_path, monkeypatch):
+    from playbook import coding, connect, transcripts as tr
+    from tests.claude_sessions import Session
+    monkeypatch.setenv('PLAYBOOK_HOME', str(tmp_path / 'pb'))
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'claude'))
+    root = tmp_path / 'claude'
+    parent = tmp_path / 'work'
+    child = parent / 'secret'
+    child.mkdir(parents=True)
+    s = Session(root, cwd=str(parent), sid='p')
+    s.say('hello there team')
+    s.write()
+    s = Session(root, cwd=str(child), sid='c')
+    s.say("don't use bin/dev for that, use ./bin/dev-local, bin/dev locks up my laptop")
+    s.write()
+    tr.agree([])
+    coding.scan(False, lambda *a: None)
+    keys, _ = connect.pick(tr.projects(), ['work'])
+    tr.agree(sorted(keys))
+    assert coding.remarks(again=True)[0] == []
+
+
+def test_scan_agreement_change_mid_propose_stores_nothing(monkeypatch):
+    ev.sources_path().write_text('{"agreed": true, "excluded": [], "gen": "g1"}', encoding='utf-8')
+    fake_transcripts(monkeypatch, [said(1, 'never push to main')])
+    real = coding._propose
+
+    def slow(events):
+        from playbook import transcripts as tr
+        tr.agree(['p1'])
+        return real(events)
+    monkeypatch.setattr(coding, '_propose', slow)
+    assert coding.scan(False, lambda *a: None) == 1 and ev.read_guidance() == []
+
+
+def test_review_rechecks_changed_rule():
+    coding.merge(coding.propose([said(1, 'never push to main', 'p1')]))
+    calls = []
+
+    def ask(prompt):
+        calls.append(1)
+        if len(calls) == 1:
+            coding.merge(coding.propose([said(1, 'never push to main', 'p1'), said(2, 'never push to main', 'p2', 'blog')]))
+            return 'a'
+        return 'q'
+    coding.review(ask, lambda *a: None)
+    assert ev.read_guidance()[0].status == 'proposed'
+
+
+def test_listing_survives_one_corrupt_rule():
+    ev.update_guidance(lambda xs: xs.extend([Guidance(id='bad', text='bad rule', status='proposed', action='ask', when='git push', last='oops'), Guidance(id='ok', text='never push to main', status='proposed')]))
+    out = []
+    coding.listing(out.append)
+    assert 'never push to main' in '\n'.join(out)

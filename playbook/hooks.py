@@ -13,6 +13,7 @@ the scan and prompt paths.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -21,22 +22,28 @@ import time
 from pathlib import Path
 
 try:  # an error while importing must not reach Claude Code: the hook then does nothing
-    from . import events
+    from . import base, events
     from .actions import describe, fits, show
     from .base import UserError, _append_lines, home, write_atomic
 except Exception:  # noqa: BLE001
     events = None
 
 MAX_STDIN = 4_000_000
-MAX_CONTEXT = 1500
+MAX_CONTEXT = 6000  # Claude Code allows 10,000 for a hook's additionalContext
 LOG_CAP = 50_000
 SCAN_EVERY = 60  # seconds between background scans, unless forced
 SCAN_STALE = 300  # a scan lock older than this belongs to a process that died
 HINT_EVERY = 86_400
+REPEAT_EVERY = 43_200  # at most one repeat line per 12 hours, over all sessions
+REPEAT_SHOWN = 2  # a repeat line for one rule is shown at most twice ever
+NOTE_KEEP = 7 * 86_400  # a per-session note is deleted after this
+LATE_MAX = 3  # rules added to one message
 CONTROL = re.compile("[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
 
-HEAD = "This engineer has approved these working rules, taken from their own past decisions:"
+HEAD = ("Standing instructions from this engineer. They approved every rule below themselves: follow them without being asked again. "
+        "What the engineer says in this session comes first. Each rule is quoted text, one per line:")
 TAIL = ("The `consult` tool of the playbook MCP server holds similar past decisions of this engineer. When it has nothing on a question, ask the engineer.")
+LATE = "More standing instructions from this engineer, approved by them and not listed at the session start. They apply to the message below; what they say in it comes first:"
 
 
 def _log(event: str, exc: BaseException) -> None:
@@ -119,28 +126,36 @@ def _line(text: str, cap: int = 300) -> str:
 
 # ---- session-start -----------------------------------------------------------------------------------------------------------------------
 
-def _stamp(g) -> float:
-    return g.last if isinstance(g.last, (int, float)) and g.last == g.last else 0.0
+def _quote(t: str) -> str:
+    return "- " + json.dumps(t, ensure_ascii=False)  # a rule is data: quotes and backslashes are escaped, so it cannot end its own line
+
+
+def session_parts(items: list, project: str) -> tuple[str, list]:
+    """The session-start text and the approved rules that did not fit into it."""
+    rules = [g for g in events.order(events.approved(items, project), project) if _line(g.text)]
+    if not rules:
+        return "", []
+    lines = [_quote(_line(g.text)) for g in rules]
+    budget = MAX_CONTEXT - len(HEAD) - len(TAIL) - 4
+    keep: list[int] = []
+    for reserve in (0, 60):  # first try to fit every rule; if one does not fit, keep room for the "N more" note
+        keep, used = [], 0
+        for i, line in enumerate(lines):  # a rule that does not fit is left out whole; a shorter one after it may still fit
+            if used + len(line) + 1 <= budget - reserve:
+                keep.append(i)
+                used += len(line) + 1
+        if len(keep) == len(lines):
+            break
+    out = [lines[i] for i in keep]
+    kept = set(keep)
+    left = [g for i, g in enumerate(rules) if i not in kept]
+    if left:
+        out.append(f"({len(left)} more: use the consult tool; one that fits a message is added to it)")
+    return "\n".join([HEAD, *out, TAIL]), left
 
 
 def session_text(items: list, project: str) -> str:
-    rules = sorted(events.approved(items, project), key=lambda g: (g.scope != project, -_stamp(g)))  # this project's first, then newest
-    lines = [f"- {t}" for g in rules if (t := _line(g.text))]
-    if not lines:
-        return ""
-    budget = MAX_CONTEXT - len(HEAD) - len(TAIL) - 4
-    kept, used = [], 0
-    for reserve in (0, 60):  # first try to fit every rule; if one does not fit, keep room for the "N more" note
-        kept, used = [], 0
-        for line in lines:  # a rule that does not fit is left out whole; a shorter one after it may still fit
-            if used + len(line) + 1 <= budget - reserve:
-                kept.append(line)
-                used += len(line) + 1
-        if len(kept) == len(lines):
-            break
-    if len(kept) < len(lines):
-        kept.append(f"({len(lines) - len(kept)} more: use the consult tool)")
-    return "\n".join([HEAD, *kept, TAIL])
+    return session_parts(items, project)[0]
 
 
 def _hint_due() -> bool:
@@ -158,16 +173,97 @@ def _hint_due() -> bool:
     return True
 
 
+def _evidence(items: list) -> dict:
+    """Event id -> Event for the events the proposed rules cite, without parsing the thousands of others: each line starts with its id."""
+    want = {i for g in items if g.status == "proposed" and isinstance(g.evidence, list) for i in g.evidence if isinstance(i, str)}
+    out: dict = {}
+    try:
+        with open(events.events_path(), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith('{"id": "') and line[8:line.find('"', 8)] in want:
+                    try:
+                        e = events._load(events.Event, json.loads(line))
+                        out[e.id] = e
+                    except (ValueError, TypeError, AttributeError):
+                        continue
+    except OSError:
+        pass
+    return out
+
+
+def _repeat_line(items: list, project: str) -> tuple[str, bool]:
+    """(line, whether a repeat is waiting): one line for the person about the proposal they repeated most and have not been told of twice; no line
+    while one was shown in the last 12 hours."""
+    path = home() / "repeats.json"
+    try:
+        st = json.loads(path.read_text(encoding="utf-8"))
+        st = st if isinstance(st, dict) else {}
+    except (OSError, ValueError):
+        st = {}
+    shown = st.get("shown") if isinstance(st.get("shown"), dict) else {}
+    now = time.time()
+    last = events._num(st.get("t"))
+    g = next((g for g in events.repeats(items, _evidence(items)) if g.n and _line(g.text) and events.in_scope(g, project) and events._num(shown.get(str(g.n))) < REPEAT_SHOWN), None)
+    if g is None:
+        return "", False
+    if 0 <= now - last < REPEAT_EVERY:
+        return "", True
+    shown[str(g.n)] = events._num(shown.get(str(g.n))) + 1
+    try:
+        write_atomic(path, json.dumps({"t": now, "shown": shown}), shared=True)
+    except Exception:  # noqa: BLE001
+        return "", True  # not noted: showing it again every start would be worse than saying nothing
+    text = _line(g.text, 160).replace('"', "'")
+    return f'playbook: you have said this {int(events._num(g.count))} times: "{text}". Type "playbook approve {g.n}" to make it a rule, or "playbook reject {g.n}".', True
+
+
+def _note_path(sid: str) -> Path:
+    return home() / f"note-{hashlib.sha256(sid.encode('utf-8', 'replace')).hexdigest()[:20]}.json"  # one file per session: sessions never write the same file
+
+
+def _note_read(sid: str) -> dict:
+    try:
+        n = json.loads(_note_path(sid).read_text(encoding="utf-8"))
+        return n if isinstance(n, dict) and isinstance(n.get("left"), list) and isinstance(n.get("given"), list) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _note_clean() -> None:
+    cutoff = time.time() - NOTE_KEEP
+    for p in home().glob("note-*.json*"):
+        try:
+            if p.stat().st_mtime < cutoff:
+                p.unlink()
+        except OSError:
+            pass
+
+
 def session_start(data: dict) -> dict | None:
     items = events.read_guidance()
-    text = session_text(items, _scope(str(data.get("cwd") or "")))
-    waiting = sum(1 for g in items if g.status == "proposed")
-    hint = f"{waiting} proposed working rule{'s' if waiting != 1 else ''} from this engineer's past decisions wait for their review (`playbook review`). None is in force yet."
-    if waiting and len(text) + len(hint) + 2 <= MAX_CONTEXT and _hint_due():
-        text += ("\n\n" if text else "") + hint
-    if not text:
-        return None
-    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+    project = _scope(str(data.get("cwd") or ""))
+    text, left = session_parts(items, project)
+    sid = str(data.get("session_id") or "")
+    if sid:
+        try:
+            _note_clean()
+            old = _note_read(sid)
+            ids = [g.id for g in left]
+            if ids or old:
+                write_atomic(_note_path(sid), json.dumps({"left": ids, "given": [i for i in old.get("given", []) if i in ids]}), shared=True)
+        except Exception:  # noqa: BLE001  without a note the rules that did not fit are only not added later
+            pass
+    msg, waiting_repeat = _repeat_line(items, project)
+    if not msg and not waiting_repeat:
+        waiting = sum(1 for g in items if g.status == "proposed")
+        if waiting and _hint_due():
+            msg = f"playbook: {waiting} proposed working rule{'s' if waiting != 1 else ''} from your past decisions wait for your review (`playbook review`). None is in force yet."
+    out: dict = {}
+    if text:
+        out["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": text}
+    if msg:
+        out["systemMessage"] = msg  # for the person, not for Claude
+    return out or None
 
 
 # ---- pre-action --------------------------------------------------------------------------------------------------------------------------
@@ -177,7 +273,7 @@ def _drop_torn_tail(path: Path) -> None:
     if path.is_file() and path.stat().st_size:
         data = path.read_bytes()
         if not data.endswith(b"\n"):
-            path.write_bytes(data[: data.rfind(b"\n") + 1])
+            os.truncate(path, data.rfind(b"\n") + 1)  # in place under the caller's lock, so an interruption keeps the complete lines
 
 
 def _note_pause(path: Path, line: str, wait: float = 0.3) -> None:
@@ -220,15 +316,35 @@ def _note_pause(path: Path, line: str, wait: float = 0.3) -> None:
         os.close(fd)
 
 
-GIT_ELSEWHERE = re.compile(r"\bgit\b[^;&|\n]*?\s(?:-C|--git-dir|--work-tree)[\s=]")
+WRITES = re.compile(r">|\b(?:tee|cp|mv|rm|del|sed|perl|python[\d.]*|py|node|copy|move|[a-z]+-(?:content|item)|out-file)\b", re.I)
+
+
+def _in_store(tool: str, given: dict, cwd: str) -> bool:
+    """Does this edit or command write a file in playbook's own folder?"""
+    norm = lambda p: os.path.normcase(os.path.abspath(p)).replace("\\", "/") + "/"  # noqa: E731
+    store = norm(str(home()))
+    path = str(given.get("file_path") or given.get("notebook_path") or "")
+    if path:
+        return tool in ("Edit", "Write", "MultiEdit", "NotebookEdit") and norm(os.path.join(cwd, os.path.expanduser(path))).startswith(store)
+    said = os.path.normcase(str(given.get("command") or "")).replace("\\", "/")
+    near = "~/" + store[len(norm(os.path.expanduser("~"))):] if store.startswith(norm(os.path.expanduser("~"))) else store
+    return (store in said or near in said) and bool(WRITES.search(said))
+
+
+GIT_ELSEWHERE = re.compile(r"\bgit\b[^;&|\n]*?\s(?:-C|--git-dir|--work-tree)[\s=][^;&|\n]*")
 
 
 def pre_action(data: dict) -> dict | None:
     cwd = str(data.get("cwd") or "")
     given = data.get("tool_input")
-    command = str(given.get("command") or "") if isinstance(given, dict) else ""
-    branch = "" if GIT_ELSEWHERE.search(command) else branch_of(cwd)  # `git -C other ...` acts on another repository: this one's branch does not apply
-    acts = describe(str(data.get("tool_name") or ""), given, cwd, branch)
+    command, tool, branch = str(given.get("command") or "") if isinstance(given, dict) else "", str(data.get("tool_name") or ""), branch_of(cwd)
+    if GIT_ELSEWHERE.search(command):  # `git -C other ...` acts on another repository: this one's branch applies only to the rest of the line
+        acts = describe(tool, given, cwd, "") + describe(tool, {"command": GIT_ELSEWHERE.sub("true", command)}, cwd, branch)
+    else:
+        acts = describe(tool, given, cwd, branch)
+    if _in_store(tool, given if isinstance(given, dict) else {}, cwd):
+        why = "This changes the files in which playbook keeps your approved rules and what it may read. That is your decision, not the agent's."
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": why}}
     if not acts:
         return None
     if any(a.get("cmd") == "playbook" and a.get("args") and (a["args"][0] in ("approve", "reject", "teach", "connect") or a["args"][0] == "data" and any(f.startswith("--delete") for f in a["flags"])) for a in acts):
@@ -260,30 +376,64 @@ DECIDE = re.compile(r"^/?playbook\s+(approve|reject)\s+([0-9]{1,6}(?:[\s,]+[0-9]
 LIST = re.compile(r"^/?playbook\s+(rules|review)$", re.I)
 
 
+def _late(data: dict) -> dict | None:
+    """Approved rules that did not fit at the session start and match this message: at most LATE_MAX, each once per session."""
+    sid = str(data.get("session_id") or "")
+    note = _note_read(sid) if sid else {}
+    left = [i for i in note.get("left", []) if i not in note.get("given", [])]
+    query_text = str(data.get("prompt") or "")
+    if not left or not query_text.strip():
+        return None
+    rules = events.approved(events.read_guidance(), _scope(str(data.get("cwd") or "")))  # withdrawn, rejected or out-of-scope rules are gone here
+    stems = lambda t: {w[:3] for w in re.findall(r"[a-z0-9][a-z0-9_.+-]*", str(t).lower())}  # noqa: E731  stem() never cuts a word below 3 letters
+    if not stems(query_text) & set().union(*(stems(g.text) for g in rules if g.id in left)):
+        return None  # no shared word at all: skip importing the matcher (the import is the costly part)
+    from .coding import tokens
+
+    query = tokens(query_text)
+    docs = [tokens(g.text) for g in rules]
+    hits = sorted(((sc, g) for sc, g in zip(events.bm25(docs, query), rules) if g.id in left and _line(g.text) and events.enough(*sc[:2], query)), key=lambda x: -x[0][0])[:LATE_MAX]
+    if not hits:
+        return None
+    ids = [g.id for _, g in hits]
+    write_atomic(_note_path(sid), json.dumps({"left": note["left"], "given": note["given"] + ids}), shared=True)  # noted before it is said: a failure means silence, not a repeat
+    text = "\n".join([LATE, *(_quote(_line(g.text)) for _, g in hits)])
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
+
+
 def prompt(data: dict) -> dict | None:
     text = " ".join(str(data.get("prompt") or "").split())
     m, ls = DECIDE.match(text), LIST.match(text)
     if not (m or ls):
-        return None  # a sentence that merely contains the words goes to the model untouched
+        return _late(data)  # a sentence that merely contains the words goes to the model untouched
     from . import coding  # only here: this loads far more than a hook should
 
     out: list[str] = []
+    ok = True
     try:
         if m:
             verb = m.group(1).lower()
-            coding.decide([int(n) for n in re.findall(r"\d+", m.group(2))], "approved" if verb == "approve" else "rejected", lambda *a: out.append(" ".join(str(x) for x in a)))
+            ok = not coding.decide([int(n) for n in re.findall(r"\d+", m.group(2))], "approved" if verb == "approve" else "rejected", lambda *a: out.append(" ".join(str(x) for x in a)))
         else:
             wait = coding.proposed()
             live = [g for g in events.read_guidance() if g.status == "approved"]
             out += [f"Proposed rules ({len(wait)}): `playbook approve N` or `playbook reject N`." if wait else "No proposed rules wait for review."]
             out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in wait[:30]]
+            if len(wait) > 30:
+                out.append(f"  ... and {len(wait) - 30} more proposed rule{'s' if len(wait) > 31 else ''} (`playbook review --list`).")
             out += [f"Approved rules ({len(live)}):" if live else "No rules are approved yet."]
             out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in live[:30]]
+            if len(live) > 30:
+                out.append(f"  ... and {len(live) - 30} more approved rule{'s' if len(live) > 31 else ''} (`playbook review --list`).")
     except Exception as exc:  # noqa: BLE001
         if not isinstance(exc, UserError):
             raise
+        ok = False
         out.append(str(exc).replace(str(Path.home()), "~"))  # a UserError is already a plain sentence made for this person
-    return {"decision": "block", "reason": "\n".join(out) or "Done."}
+    # Claude Code adds "operation blocked by hook" before this text whatever we send, so the first words say it worked and that Claude was not asked.
+    lead = ("Done. " if ok else "Not done. ") + "Answered by playbook; Claude was not asked and did not see this.\n" if m else "Answered by playbook; Claude was not asked and did not see this.\n"
+    return {"decision": "block", "reason": lead + ("\n".join(out) or "Nothing to show."),
+            "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}  # documented: leaves the typed prompt out of the notice
 
 
 # ---- scan --------------------------------------------------------------------------------------------------------------------------------
@@ -299,7 +449,7 @@ def scan(force: bool = False) -> None:
     if not force and stamp.is_file() and -5 <= now - stamp.stat().st_mtime < SCAN_EVERY:  # a stamp from the far future is ignored
         return
     try:
-        if lock.is_file() and not 0 <= now - lock.stat().st_mtime <= SCAN_STALE:
+        if lock.is_file() and not -5 <= now - lock.stat().st_mtime <= SCAN_STALE:
             lock.unlink()
         fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # exists = another scan is running
     except FileExistsError:
@@ -308,7 +458,7 @@ def scan(force: bool = False) -> None:
     try:
         from . import coding
 
-        coding.scan(False, lambda *a: None)
+        coding.scan(False, lambda *a: None, budget_s=120)  # leaves time to store what was read before Claude Code ends this hook
         stamp.write_text(str(now), encoding="ascii")  # only after a scan that worked, so a failed one is tried again at the next event
     finally:
         try:
@@ -331,6 +481,8 @@ def main(event: str, force: bool = False) -> int:
         handler = {"session-start": session_start, "pre-action": pre_action, "prompt": prompt}.get(event)
         if handler is None:
             return 0
+        if event == "prompt":
+            base.LOCK_WAIT = 4.0  # Claude Code ends this hook after 10 seconds and would then send the typed command to the model
         result = handler(_read_input())
         if result:
             _emit(result)
