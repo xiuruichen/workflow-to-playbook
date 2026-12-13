@@ -24,7 +24,7 @@ Only what you typed or chose yourself counts as a decision. Approvals that came 
 - **Before an action:** if a rule names one clear command, flag, branch or file, Claude Code shows its normal permission question with your rule as the reason. Example: with "never push to main" approved, `git push origin main` pauses and `git push origin my-branch` does not. Dry runs do not pause. A command with which Claude would approve or add rules itself (`playbook approve`, `playbook teach`) always pauses.
 - **When it asks:** the tool `consult` returns the approved rules that fit, at most 4 similar past decisions, and advice. A past decision is marked as a fact, not an instruction. A proposed rule can appear there only as something you said, marked as not confirmed.
 
-The pause is documented for Claude Code's default and automatic modes. In the modes that skip permission questions (`bypassPermissions`, `dontAsk`, or `claude -p`) do not count on it. A pause is a reminder, not a security control.
+The pause is documented for Claude Code's default and automatic modes. In the modes that skip permission questions (`bypassPermissions`, `dontAsk`) do not count on it. With `claude -p` nobody can answer the question, so the action was refused when we tried it. A pause is a reminder, not a security control.
 
 Hooks never allow or deny an action. If one fails, it prints nothing and Claude Code goes on.
 

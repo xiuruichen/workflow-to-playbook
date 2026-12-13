@@ -45,8 +45,12 @@ Limits of this test: one person, who also built the tool. An AI assistant labell
 ## A4. Not tested
 
 - Whether engineers other than the author find the proposals useful, or keep reviewing them.
-- The plugin inside a live Claude Code session. Its parts were tested one by one with made-up input; the commands that install it were tested against a stand-in for `claude`.
+- The installed plugin on macOS and Linux, and the pause as a person sees it in an interactive session (see A5).
 - Any coding agent other than Claude Code.
+
+## A5. One live trial
+
+After the release, the published version was installed on the author's Windows computer and tried in Claude Code 2.1.346, mostly by an AI agent that had the README and a list of steps. From the start of the install to connected took 2 minutes 23 seconds. `doctor` reported no problems. Claude listed the approved rules at the start of a session, `consult` returned them, `/playbook:learn` raised the number of proposals from 10 to 40, and approving a rule by chat message worked. With "never push to main" approved, `git push origin main` was stopped with the rule as the reason although the command had been allowed beforehand; a push to another branch was not stopped. All sessions were run with `claude -p`, where a pause ends in a refusal because nobody can answer it. Disconnecting left the list of plugins as it was before.
 
 # Part B: training runs
 

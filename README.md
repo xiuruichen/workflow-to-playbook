@@ -68,7 +68,7 @@ Playbook never allows or denies an action by itself. If it fails, Claude Code go
 
 ```
 playbook teach "never force push"   # add a rule yourself; it holds everywhere unless you add --project FOLDER
-playbook review --list     # all rules, with their numbers
+playbook rules             # your rules with their numbers
 playbook doctor            # is everything connected and working?
 playbook scan              # read new sessions now
 playbook data              # where the files are, what is stored

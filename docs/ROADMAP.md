@@ -85,7 +85,7 @@ Built: reading past Claude Code sessions after one yes, with lasting exclusions;
 Before it can be called a beta:
 
 1. Use by two or three engineers outside the project, with their sessions staying on their computers: how many proposals they approve, whether they still use it after two weeks, which pauses annoyed them.
-2. A check of the installed plugin in a live Claude Code session on Windows, macOS and Linux.
+2. A check of the installed plugin in live Claude Code on macOS and Linux, and of the pause in an interactive session. Done on Windows with `claude -p` ([does-it-help.md](does-it-help.md#a5-one-live-trial)).
 3. Evidence on choices, not only on stated instructions: the one real test predicted none ([does-it-help.md](does-it-help.md#a3-one-real-person)).
 4. A way to notice that an approved rule no longer fits what the person does.
 
