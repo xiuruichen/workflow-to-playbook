@@ -138,3 +138,14 @@ def test_run_rules_survives_one_corrupt_taught_rule(home):
     good = ev.Guidance(id='g-good', text='good', when={'run': ['spikes > 1.5'], 'then': 'stop'}, scope='*', status='approved', origin='taught', first=1)
     ev.update_guidance(lambda items: items.extend([bad, good]))
     assert ['spikes > 1.5'] in [r['when'] for r in teach.run_rules()]
+
+
+def test_teach_refuses_a_project_that_does_not_exist(tmp_path, monkeypatch, capsys):
+    from playbook import __main__ as cli
+    from playbook import transcripts
+
+    monkeypatch.setattr(transcripts, "projects", lambda: [transcripts.Project("k1", "shop", "/work/shop")])
+    assert cli.main(["teach", "--yes", "--project", "nope", "never force push"]) == 1
+    assert "nope" in capsys.readouterr().out and ev.read_guidance() == []
+    assert cli.main(["teach", "--yes", "--project", "shop", "never force push"]) == 0
+    assert ev.read_guidance()[0].scope == ev.project_of("/work/shop")

@@ -40,7 +40,7 @@ alias playbook=~/playbook-env/bin/playbook   # for this window; add it to your s
 playbook connect
 ```
 
-It lists your projects (for that it reads only the start of each session file) and asks once before it reads your decisions. You can leave projects out, there or with `--exclude FOLDER`. `playbook connect --dry-run` installs and stores nothing. After connecting, restart Claude Code.
+It lists your projects (for that it reads only the start of each session file) and asks once before it reads your decisions. You can leave projects out, there or with `--exclude NAME` (the project's name as listed, or its folder). `playbook connect --dry-run` installs and stores nothing. After connecting, restart Claude Code.
 
 **2. Let Claude read your earlier remarks.** In Claude Code, type:
 
@@ -68,7 +68,7 @@ Playbook never allows or denies an action by itself. If it fails, Claude Code go
 ## Useful commands
 
 ```
-playbook teach "never force push"   # add a rule yourself; it holds everywhere unless you add --project FOLDER
+playbook teach "never force push"   # add a rule yourself; it holds everywhere unless you add --project FOLDER_OR_NAME
 playbook rules             # your rules with their numbers
 playbook doctor            # is everything connected and working?
 playbook scan              # read new sessions now
@@ -76,6 +76,8 @@ playbook data              # where the files are, what is stored
 playbook disconnect        # remove the plugin from Claude Code; your rules are kept
 playbook data --delete     # delete everything playbook stored (it asks first)
 ```
+
+`connect` and `teach` ask before they do anything. In a script, where nobody can answer, add `--yes`.
 
 ## Training runs
 

@@ -448,7 +448,8 @@ def describe() -> list[str]:
     checks = read_checks()
     runs = {c["run"] for c in checks}
     by = {s: sum(c["source"] == s for c in checks) for s in SOURCES}
-    lines.append(f"{len(checks)} check(s) in {len(runs)} run(s) ({', '.join(f'{n} {s}' for s, n in by.items() if n)}); {len(read_answers())} answer(s).")
+    kinds = ", ".join(f"{n} {s}" for s, n in by.items() if n)
+    lines.append(f"{len(checks)} check(s) in {len(runs)} run(s){' (' + kinds + ')' if kinds else ''}; {len(read_answers())} answer(s).")
     if any(is_sample(c) for c in checks):
         lines.append(f"{sum(is_sample(c) for c in checks)} of them are SIMULATED sample checks (runs named {SAMPLE_PREFIX}...). Remove them with: playbook data --delete-sample")
     from . import events as ev

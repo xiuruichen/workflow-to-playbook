@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 def _number(text: str) -> int:
@@ -55,7 +56,20 @@ def run(args, ask=input, say=print) -> int:
     if args.cmd == "teach":
         from . import teach
 
-        return teach.teach(" ".join(args.text), args.yes, args.project, ask, say)
+        project = str(args.project or "")
+        if project and not os.path.isdir(os.path.expanduser(project)):  # a name as `playbook connect` lists it, or a mistake
+            from . import transcripts
+
+            known = transcripts.projects()
+            named = [p for p in known if project.lower().replace("\\", "/") in (p.name.lower(), p.cwd.lower().replace("\\", "/"))]
+            if len(named) != 1:
+                say(f"No folder or project is called {project}." if not named else f"{len(named)} projects are called {project}: give the folder.")
+                if known and not named:
+                    say(f"The projects are: {', '.join(sorted({p.name for p in known}))}.")
+                say("Nothing was stored.")
+                return 1
+            project = named[0].cwd
+        return teach.teach(" ".join(args.text), args.yes, project or None, ask, say)
     if args.cmd == "doctor":
         from . import doctor
 

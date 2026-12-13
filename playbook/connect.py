@@ -343,5 +343,5 @@ def disconnect(say, runner=None) -> int:
 
     transcripts.withdraw()  # playbook stops reading Claude Code sessions
     say("Disconnected, with the problems above." if problems else "Disconnected." if existed else "Nothing was connected here.")
-    say(f"Playbook no longer reads your sessions. The rules and decisions it learned were kept. To delete them too, delete the folder {_q(tilde(str(home())))}.")
+    say(f"Playbook no longer reads your sessions. The rules and decisions it learned were kept. To delete them too: `playbook data --delete` (they are in {_q(tilde(str(home())))}).")
     return 1 if problems else 0

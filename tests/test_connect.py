@@ -238,7 +238,7 @@ def test_disconnect_withdraws_the_agreement_and_says_how_to_delete_what_was_lear
     env.consent.update(agreed=True)
     out = []
     assert connect.disconnect(out.append, runner=Fake()) == 0
-    assert env.withdrawn and "no longer reads" in "\n".join(out) and "delete the folder" in "\n".join(out)
+    assert env.withdrawn and "no longer reads" in "\n".join(out) and "playbook data --delete" in "\n".join(out)
 
 
 def test_a_relative_store_is_written_as_an_absolute_path_and_a_failed_build_keeps_the_old_plugin(env, monkeypatch, tmp_path):
