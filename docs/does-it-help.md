@@ -1,8 +1,33 @@
 # Does it help? What was measured, and what it does not show
 
-Two things were tested: rules about how you work with a coding agent (part A) and rules about training runs (part B). Nearly all of it used made-up engineers. One real person's sessions were used for part A: those of the author. Nobody outside the project has tried it.
+Two things were tested: rules about how you work with a coding agent (part A) and rules about training runs (part B). Nearly all of it used made-up engineers. For part A the sessions of one real person were used, the author, and since v0.3.0b3 the chat logs that other engineers publish themselves. Nobody outside the project has tried the tool.
 
 # Part A: working rules from Claude Code sessions
+
+## A00. v0.3.0b3: still a preview
+
+**The final tests of [the bar](beta-bar.md) were not run on v0.3.0b3, and checks that were not run count as not passed.** A trial on the tuning half of the new check 7 showed that it could not pass. The set-aside engineers stay unread for a version that has a chance.
+
+The trial: 14 engineers who publish their logs and repeat something in them. Claude Sonnet read the first 70% of each person's sessions through the real tool, Claude Haiku judged blind.
+
+| Trial on the tuning half | Repeats covered (bar: 50%) | Proposals approved (bar: 75%) |
+|---|---|---|
+| Nearly the released version: the same instructions for reading | **7 of 31 (23%)** | 109 of 152 (72%) |
+| The same once more, with small fixes, stopped by a usage limit after 8 of 14 people | 4 of 19 (21%) | 80 of 108 (74%) |
+| Messages read in batches of 15 and joined at the end, as a separate script | 11 of 31 (35%) | 123 of 173 (71%) |
+| The same idea built into the tool | 7 of 31 (23%) | 127 of 172 (74%) |
+
+The last idea needs about four times as many calls and covered no more, so it is not in the release. These are tuning people, so the numbers are more likely too high than too low. The released version also changed afterwards: pauses, privacy, and rules of up to 600 characters instead of 300. The trial was not repeated on it.
+
+Why it is so low, as far as the trial shows:
+
+- **The limit is not far above the bar.** When Haiku saw the engineer's own earlier remarks instead of rules, it called only 19 of the 31 covered. The two judgments, "said before" and "covered", often disagree on the same pair. The judges have to be calibrated before the next test.
+- **Approving everything would not help**: 8 of 31. The rules are missing or say a little less than what is typed later.
+- **A free model misled us.** With another model (Muse Ember 1.1) as reader and judge, the same instructions scored 59%. Those scores were used for choosing the instructions and did not hold with Claude.
+
+On the 6 made-up engineers for tuning, shortly before the release: Haiku gave 90 of 95 right answers with playbook (94.7%) and 65 without (68.4%); 23 of 30 repeats were covered; none of 54 harmless commands was paused. Made-up engineers state their habits more plainly than real ones.
+
+What is better than in v0.3.0b2: a forbidding sentence that ends in a full stop now gives a working pause ("never run `npm publish`." used to wait for a command called `npm publish.`), a pause no longer lands on the command that the sentence asks for, and longer excerpts are kept. On 409 made-up rules, pauses written by the word patterns catch 426 of 612 forbidden commands and stop 10 of 612 allowed ones.
 
 ## A0. v0.3.0b2 against the bar for a beta
 
@@ -79,6 +104,8 @@ Limits of this test: one person, who also built the tool. An AI assistant labell
 ## A5. Live trials
 
 **In CI, on Windows, macOS and Linux.** `scripts/live_claude_check.py` installs the real Claude Code program and the plugin, and puts a scripted stand-in in the place of the model, because CI has no account. It checks connecting, the rules at the start of a session, the pause before `git push origin main`, approving by chat message and disconnecting. It also opens an interactive session, sees the permission question with the rule in it, and answers yes and no. For "no" it only shows that the command did not run.
+
+**With real models, on one Windows computer (v0.3.0b3).** The package was installed over the published v0.3.0b2, with made-up past sessions. Approved and rejected rules kept their state, and none was stored twice. Claude Haiku and Sonnet both named the approved rules at the start of a session. With Haiku, `git push origin main` and `git push --force` were stopped with the rule as the reason, and a push to another branch went through. Approving by chat message worked. `/playbook:learn` was not run live again.
 
 **With real models, on one Windows computer (v0.3.0b2).** Made-up past sessions, the plugin loaded for the test sessions only, `claude -p`, Claude Haiku and Sonnet. Both named the approved rule at the start of a session, both were stopped before `git push origin main` with the rule as the reason, and both could push another branch. Approving by chat message worked. `/playbook:learn` (Sonnet) turned two remarks from different days into one clear rule. One mistake was found and fixed before the release: `consult` returned no project rules when Claude did not name the project folder, which it often leaves out.
 
