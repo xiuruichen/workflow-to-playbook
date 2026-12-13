@@ -18,6 +18,7 @@ def add_parsers(sub) -> None:
     co = sub.add_parser("connect", help="start here: learn from your past Claude Code sessions and let Claude Code ask for your judgment")
     co.add_argument("--yes", action="store_true", help="do not ask before reading past sessions")
     co.add_argument("--exclude", action="append", default=[], metavar="FOLDER", help="a project folder (or its name) never to read; may be given more than once")
+    co.add_argument("--include", action="append", default=[], metavar="FOLDER", help="let a project you left out earlier be read again")
     co.add_argument("--dry-run", action="store_true", help="show what would be read and installed, and change nothing")
     sub.add_parser("disconnect", help="remove the Claude Code plugin; what was learned is kept")
     sc = sub.add_parser("scan", help="read new decisions from the Claude Code sessions you agreed to")
@@ -45,7 +46,7 @@ def run(args, ask=input, say=print) -> int:
         if args.cmd == "connect" and args.yes and args.dry_run:
             say("--yes and --dry-run contradict each other: one changes things, the other changes nothing. Use one of them.")
             return 2
-        return connect.connect(args.yes, args.exclude, args.dry_run, ask, say) if args.cmd == "connect" else connect.disconnect(say)
+        return connect.connect(args.yes, args.exclude, args.dry_run, ask, say, include=args.include) if args.cmd == "connect" else connect.disconnect(say)
     if args.cmd == "scan":
         from . import coding
 

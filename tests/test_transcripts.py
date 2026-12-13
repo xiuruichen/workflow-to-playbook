@@ -458,3 +458,16 @@ def test_forgotten_guidance_does_not_come_back_and_its_number_is_not_reused(env)
     coding.merge([ev.Guidance(id="g1", text="never push to main", origin="stated", evidence=["e1"]), ev.Guidance(id="g2", text="use black", origin="stated", evidence=["e2"])])
     items = ev.read_guidance()
     assert [(x.n, x.status) for x in items] == [(1, "rejected"), (2, "proposed")] and items[0].text == ""
+
+
+def test_left_out_projects_are_remembered_after_withdrawing_and_read_once_let_back_in(env):
+    s = Session(env)
+    s.say("never push to main")
+    s.write()
+    key = tr.projects()[0].key
+    tr.agree([key])
+    assert tr.read_new().events == []
+    tr.withdraw()
+    assert tr.consent()["excluded"] == [key]
+    tr.agree([])
+    assert [e.kind for e in tr.read_new().events] == ["said"]

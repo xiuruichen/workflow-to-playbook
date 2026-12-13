@@ -118,6 +118,7 @@ def fake_coding(monkeypatch):
     mod = types.ModuleType("playbook.coding")
     mod.decide = lambda numbers, status, say: (calls.append((list(numbers), status)), say(f"{status} {len(numbers)} rule(s)"))[1] or 0
     mod.proposed = lambda: [rule("p1", "wait for me", status="proposed")]
+    mod.effect = lambda g: "everywhere"
     monkeypatch.setitem(sys.modules, "playbook.coding", mod)
     import playbook
     monkeypatch.setattr(playbook, "coding", mod, raising=False)

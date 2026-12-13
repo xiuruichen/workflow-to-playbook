@@ -139,6 +139,8 @@ def agree(excluded: list[str] | None = None) -> None:
     def go(d):
         new = {str(k) for k in excluded or []}
         dropped.update(new - set(d["excluded"]))
+        if set(d["excluded"]) - new:
+            d["files"] = {}  # a project is let back in: read from the start again (decisions already stored are recognised by their id)
         d["agreed"], d["excluded"], d["gen"] = True, sorted(new), secrets.token_hex(4)
 
     _save(go)
@@ -147,9 +149,9 @@ def agree(excluded: list[str] | None = None) -> None:
 
 
 def withdraw() -> None:
-    """Stop reading. The saved offsets go too, so nothing about the files is kept."""
+    """Stop reading. The saved offsets go too. The projects left out are remembered, so connecting again does not quietly read them."""
     def go(d):
-        d["agreed"], d["excluded"], d["files"], d["gen"] = False, [], {}, secrets.token_hex(4)
+        d["agreed"], d["files"], d["gen"] = False, {}, secrets.token_hex(4)
 
     _save(go)
 

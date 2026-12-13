@@ -252,3 +252,8 @@ def test_two_rules_from_one_message_stay_two_rules():
 def test_decision_with_no_known_project_does_not_widen_scope():
     got = coding.propose([said(1, "never push to main", "p1"), said(2, "never push to main", "")])
     assert got[0].scope == "p1"
+
+
+def test_opposite_rules_of_two_projects_are_both_kept():
+    got = coding.propose([said(1, "always use npm for the install", "p1"), said(2, "never use npm for the install", "p2", "blog")])
+    assert sorted(g.scope for g in got) == ["p1", "p2"]

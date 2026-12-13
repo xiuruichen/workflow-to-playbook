@@ -125,14 +125,16 @@ def _propose(events: list[Event]) -> tuple[list[Guidance], dict[str, str]]:
                 break
         else:
             clusters.append([st])
-    # a later statement that says the opposite about the same thing replaces the older one
+    # a later statement that says the opposite about the same thing replaces the older one, unless each was said in a project of its own
+    where = [None if any(EVERYWHERE.search(x["s"].text) for x in c) or not all(x["e"].project for x in c) else {x["e"].project for x in c} for c in clusters]
     dropped: dict[int, int] = {}  # index of the replaced cluster -> index of the one that replaces it
     for i, a in enumerate(clusters):
         for j, b in enumerate(clusters):
             if i == j or i in dropped or j in dropped or a[0]["s"].negative == b[0]["s"].negative:
                 continue
             same = (a[0]["when"] and a[0]["when"] == b[0]["when"]) or jaccard(a[0]["topic"], b[0]["topic"]) >= SAME_TOPIC
-            if same and a[-1]["e"].t < b[-1]["e"].t:
+            apart = where[i] is not None and where[j] is not None and len(where[i]) == len(where[j]) == 1 and where[i] != where[j]
+            if same and not apart and a[-1]["e"].t < b[-1]["e"].t:
                 dropped[i] = j
     out: list[tuple[tuple, Guidance]] = []
     replaces: dict[str, str] = {}
@@ -334,6 +336,11 @@ def suggest(text: str, ids: list[str]) -> tuple[Guidance, str]:
 
 def proposed() -> list[Guidance]:
     return sorted((g for g in ev.read_guidance() if g.status == "proposed"), key=lambda g: g.n)
+
+
+def effect(g: Guidance) -> str:
+    """Where a rule holds and what it does, in a few words."""
+    return f"{_scope_text(g)}; {_what_it_does(g)}"
 
 
 def _what_it_does(g: Guidance) -> str:

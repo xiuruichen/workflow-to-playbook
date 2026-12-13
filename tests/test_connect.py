@@ -218,6 +218,21 @@ def test_reconnect_keeps_earlier_exclusions_and_says_how_to_learn_more(env):
     assert "/playbook:learn" in text and "playbook approve 1 3" in text
 
 
+def test_a_left_out_project_comes_back_only_when_named(env):
+    """After a disconnect the list of left-out projects was lost, so connecting again read them without a word."""
+    env.consent.update(agreed=False, excluded=["k3"])
+    out = []
+    assert connect.connect(True, [], False, None, out.append, runner=Fake()) == 0 and env.agreed == ["k3"] and "--include" in "\n".join(out)
+    name = next(p.name for p in connect_projects() if p.key == "k3")
+    assert connect.connect(True, [], False, None, out.append, runner=Fake(), include=[name]) == 0 and env.agreed == []
+
+
+def connect_projects():
+    from playbook import transcripts
+
+    return transcripts.projects()
+
+
 def test_disconnect_withdraws_the_agreement_and_says_how_to_delete_what_was_learned(env):
     """Disconnect left the agreement to read sessions in force."""
     env.consent.update(agreed=True)

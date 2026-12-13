@@ -73,7 +73,8 @@ def pick(projects: list, names: list[str]) -> tuple[set[str], list[str]]:
     keys, unknown = set(), []
     for name in names:
         n = _norm(name)
-        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key))]
+        full = _norm(os.path.expanduser(name))  # a listed folder is shown with ~ for the home folder; both forms are accepted
+        hit = [p for p in projects if n in (_norm(p.cwd), _norm(p.name), _norm(p.key)) or full == _norm(os.path.expanduser(p.cwd))]
         keys.update(p.key for p in hit)
         if not hit:
             unknown.append(name)
@@ -170,9 +171,7 @@ def _no_keyboard(ask) -> bool:
     return ask is input and not (sys.stdin and sys.stdin.isatty())
 
 
-def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None) -> int:
-    import os
-
+def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None, include: list[str] | None = None) -> int:
     run = runner or run_claude
     if not (find_claude() or runner):
         say("Claude Code (the `claude` program) was not found on this computer, so there is nothing to connect. Install it from https://claude.com/claude-code, then run `playbook connect` again.")
@@ -184,14 +183,19 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None)
         say(f"No Claude Code sessions were found in {tilde(str(transcripts.claude_dir()))}. Use Claude Code for a while, then run `playbook connect` again.")
         return 1
     skip, unknown = pick(projects, exclude)
-    if unknown:
-        say(f"No project is named {', '.join(unknown)}. The projects are: " + ", ".join(p.name for p in projects))
+    back, unknown2 = pick(projects, include or [])
+    if unknown or unknown2:
+        say(f"No project is named {', '.join(unknown + unknown2)}. The projects are: " + ", ".join(p.name for p in projects))
         return 1
+    kept = set(transcripts.consent()["excluded"]) - back  # what was left out earlier stays left out until `--include` names it
+    skip |= kept
     say(f"playbook found {sum(p.sessions for p in projects)} Claude Code sessions in {len(projects)} projects:")
     for p in projects[:TOP]:
         say(f"  {p.name}  ({tilde(p.cwd)}): {p.sessions} sessions" + ("  [left out]" if p.key in skip else ""))
     if len(projects) > TOP:
-        say(f"  ... and {len(projects) - TOP} more")
+        say(f"  ... and {len(projects) - TOP} more: " + ", ".join(p.name + (" [left out]" if p.key in skip else "") for p in projects[TOP:]))
+    if kept:
+        say("Projects you left out earlier stay left out. `playbook connect --include FOLDER` lets one back in.")
     say("What is stored: short excerpts (at most 300 characters each) of what you typed and of the choices you made, such as approving or rejecting an action, "
         "with passwords and keys removed. They are kept on this computer; Claude sees the rules you approve, and past remarks or decisions when it looks them up. Code and command output are never stored.\n"
         "Claude Code deletes old sessions after 30 days by default, so only the last month is there to learn from.")
@@ -215,16 +219,13 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None)
                 say(f"No project is named {', '.join(unknown)}. The projects are: " + ", ".join(p.name for p in projects) + ". Nothing was read or installed; run `playbook connect` again.")
                 return 1
             skip |= more
-    before = transcripts.consent()
-    if before["agreed"]:
-        skip |= {k for k in before["excluded"] if any(p.key == k for p in projects)}  # what was left out earlier stays left out
     python = sys.executable
     env = str(Path(os.environ["PLAYBOOK_HOME"]).expanduser().resolve()) if os.environ.get("PLAYBOOK_HOME") else None  # hooks run in other folders: no relative store
     marketplace = ["plugin", "marketplace", "add", str(plugin_dir())]
     install = ["plugin", "install", REF, "--scope", "user"]
     manual = f"claude {' '.join(_q(a) for a in marketplace)}\n  claude {' '.join(install)}"
     if dry_run:
-        say(f"Dry run: nothing is changed. It would build {tilde(str(plugin_dir()))} (hooks, MCP server, skill) with {tilde(python)}, run\n  {manual}\nand then read the sessions of {len(projects) - len(skip)} project(s).")
+        say(f"Dry run: nothing is changed. It would build {tilde(str(plugin_dir()))} (hooks, MCP server, skill) with {tilde(python)}, run\n  {manual}\nand then read the sessions of {sum(p.key not in skip for p in projects)} project(s).")
         return 0
     try:
         build_plugin(python, env)

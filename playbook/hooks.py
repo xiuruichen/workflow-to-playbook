@@ -185,11 +185,12 @@ def _hint_due() -> bool:
 def session_start(data: dict) -> dict | None:
     items = events.read_guidance()
     text = session_text(items, _scope(str(data.get("cwd") or "")))
+    waiting = sum(1 for g in items if g.status == "proposed")
+    if waiting and _hint_due():
+        text += "\n\n" if text else ""
+        text += f"{waiting} proposed working rule{'s' if waiting != 1 else ''} from this engineer's past decisions wait for their review (`playbook review`). None is in force yet."
     if not text:
-        waiting = sum(1 for g in items if g.status == "proposed")
-        if not waiting or not _hint_due():
-            return None
-        text = f"{waiting} proposed working rule{'s' if waiting != 1 else ''} from this engineer's past decisions wait for their review (`playbook review`). None is in force yet."
+        return None
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
 
 
@@ -296,9 +297,9 @@ def prompt(data: dict) -> dict | None:
             wait = coding.proposed()
             live = [g for g in events.read_guidance() if g.status == "approved"]
             out += [f"Proposed rules ({len(wait)}): `playbook approve N` or `playbook reject N`." if wait else "No proposed rules wait for review."]
-            out += [f"  {g.n}. {_line(g.text)}" for g in wait[:30]]
+            out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in wait[:30]]
             out += [f"Approved rules ({len(live)}):" if live else "No rules are approved yet."]
-            out += [f"  {g.n}. {_line(g.text)}" for g in live[:30]]
+            out += [f"  {g.n}. {_line(g.text)} ({coding.effect(g)})" for g in live[:30]]
     except Exception as exc:  # noqa: BLE001
         if not isinstance(exc, UserError):
             raise
