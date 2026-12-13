@@ -291,6 +291,10 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
         say("What you agreed to changed while the rules were being proposed, so nothing was stored. Run `playbook scan` again.")
         return 1
     items = merge(*proposals)
+    if transcripts.consent().get("gen") != consent.get("gen"):  # a project was left out in the moment the rules were stored
+        ev.drop_projects(set(transcripts.consent()["excluded"]))
+        say("What you agreed to changed while the rules were being stored. Run `playbook scan` again.")
+        return 1
     waiting = [g for g in items if g.status == "proposed"]
     fresh = [g for g in items if g.id not in before]
     checks = list(getattr(result, "checks", []) or [])
@@ -524,7 +528,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
             g.id = gone[0].id
             return
         # an approved rule only counts where it holds; a proposed one counts wherever it was said
-        same = next((o for o in items if o.status != "rejected" and (o.id == g.id or (o.text and _same(o.text, text)))
+        same = next((o for o in items if o.status not in ("rejected", ev.DROPPED) and (o.id == g.id or (o.text and _same(o.text, text)))
                      and (o.status == "proposed" or o.scope == GLOBAL or (not everywhere and bool(projects) and projects <= {o.scope}))), None)
         raw = [o for o in items if _unchecked(o) and (o.n in replaces if replaces else o.origin == "stated" and o.check != "checked" and set(o.evidence) & set(g.evidence))]
         swap = max(raw, key=lambda o: jaccard(set(tokens(o.text)), set(order)), default=None)  # one remark can hold two rules: the one that reads most like this
@@ -602,7 +606,7 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
     for g in sorted((g for g in items if g.check == "offered" and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
         more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 300) for i in g.evidence[-6:] if i in by_id] if g.origin == "suggested" else []
-        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "where": _scope_text(g)})
+        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "sessions": ev.spread(g, by_id)[0], "where": _scope_text(g)})
     return rows, dropped, refused
 
 

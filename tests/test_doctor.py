@@ -65,7 +65,7 @@ def test_damaged_files_and_dead_python_and_unrecognised_session(env):
     (env.home / "claude-plugin/playbook/hooks/hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": str(env.home / "gone" / "python.exe")}]}]}}))
     (next((env.cfg / "projects").iterdir()) / "s.jsonl").write_text('{"weird": 1}\n')
     rc, text = run(env)
-    assert rc == 1 and "stored files: cannot be read" in text and "no longer exists" in text and "not recognised" in text
+    assert rc == 1 and "cannot be read" in text and "no longer exists" in text and "not recognised" in text
 
 
 def test_slow_hook_is_a_warning_and_a_failing_hook_a_problem(env):
@@ -210,4 +210,4 @@ def test_doctor_reports_deeply_nested_guidance_json(env):
     healthy(env)
     (env.home / "guidance.json").write_text("["*20000 + "]"*20000)
     rc, text = run(env)
-    assert rc == 1 and "stored files: cannot be read" in text
+    assert rc == 1 and "guidance.json cannot be read" in text

@@ -294,8 +294,8 @@ def _edit_when(s: str) -> dict | None:
                 return None  # outside the project the path is only a file name: too wide
             if tok.startswith("~/"):
                 return None  # a redacted home path: the act's relative path never carries it, so a pause would be dead
-            if re.match(r"^[\w.*@+-]+(?:/[\w.*@+-]+)+/?$", tok) and not FILENAME.match(tok):
-                return {"tool": "edit", "path": tok.rstrip("/") + "/*"}  # a folder: everything under it
+            if re.match(r"^[\w.*@+-]+(?:(?:/[\w.*@+-]+)+/?|/)$", tok) and not FILENAME.match(tok) and tok not in ("./", "../"):
+                return {"tool": "edit", "path": tok.removeprefix("./").rstrip("/") + "/*"}  # a folder: everything under it
             if FILENAME.match(tok):
                 path = tok.removeprefix("./")
                 nxt = toks[k + 1].strip(".,;:!?").lower() if k + 1 < len(toks) else ""
@@ -325,8 +325,9 @@ def _when(body: str) -> dict:
     segs = [x.strip() for x in first.split(",") if x.strip()]
     low = rest.lower()
     # "use X, not Y" and "use X instead of Y" prohibit Y: look at what comes after the negation first
-    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) else x for x in segs]
-    segs = [x for x in segs if re.match(r"^(?:not|no|never)\b\s*\w", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no|never)\b\s*\w", x, re.I)] if any(re.match(r"^(?:not|no|never)\b", x, re.I) for x in segs[1:]) else segs
+    segs = ["not " + re.split(r"\b(?:instead of|rather than)\s+", x, maxsplit=1)[-1] if re.search(r"\b(?:instead of|rather than)\s+\w", x, re.I) and not re.match(r"^(?:never|don'?t|do not|not|no|avoid|stop)\b", x, re.I)
+            else re.split(r"\s+\b(?:instead of|rather than)\s+", x, maxsplit=1)[0] for x in segs]  # "don't use X instead of Y" prohibits X
+    segs = [x for x in segs if re.match(r"^(?:not|no|never)\b\s*[\w-]", x, re.I)] + [x for x in segs if not re.match(r"^(?:not|no|never)\b\s*[\w-]", x, re.I)] if any(re.match(r"^(?:not|no|never)\b", x, re.I) for x in segs[1:]) else segs
     # an edit of a named file or folder
     if segs:
         edit = None
@@ -334,7 +335,8 @@ def _when(body: str) -> dict:
             bare = re.sub(r"^(?:not|no|never)\s+", "", segs[0], flags=re.I)
             verb = EDIT_VERB.search(first)
             edit = _edit_when(segs[0]) or (_edit_when(f"{verb[0]} {bare}") if verb else None)
-        edit = edit or _edit_when(first)
+        if not edit and not (re.match(r"^(?:never|don'?t|do not)\s+(?:use|run|call)\b", segs[0], re.I) and not EDIT_VERB.search(segs[0])):  # "never use X, edit Y instead" asks for that edit
+            edit = _edit_when(first)
         if edit and not re.fullmatch(r"\.(?:md|py|js|tsx?|json|ya?ml|txt|sh|toml|lock)", edit["path"]):  # half of a file name
             return {**edit, **({"branch": branch} if branch else {})}
     when = None
