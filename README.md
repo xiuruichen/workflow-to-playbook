@@ -86,7 +86,7 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 ## Privacy
 
 - Before you say yes, playbook reads only the folder name at the start of each session file. After that it reads the projects you did not leave out.
-- It stores excerpts of at most 300 characters of what you typed or chose, and short descriptions of the actions you decided on (`git push --force`). It does not store code or command output. Key- and password-like text is removed first; that reduces leaks, it does not prove there are none.
+- It stores excerpts of what you typed (at most 1,500 characters of a message) or chose (at most 300), and short descriptions of the actions you decided on (`git push --force`). It does not store code or command output. Key- and password-like text is removed first; that reduces leaks, it does not prove there are none.
 - The tool makes no network calls and has no telemetry. What Claude sees becomes part of your Claude Code conversation like anything else you type there: approved rules, `consult` and `judge` answers, and the old remarks when you run `/playbook:learn`.
 - Everything it stores is plain text in one folder (`playbook data` prints it).
 - Please do not send your files or rules back to the project yet: whether that needs an ethics review is still being decided.

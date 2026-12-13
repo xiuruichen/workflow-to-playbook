@@ -43,7 +43,7 @@ All of it is in one folder, as plain text (`playbook data` prints the place). Te
 | File | Contents |
 |---|---|
 | `sources.json` | Your agreement, the projects left out, how far each session file was read |
-| `events.jsonl` | Your decisions: excerpts of at most 300 characters, a short description of the action, your reason |
+| `events.jsonl` | Your decisions: excerpts of what you typed (at most 1,500 characters of a message; 300 if you connected with v0.3.0b2 or older and have not run `playbook connect` since) or chose (300), a short description of the action, your reason |
 | `guidance.json` | The rules: text, status, where they hold, what they pause before |
 | `remarks.json`, `asked.jsonl` | Which remarks Claude has read; which pauses a rule caused |
 | `checks.jsonl`, `judgment.json`, `reviews.json` | [Training runs](training-runs.md) only |

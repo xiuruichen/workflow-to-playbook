@@ -237,7 +237,7 @@ def connect(yes: bool, exclude: list[str], dry_run: bool, ask, say, runner=None,
         say(f"  ... and {len(projects) - TOP} more: " + ", ".join(p.name + (" [left out]" if _out(p, skip) else "") for p in projects[TOP:]))
     if kept:
         say("Projects you left out earlier stay left out. `playbook connect --include FOLDER` lets one back in.")
-    say("What is stored: short excerpts (at most 300 characters each) of what you typed and of the choices you made, such as approving or rejecting an action, "
+    say("What is stored: short excerpts (at most 1,500 characters of a message you typed, 300 of a choice) of what you typed and of the choices you made, such as approving or rejecting an action, "
         "with passwords and keys removed. They are kept on this computer; Claude sees the rules you approve, and past remarks or decisions when it looks them up. Code and command output are never stored.\n"
         "Claude Code deletes old sessions after 30 days by default, so only the last month is there to learn from.")
     if not yes and not dry_run:

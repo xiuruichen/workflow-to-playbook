@@ -312,14 +312,10 @@ def scan(again: bool, say, budget_s: float | None = None) -> int:
     return 0
 
 
-CUE = re.compile(r"\b(?:don'?t|do not|never|no|not|always|use|using|instead|only|prefer|keep|leave|stop|just|want|like|hate|should|must|need|rather|without|before|unless|avoid|hands off|"
-                 r"remember|again|every|each|wait|ask|first|as usual|like last time)\b", re.I)
-
-
 def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
     passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
-    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED for i in g.evidence}  # a dropped proposal leaves its remark free for another rule
+    used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
     with _locked(ev.remarks_path()):
         raw = {} if again else ev.read_json(ev.remarks_path(), {})
         saved = raw.get("seen") if isinstance(raw, dict) else []
@@ -329,7 +325,7 @@ def remarks(limit: int = 60, again: bool = False, done: list[str] | None = None)
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
-        if text and e.id not in used and e.id not in seen and len(text.split()) >= 4 and (e.kind != "said" or CUE.search(text.replace("\u2019", "'"))):
+        if text and e.id not in used and e.id not in seen and len(text.split()) >= 3:
             rows.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text, **({"while": "rejecting what Claude was about to do"} if e.kind != "said" else {})})
     given = rows[:max(1, min(int(limit), 100))]
     return given, len(rows) - len(given)

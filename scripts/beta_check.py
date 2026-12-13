@@ -108,13 +108,32 @@ def learn(reader: str) -> None:
         done = [x["id"] for x in got["remarks"]]
 
 
+def passage(text: str, about: str, most: int = 400) -> str:
+    """The part of a long message that is closest to a sentence, so that a judge sees it."""
+    from playbook.coding import tokens
+
+    text = " ".join(text.split())
+    if len(text) <= most:
+        return text
+    parts, want = re.split(r"(?<=[.!?;])\s+", text), set(tokens(about))
+    parts = [p[k:k + most] for p in parts for k in range(0, len(p), most)]
+    best = max(range(len(parts)), key=lambda i: len(want & set(tokens(parts[i]))))
+    a = b = best
+    while True:
+        grown = [(a - 1, b)] * (a > 0) + [(a, b + 1)] * (b + 1 < len(parts))
+        fit = next(((x, y) for x, y in grown if len(" ".join(parts[x:y + 1])) <= most), None)
+        if fit is None:
+            return " ".join(parts[a:b + 1])
+        a, b = fit
+
+
 def decide(model: str) -> tuple[list, list]:
     """The blind judge approves or rejects every proposal. (approved, rejected with the reason)"""
     from playbook.events import read_events, read_guidance, update_guidance
 
     texts = {e.id: (e.text if e.kind == "said" else e.reason) or "" for e in read_events()}
     items = [g for g in read_guidance() if g.status == "proposed"]
-    shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{' '.join(texts.get(i, '').split())[:500]}\"" for i in g.evidence[-10:]) for g in items]
+    shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{passage(' '.join(texts.get(i, '').split()), g.text, 700)}\"" for i in g.evidence[-10:]) for g in items]
     said = judge(model, APPROVE, shown)
     ok = {g.id: bool(said.get(i, {}).get("approve")) for i, g in enumerate(items)}
 
@@ -283,7 +302,7 @@ def person_repeats(p: dict, work: Path, reader: str, approver: str) -> dict:
         for x in call(reader, STANDING + "\n\n" + json.dumps([{"id": f"{k}.{n}", "text": m[:2000]} for k, n, m in part], ensure_ascii=False)):
             if isinstance(x, dict) and x.get("instruction") and x.get("id") in {f"{k}.{n}" for k, n, _ in part}:
                 standing.append(x)
-    j = judge(approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {r[:400]}" for r in closest(x["instruction"], older)) for x in standing], 5)
+    j = judge(approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
     repeats = [x for i, x in enumerate(standing) if j.get(i, {}).get("already_said")]
     for x in repeats:
         k, n = map(int, x["id"].split("."))
@@ -374,7 +393,7 @@ def mine(a) -> int:
             got = list(ex.map(lambda part: call("sonnet", STANDING + "\n\n" + json.dumps([{"id": e.id, "text": text_of(e)} for e in part], ensure_ascii=False)), parts))
         standing = [x for part in got for x in part if isinstance(x, dict) and x.get("id") in {e.id for e in said}]
         older = [(e.id, text_of(e)) for e in early if text_of(e)]
-        j = judge(a.approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {r[:400]}" for r in closest(x["instruction"], older)) for x in standing], 5)
+        j = judge(a.approver, SAID, [f"Instruction: {x['instruction']}\n   Earlier remarks:\n" + "\n".join(f"   - {passage(r, x['instruction'])}" for r in closest(x["instruction"], older)) for x in standing], 5)
         for i, x in enumerate(standing):
             x["repeat"] = bool(j.get(i, {}).get("already_said"))
         f.write_text(json.dumps(standing, ensure_ascii=False, indent=0), encoding="utf-8")

@@ -38,7 +38,7 @@ def test_not_agreed_reads_nothing(env):
     tr.agree([])
     assert [e.kind for e in tr.read_new().events] == ["said"]
     tr.withdraw()
-    assert {k: v for k, v in tr.consent().items() if k != "gen"} == {"agreed": False, "excluded": [], "files": {}}
+    assert {k: v for k, v in tr.consent().items() if k not in ("gen", "excerpt")} == {"agreed": False, "excluded": [], "files": {}}
     assert tr.read_new().events == []
 
 
@@ -219,8 +219,8 @@ def test_long_text_keeps_preference_sentences_in_order(env):
     s.write()
     tr.agree([])
     a, b, c = scan().events
-    assert len(a.text) <= ev.MAX_TEXT and "Never touch the migrations folder." in a.text and a.text.index("Never") < a.text.index("Always")
-    assert b.text == "Short and sweet. Stays whole." and len(c.text) <= ev.MAX_TEXT
+    assert len(a.text) <= ev.MAX_SAID and "Never touch the migrations folder." in a.text and a.text.index("Never") < a.text.index("Always")
+    assert b.text == "Short and sweet. Stays whole." and len(c.text) <= ev.MAX_SAID
 
 
 def test_prompted_by_and_projects(env):
@@ -583,3 +583,35 @@ def test_overlong_unterminated_line_counted(env, monkeypatch):
     tr.agree([])
     r = scan()
     assert r.unknown == 1 and tr.consent()['files']['projects/x/a.jsonl']['offset'] == 200000
+
+
+def test_every_demand_of_a_long_message_reaches_the_reader(env):
+    from playbook import coding
+
+    said = "Let us start with the export page.\n" + "- The table has one row for each order and shows the customer.\n" * 8 + "- commit after each step\n- tell me when a phase is finished, not before\n- never push to main"
+    s = Session(env)
+    s.say(said)
+    s.say("ping me once it is deployed")
+    s.write()
+    tr.agree([])
+    coding.scan(False, lambda *_: None)
+    assert coding.ev.read_guidance()  # a word pattern found "never push to main" in the long message
+    text = "\n".join(r["said"] for r in coding.remarks()[0])
+    assert "commit after each step" in text and "when a phase is finished" in text and "ping me once" in text
+
+
+def test_longer_excerpts_wait_for_a_new_agreement_and_then_replace_the_short_ones(env):
+    from playbook import coding
+
+    s = Session(env)
+    s.say("The report has a header. " * 20 + "Commit after each step.")
+    s.write()
+    tr.agree([])
+    saved = json.loads(ev.sources_path().read_text(encoding="utf-8"))
+    del saved["excerpt"]  # agreed to with v0.3.0b2
+    ev.sources_path().write_text(json.dumps(saved), encoding="utf-8")
+    coding.scan(False, lambda *_: None)
+    assert len(ev.read_events()[0].text) <= 300
+    tr.agree([])
+    coding.scan(False, lambda *_: None)
+    assert len(ev.read_events()) == 1 and len(ev.read_events()[0].text) > 500

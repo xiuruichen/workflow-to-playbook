@@ -25,6 +25,7 @@ STATUSES = ("proposed", "approved", "rejected")
 DROPPED = "dropped"  # a proposal the reader found not to be a working rule: out of sight, not rejected by the person, not offered again unchanged
 ORIGINS = ("stated", "fitted", "taught", "suggested")  # suggested: worded by Claude from things the person typed
 MAX_TEXT = 300
+MAX_SAID = 1500  # of a message the person typed; a longer message often holds several standing demands
 GLOBAL = "*"
 
 events_path = lambda: _path("events.jsonl")  # noqa: E731
@@ -97,7 +98,7 @@ class Event:
     project: str
     kind: str
     project_name: str = ""
-    text: str = ""  # at most MAX_TEXT characters of the person's own words, redacted
+    text: str = ""  # at most MAX_SAID characters of the person's own words, redacted
     acts: list[dict] = field(default_factory=list)  # actions.describe of the call decided on
     reason: str = ""  # what the person typed when rejecting, redacted
     question: str = ""
@@ -160,8 +161,13 @@ def add_events(new: list[Event]) -> int:
     """Append events whose id is not stored yet; how many were added."""
     path = events_path()
     with _locked(path):
-        have = {e.id for e in read_events()}
+        known = read_events()
+        have = {e.id for e in known}
         fresh = list({e.id: e for e in new if e.id not in have}.values())
+        fuller = {e.id: e for e in new if e.id in have}
+        better = [fuller[e.id] if e.id in fuller and fuller[e.id].project == e.project and len(fuller[e.id].text) + len(fuller[e.id].reason) > len(e.text) + len(e.reason) else e for e in known]
+        if any(a is not b for a, b in zip(known, better)):  # read again after the person agreed to longer excerpts
+            _write_unlocked(path, "".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in better))
         if fresh:
             old = path.read_bytes() if path.is_file() else b""
             if old and not old.endswith(b"\n"):
