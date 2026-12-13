@@ -80,17 +80,35 @@ def _files() -> list[tuple[str, int, float]]:
     return out
 
 
-def _head_cwd(path: str) -> str:
+def _head_cwds(path: str) -> list[str]:
+    """Every distinct cwd in the start of a file: whole lines until HEAD is covered and the first few lines are read however long they are (a huge first message must not hide its cwd), and further while none has been found."""
+    out: list[str] = []
     try:
-        with open(path, "rb") as f:
-            m = CWD.search(f.read(HEAD))
-        if m:
-            import json
+        import json
 
-            return str(json.loads(b'"' + m.group(1) + b'"'))
+        with open(path, "rb") as f:
+            total = lines = 0
+            while lines < 4 or total < HEAD or (not out and total < 4 * HEAD):
+                line = f.readline()
+                if not line:
+                    break
+                total += len(line)
+                lines += 1
+                for m in CWD.finditer(line):
+                    try:
+                        cwd = str(json.loads(b'"' + m.group(1) + b'"'))
+                    except ValueError:
+                        continue
+                    if cwd and cwd not in out:
+                        out.append(cwd)
     except (OSError, ValueError):
         pass
-    return ""
+    return out
+
+
+def _head_cwd(path: str) -> str:
+    cwds = _head_cwds(path)
+    return cwds[0] if cwds else ""
 
 
 def projects() -> list[Project]:
@@ -99,16 +117,16 @@ def projects() -> list[Project]:
     stems: dict[str, set] = {}
     newest: dict[str, float] = {}
     for path, size, mtime in _files():
-        cwd = _head_cwd(path)
-        if not cwd:
-            continue
-        cwd = repo(cwd)[0]
-        key = project_key(cwd)
-        p = found.setdefault(key, Project(key, redact(project_name(cwd)), HOME.sub("~", redact(cwd)), chain=project_chain(cwd)))
-        if mtime >= newest.get(key, 0.0):
-            newest[key], p.cwd, p.name = mtime, HOME.sub("~", redact(cwd)), redact(project_name(cwd))
-        stems.setdefault(key, set()).add(Path(path).stem)
-        p.files, p.bytes, p.last = p.files + 1, p.bytes + size, max(p.last, mtime)
+        cwds = {}
+        for raw in _head_cwds(path):
+            cwd = repo(raw)[0]
+            cwds.setdefault(project_key(cwd), cwd)
+        for key, cwd in cwds.items():
+            p = found.setdefault(key, Project(key, redact(project_name(cwd)), HOME.sub("~", redact(cwd)), chain=project_chain(cwd)))
+            if mtime >= newest.get(key, 0.0):
+                newest[key], p.cwd, p.name = mtime, HOME.sub("~", redact(cwd)), redact(project_name(cwd))
+            stems.setdefault(key, set()).add(Path(path).stem)
+            p.files, p.bytes, p.last = p.files + 1, p.bytes + size, max(p.last, mtime)
     for k, p in found.items():
         p.sessions = len(stems[k])
     return sorted(found.values(), key=lambda p: -p.last)
@@ -136,18 +154,20 @@ def _save(change) -> None:
 
 
 def agree(excluded: list[str] | None = None) -> None:
-    dropped: set = set()
+    now: set = set()
 
     def go(d):
-        new = {str(k) for k in excluded or []}
-        dropped.update(new - set(d["excluded"]))
-        if set(d["excluded"]) - new:
+        now.update({str(k) for k in excluded or []})
+        if set(d["excluded"]) - now:
             d["files"] = {}  # a project is let back in: read from the start again (decisions already stored are recognised by their id)
-        d["agreed"], d["excluded"], d["gen"] = True, sorted(new), secrets.token_hex(4)
+        d["agreed"], d["excluded"], d["gen"] = True, sorted(now), secrets.token_hex(4)
 
     _save(go)
+    dropped = set(now)
+    if now:
+        dropped.update(p.key for p in projects() if (getattr(p, "chain", None) or {p.key}) & now)  # leaving a folder out leaves out the folders inside it too
     if dropped:
-        drop_projects(dropped)  # what was read from a project the person now leaves out is deleted, not only ignored from now on
+        drop_projects(dropped)  # what was read from a project the person now leaves out is deleted, not only ignored from now on; using the full set now, not only the change, retries a deletion that failed last time
 
 
 def withdraw() -> None:
@@ -252,6 +272,27 @@ def _clip_pending(pending: dict) -> dict:
     while len(pending) > MAX_PENDING:
         pending.pop(next(iter(pending)))
     return pending
+
+
+def _clean_proposer(saved) -> dict:
+    """Saved Proposer state, rebuilt: shown values are numbers only, and metric and run names are redacted again."""
+    if not isinstance(saved, dict):
+        return {}
+    shown = {}
+    if isinstance(saved.get("shown"), dict):
+        for k, v in saved["shown"].items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf"):
+                shown[_own(str(k))[:40]] = float(v)
+    rows, t = saved.get("rows"), saved.get("t")
+    return {"shown": shown, "run": _own(str(saved.get("run") or ""))[:80],
+            "rows": int(rows) if isinstance(rows, (int, float)) and not isinstance(rows, bool) and rows > 0 and rows == rows and abs(rows) != float("inf") else 0,
+            "t": float(t) if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0 and t == t and abs(t) != float("inf") else 0.0}
+
+
+def _proposer_state(proposer) -> dict:
+    if proposer is None:
+        return {}
+    return _clean_proposer({"shown": getattr(proposer, "shown", {}), "run": getattr(proposer, "run", ""), "rows": getattr(proposer, "rows", 0), "t": getattr(proposer, "t", 0.0)})
 
 
 class _File:
@@ -403,7 +444,12 @@ def _read_file(path: str, start: int, f: _File, deadline: float | None, progress
                 while True:  # a line too long to look at: skip to its end
                     more = fh.readline(CHUNK)
                     if not more:
+                        off, scan.lines, scan.unknown = fh.tell(), scan.lines + 1, scan.unknown + 1
                         return off, True
+                    if progress:
+                        progress(base + fh.tell() - start, total)
+                    if deadline is not None and time.monotonic() >= deadline:
+                        return off, False
                     if more.endswith(b"\n"):
                         break
                 off, scan.lines, scan.unknown = fh.tell(), scan.lines + 1, scan.unknown + 1
@@ -459,6 +505,12 @@ def _head_hash(path: str, n: int) -> str:
         return hashlib.sha1(fh.read(min(n, 256))).hexdigest()[:16]
 
 
+def _tail_hash(path: str, off: int) -> str:
+    with open(path, "rb") as fh:
+        fh.seek(max(0, off - 65536))
+        return hashlib.sha1(fh.read(min(off, 65536))).hexdigest()[:16]
+
+
 def read_new(again: bool = False, budget_s: float | None = None, progress=None) -> Scan:
     """New decisions in every agreed, not excluded project. `again` ignores the saved offsets. With `budget_s` it stops between chunks, newest files first."""
     scan, state = Scan(), consent()
@@ -493,8 +545,8 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
         if saved and off == size and saved.get("mtime") == mtime:
             continue
         try:
-            if off and (size < off or saved.get("head") != _head_hash(path, off)):
-                saved, off = {}, 0  # shrunk or replaced: read it again from the start
+            if off and (size < off or saved.get("head") != _head_hash(path, off) or saved.get("tail", "") not in ("", _tail_hash(path, off))):
+                saved, off = {}, 0  # shrunk or replaced (the end of what was read has changed too): read it again from the start
         except OSError:
             continue
         if size > off:
@@ -505,9 +557,13 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
         if deadline is not None and time.monotonic() >= deadline:
             scan.finished = False
             break
-        pending = saved.get("session_state", {}).get("pending") if isinstance(saved.get("session_state"), dict) else None
+        sess = saved.get("session_state") if isinstance(saved.get("session_state"), dict) else {}
         cwd = _head_cwd(path)  # a file can hold rows of several projects: each row is checked against the exclusions
-        f = _File(path, cwd, _clean_pending(pending), asked, excluded, scan, runs.Proposer() if runs else None)
+        proposer = runs.Proposer() if runs else None
+        if proposer is not None:
+            st = _clean_proposer(sess.get("proposer"))
+            proposer.shown, proposer.run, proposer.rows, proposer.t = st.get("shown", {}), st.get("run", ""), st.get("rows", 0), st.get("t", 0.0)
+        f = _File(path, cwd, _clean_pending(sess.get("pending")), asked, excluded, scan, proposer)
         f.mtime = mtime
         before = scan.lines
         try:
@@ -517,7 +573,7 @@ def read_new(again: bool = False, budget_s: float | None = None, progress=None) 
         done += size - off
         scan.files += scan.lines > before
         touched |= f.seen
-        scan._state[_key(path)] = {"offset": new_off, "mtime": mtime, "head": _head_hash(path, new_off) if new_off else "", "session_state": {"pending": _clip_pending(f.pending)}}
+        scan._state[_key(path)] = {"offset": new_off, "mtime": mtime, "head": _head_hash(path, new_off) if new_off else "", "tail": _tail_hash(path, new_off) if new_off else "", "session_state": {"pending": _clip_pending(f.pending), "proposer": _proposer_state(f.proposer)}}
         if not end:
             scan.finished = False
             break
