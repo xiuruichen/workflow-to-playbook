@@ -350,7 +350,6 @@ def test_every_proposal_is_checked_once_more_in_small_groups():
     store(*(remark(f"r{i}", session=f"s{i}", text=f"{name} first, then release") for i, name in enumerate(names)))
     for i, name in enumerate(names):
         coding.suggest(f"Start the {name} before every release.", [f"r{i}"])
-    mcp_server.past_remarks([f"r{i}" for i in range(11)])
     joined = mcp_server.past_remarks([f"r{i}" for i in range(11)])
     assert len(joined["to_check"]) == 11 and joined["to_check_note"] == mcp_server.SECOND_LOOK
     first = mcp_server.past_remarks([])
@@ -360,19 +359,3 @@ def test_every_proposal_is_checked_once_more_in_small_groups():
     second = mcp_server.past_remarks([], not_rules=[b["number"]])
     assert g.n == a["number"] and len(second["to_check"]) == 3 and second["dropped"] == [b["number"]]
     assert "to_check" not in mcp_server.past_remarks([]) and len(coding.proposed()) == 10
-
-
-def test_remarks_are_read_a_second_time_and_only_once_more():
-    store(remark("a", text="please use tabs in the parser"), remark("b", session="s2", text="rename the login page now"))
-    first = mcp_server.past_remarks()
-    ids = [r["id"] for r in first["remarks"]]
-    second = mcp_server.past_remarks(ids)
-    assert second["note"] == mcp_server.SECOND_READING and {r["id"] for r in second["remarks"]} == {"a", "b"}
-    assert mcp_server.past_remarks(["a"])["remarks"][0]["id"] == "b", "what was not finished is given again"
-    assert mcp_server.past_remarks(["b"])["remarks"] == [] and mcp_server.past_remarks([])["remarks"] == []
-
-
-def test_remarks_read_by_an_older_version_are_not_read_again(tmp_path):
-    store(remark("a", text="please use tabs in the parser"))
-    ev.remarks_path().write_text('{"seen": ["a"]}', encoding="utf-8")
-    assert mcp_server.past_remarks()["remarks"] == []

@@ -68,8 +68,6 @@ def test_a_sentence_typed_in_several_sessions_is_given_to_the_reader_once():
     first = mcp_server.past_remarks()
     assert first["remarks"] and "repeated" not in first
     got = mcp_server.past_remarks([r["id"] for r in first["remarks"]])
-    assert got["note"] == mcp_server.SECOND_READING
-    got = mcp_server.past_remarks([r["id"] for r in got["remarks"]])
     row = next(r for r in got["repeated"] if r["said"] == "Update the notes and commit.")
     assert row["sessions"] == 3 and row["remark_ids"] == ["e0", "e1", "e2"]
     coding.suggest("After a change, update the notes and commit.", row["remark_ids"], True)
@@ -147,10 +145,10 @@ def test_a_batch_of_long_messages_fits_in_a_tool_answer():
     ev.add_events([Event(id=f"e{i:03}", t=float(i + 1), session="s", project=project_key("/work/x"), project_name="x", kind="said", text=(f"Message {i} is about the list. " * 60)[:1500]) for i in range(100)])
     seen, done = [], None
     while (got := mcp_server.past_remarks(done))["remarks"]:
-        assert sum(len(r["said"]) for r in got["remarks"]) <= (24000 if got["note"] == mcp_server.SECOND_READING else 12000) or len(got["remarks"]) == 1
+        assert sum(len(r["said"]) for r in got["remarks"]) <= 12000 or len(got["remarks"]) == 1
         done = [r["id"] for r in got["remarks"]]
         seen += done
-    assert len(seen) == 200 and len(set(seen)) == 100  # each one is read twice
+    assert len(seen) == len(set(seen)) == 100
 
 
 def test_a_secret_split_over_two_lines_is_removed():
@@ -223,8 +221,7 @@ def test_repeated_sentences_come_back_until_the_reader_is_done():
     tr.agree([])
     ev.add_events([said("a", "Format the code afterwards.", session="one"), said("b", "Format the code afterwards.", session="two")])
     mcp_server.past_remarks()
-    mcp_server.past_remarks(["a", "b"])
-    first = mcp_server.past_remarks(["a", "b"])  # after the second reading
+    first = mcp_server.past_remarks(["a", "b"])
     assert first["repeated"]
     assert mcp_server.past_remarks()["repeated"]  # interrupted: a new reading gets them again
     assert "repeated" not in mcp_server.past_remarks([])
@@ -235,7 +232,6 @@ def test_again_on_every_call_still_ends():
     tr.agree([])
     ev.add_events([said("a", "Format the code afterwards.")])
     assert mcp_server.past_remarks(again=True)["remarks"]
-    mcp_server.past_remarks(["a"], again=True)  # the second reading
     assert not mcp_server.past_remarks(["a"], again=True)["remarks"]
 
 

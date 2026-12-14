@@ -94,11 +94,6 @@ SECOND_LOOK = ("All remarks are read. `to_check` are the proposals as the engine
                "one joins demands that could be approved apart, propose each as a rule of its own, only the first with its number in `replaces`. To drop one, pass its "
                "number in `not_rules`. A good one: do nothing. Then call `past_remarks` once more with `done_ids` as an empty list and `not_rules`.")
 
-SECOND_READING = ("You read these messages once. Read them again, each to its end, and look only for what was missed: a demand about how you should work that no proposed rule covers yet. "
-                  "Often missed: a short clause at the end of a long task, a tool or command they want used, what they do themselves, how they want answers, files to read first or to keep up to date, "
-                  "and a part that a rule left out. Propose each with `propose_rule` as before, with the ids of the remarks that ask for it. Do not propose again what a rule already says. Most "
-                  "messages hold nothing new: then go on. Call `past_remarks` with the ids of this batch in `done_ids`.")
-
 SELF_CHECK = ("The proposals are joined. Now hold each one in `to_check` against its own remarks, as a careful engineer would who reads it for the first time. Keep it when all three hold: "
               "the remarks really ask for it, and nothing is added or made broader; it would still apply in a new session about other work; someone who reads only the rule knows what to do. "
               "A single clear remark is enough when it names a tool, a way of working or a thing never to do. Orders for one task, wishes for what the product shows, and facts about one "
@@ -218,13 +213,9 @@ def past_remarks(done_ids=None, again=False, not_rules=None) -> dict:
     if consent.get("damaged") or ((home() / "sources.json").is_file() and not consent["agreed"]):
         return {"remarks": [], "left": 0, "note": "The engineer has not agreed to have past sessions read, or took that back. They can run `playbook connect`."}
     rows, left = coding.remarks(again=again is True and done_ids is None, done=done_ids)  # only the first call starts over
-    second = not rows
-    if second:
-        rows, left = coding.second_reading(done_ids)
-    second = second and bool(rows)
     same = coding.repeated(done=done_ids is not None) if not rows else []
     check, dropped, refused = coding.pattern_checks(done_ids is not None or not_rules is not None, not_rules, last=not rows and not same)
-    out = {"remarks": rows, "left": left, "note": SECOND_READING if second else REMARKS_NOTE if rows else REPEATED_NOTE if same else "There is nothing new to read."}
+    out = {"remarks": rows, "left": left, "note": REMARKS_NOTE if rows else REPEATED_NOTE if same else "There is nothing new to read."}
     if same:
         out["repeated"] = same
     if check:

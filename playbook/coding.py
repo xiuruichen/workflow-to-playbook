@@ -338,10 +338,7 @@ def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None)
         saved = raw.get("seen") if isinstance(raw, dict) else []
         seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
-            old = raw if isinstance(raw, dict) else {}
-            once = {i for i in old.get("once") or [] if isinstance(i, str)} if isinstance(old.get("once"), list) else set()
-            once |= set(done or []) - ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set())  # read once, by this version: they get the second reading
-            _write_unlocked(ev.remarks_path(), json.dumps({**old, "seen": sorted(seen), "once": sorted(once)}))
+            _write_unlocked(ev.remarks_path(), json.dumps({**(raw if isinstance(raw, dict) else {}), "seen": sorted(seen)}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
@@ -354,26 +351,6 @@ def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None)
             break
         given.append(r)
     return given, len(rows) - len(given)
-
-
-def second_reading(done: list[str] | None = None) -> tuple[list[dict], int]:
-    """The remarks read once, again and in larger batches, and how many are left: one reading leaves out demands, and other ones each time. Only ids given here count as done here."""
-    by_id = {e.id: e for e in ev.read_events()}
-    with _locked(ev.remarks_path()):
-        raw = ev.read_json(ev.remarks_path(), {})
-        raw = raw if isinstance(raw, dict) else {}
-        once, given = ({i for i in raw.get(name) or [] if isinstance(i, str)} if isinstance(raw.get(name), list) else set() for name in ("once", "again"))
-        once -= given & set(done or [])
-        out, size = [], 0
-        for e in sorted((by_id[i] for i in once if i in by_id), key=lambda e: e.t):
-            text = e.text if e.kind == "said" else e.reason
-            size += len(text) + 120
-            if out and (size > 2 * BATCH_CHARS or len(out) >= 40):
-                break
-            out.append({"id": e.id, "day": day(e.t), "project": e.project_name, "said": text})
-        if once or given:
-            _write_unlocked(ev.remarks_path(), json.dumps({**raw, "once": sorted(once & set(by_id)), "again": [r["id"] for r in out]}))
-    return out, len(once & set(by_id)) - len(out)
 
 
 def repeated(most: int = 60, done: bool = False) -> list[dict]:

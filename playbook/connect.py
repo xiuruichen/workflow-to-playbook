@@ -140,8 +140,7 @@ disable-model-invocation: true
 4. `past_remarks` may also return `to_check`: raw proposals that word patterns found, often wrong or badly worded. Go through every one. If it is a lasting rule for how you should
    work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
    product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
-5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none. It gives every remark
-   a second time in larger batches, because one reading misses some demands: `note` says what to look for then.
+5. Call `past_remarks` again with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
    Then it may return `repeated`: sentences the engineer typed in several sessions. Handle them as `note` says and call it again.
    At the end it returns your own proposals once more in `to_check`: follow `to_check_note`, join those that say the same, word unclear ones again (`replaces`), drop what is not a lasting rule (`not_rules`).
    Then it returns them in small groups for a last check against the remarks. Go on until it returns nothing to check.
