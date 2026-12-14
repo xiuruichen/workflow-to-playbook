@@ -446,6 +446,17 @@ def _example_act(example: str) -> tuple[dict | None, str]:
     return acts[0], ""
 
 
+def _examples(when: dict) -> list[str]:
+    """Example commands that stand for a stored condition."""
+    out = []
+    for w in (when["any"] if isinstance(when.get("any"), list) else [when]):
+        if isinstance(w, dict) and w.get("cmd"):
+            out.append(" ".join(str(x) for x in (w["cmd"], w.get("flag"), w.get("arg"), "origin " + str(w["branch"]) if w.get("branch") and w["cmd"] == "git push" else None) if x))
+        elif isinstance(w, dict) and w.get("path"):
+            out.append(f"edit {w['path']}")
+    return out
+
+
 def pause_from_example(text: str, example: str | list[str]) -> tuple[dict, str]:
     """Like `_pause_from_one`, for a rule that names up to 4 acts ("never commit or push"): the words of the other acts do not count as "more than the example shows"."""
     many = list(dict.fromkeys(str(x).strip() for x in ([example] if isinstance(example, str) else example)))[:4]
@@ -581,6 +592,8 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
     projects = {e.project for e in evs if e.project}
     scope = GLOBAL if everywhere or len(projects) != 1 else next(iter(projects))
     when, action = (s.when, s.action) if s else ({}, "tell")
+    if replaces and not example and not when:  # reworded without its example: the pause goes over to the new words when they still name the act
+        example = [x for g in ev.read_guidance() if g.n in replaces and _unchecked(g) and g.action == "ask" for x in _examples(g.when)][:4]
     if example and (not when or isinstance(example, list) and len(example) > 1):
         mine = (when, action)
         when, _ = pause_from_example(text, example)

@@ -401,3 +401,22 @@ def test_repeated_orders_to_push_can_be_dropped_by_the_reader():
     store(*(remark(f"r{i}", session=f"s{i}", text="push to github please") for i in range(4)))
     g, _ = coding.suggest("When the work is done, push to GitHub.", [f"r{i}" for i in range(4)])
     assert coding.pattern_checks(not_rules=[g.n])[1] == [g.n]
+
+
+@pytest.mark.parametrize("text, example, better", [
+    ("Do not commit or push.", ["git commit", "git push"], "Do not commit or push; leave the changes in the working tree."),
+    ("Never edit db/schema.sql.", "edit db/schema.sql", "Do not edit db/schema.sql yourself; pitch the change in chat first."),
+])
+def test_a_reworded_ban_keeps_its_pause(text, example, better):
+    store(remark("a"))
+    g, _ = coding.suggest(text, ["a"], example=example)
+    assert g.action == "ask"
+    h, _ = coding.suggest(better, ["a"], replaces=[g.n])
+    assert h.n == g.n and h.action == "ask" and h.when == g.when
+
+
+def test_a_reworded_rule_that_no_longer_names_the_act_has_no_pause():
+    store(remark("a"))
+    g, _ = coding.suggest("Do not run npm publish.", ["a"], example="npm publish")
+    h, _ = coding.suggest("Write short answers in the chat.", ["a"], replaces=[g.n])
+    assert g.action == "ask" and h.action == "tell" and h.when == {}
