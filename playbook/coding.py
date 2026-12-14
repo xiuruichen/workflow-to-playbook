@@ -330,18 +330,16 @@ WEIGH = 8  # proposals in one group of the last check
 BATCH_CHARS = 12000  # a reader of many messages at once leaves demands out
 
 
-def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None, reader: int = 1) -> tuple[list[dict], int]:
+def remarks(limit: int = 15, again: bool = False, done: list[str] | None = None) -> tuple[list[dict], int]:
     """Things the person typed that may hold a lasting preference and that no rule covers yet, oldest first, and how many are left after these. Most habits are said in
-    passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing.
-    `reader`: two readers go through the same remarks, each with a list of its own of what it has read; what one misses the other often finds."""
-    key = "seen" if reader == 1 else f"seen_{reader}"
+    passing ("don't use bin/dev for that, use ./bin/dev-local"); word patterns cannot tell those from one-off remarks, a reader can. A remark is given until its id comes back in `done`, so an interrupted reading loses nothing."""
     used = {i for g in ev.read_guidance() if g.status != ev.DROPPED and g.origin != "stated" and not _unchecked(g) for i in g.evidence}  # a message can hold more demands than the one a word pattern found
     with _locked(ev.remarks_path()):
         raw = {} if again else ev.read_json(ev.remarks_path(), {})
-        saved = raw.get(key) if isinstance(raw, dict) else []
+        saved = raw.get("seen") if isinstance(raw, dict) else []
         seen = ({i for i in saved if isinstance(i, str)} if isinstance(saved, list) else set()) | {i for i in done or [] if isinstance(i, str)}
         if done or again:
-            _write_unlocked(ev.remarks_path(), json.dumps({**(raw if isinstance(raw, dict) else {}), key: sorted(seen)}))
+            _write_unlocked(ev.remarks_path(), json.dumps({**(raw if isinstance(raw, dict) else {}), "seen": sorted(seen)}))
     rows = []
     for e in sorted(ev.read_events(), key=lambda e: e.t):
         text = e.text if e.kind == "said" else e.reason if e.kind in ("rejected", "plan_rejected") else ""
@@ -375,7 +373,7 @@ def _routines(events: list[Event]) -> list[list[Event]]:
     return [g for _, g in groups if len({e.session for e in g}) >= 2]
 
 
-def repeated(most: int = 60, done: bool = False, reader: int = 1) -> list[dict]:
+def repeated(most: int = 60, done: bool = False) -> list[dict]:
     """Sentences the person typed in two or more sessions in the same or nearly the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
     so an interrupted reading loses nothing. A reader of hundreds of remarks misses them, counting does not."""
     found: dict[tuple, list[tuple[Event, str]]] = defaultdict(list)
@@ -416,7 +414,7 @@ def repeated(most: int = 60, done: bool = False, reader: int = 1) -> list[dict]:
     with _locked(ev.remarks_path()):
         raw = ev.read_json(ev.remarks_path(), {})
         raw = raw if isinstance(raw, dict) else {}
-        names = ("repeated", "offered") if reader == 1 else (f"repeated_{reader}", f"offered_{reader}")
+        names = ("repeated", "offered")
         given, offered = ({k for k in raw.get(name) or [] if isinstance(k, str)} if isinstance(raw.get(name), list) else set() for name in names)
         given |= offered if done else set()
         new = sorted((k for k in rows if k not in given), key=lambda k: ("routine" not in rows[k], -rows[k]["sessions"], -len(rows[k]["said"])))

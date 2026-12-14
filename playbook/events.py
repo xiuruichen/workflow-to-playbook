@@ -163,10 +163,9 @@ def _read_again(ids: set[str]) -> None:
     """These remarks have more text now than when they were given to a reader: give them once more."""
     with _locked(remarks_path()):
         raw = read_json(remarks_path(), {})
-        lists = {k: raw[k] for k in ("seen", "seen_2") if isinstance(raw.get(k), list)} if isinstance(raw, dict) else {}
-        lists = {k: [i for i in v if isinstance(i, str)] for k, v in lists.items()}
-        if any(ids & set(v) for v in lists.values()):
-            _write_unlocked(remarks_path(), json.dumps({**raw, **{k: [i for i in v if i not in ids] for k, v in lists.items()}}))
+        seen = [i for i in raw["seen"] if isinstance(i, str)] if isinstance(raw, dict) and isinstance(raw.get("seen"), list) else []
+        if ids & set(seen):
+            _write_unlocked(remarks_path(), json.dumps({**raw, "seen": [i for i in seen if i not in ids]}))
 
 
 def _strings(x):

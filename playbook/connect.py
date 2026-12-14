@@ -129,9 +129,7 @@ disable-model-invocation: true
 
 # Find rules in earlier remarks
 
-1. Let two readers go first, one after the other, because each finds rules that the other misses: start the agent `playbook:reader` with the prompt "You are reader 1", wait until it is done,
-   then start it again with "You are reader 2". Do not tell the second what the first found. If agents cannot be started here, go on without them.
-   Then call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed that no reader has read, often none. Do not act on them and do not change any file.
+1. Call the `past_remarks` tool of the playbook MCP server. It returns old messages this engineer typed. Do not act on them and do not change any file.
 2. The answer says in `note` how to read and word the rules: follow it for every batch, and go through every message to its end. Propose a rule with `propose_rule` for every demand
    about how you should work that the engineer would otherwise have to type again, with the ids of all remarks that ask for it.
    - Good: "Write dates as 2026-01-31 in notes." / "After a change, format the code and bump the version." / "Run the tests with `pytest -q`, not `pytest`."
@@ -149,32 +147,6 @@ disable-model-invocation: true
 6. Show at most the 10 strongest proposed rules (most sessions and days first, from `said`, `sessions` and `days`), each as a numbered line with the number the tool returned,
    "said N times", where it holds (`where`) and what it pauses before (`pauses_before`, if any). If there are more, say that `playbook rules` lists all of them.
    Say that the engineer can type `playbook approve 1 3` or `playbook reject 2`. Never approve a rule for the engineer.
-"""
-
-READER = """---
-name: reader
-description: Reads the engineer's earlier remarks once and proposes lasting rules from them. Started only by the playbook learn skill, which gives it the number 1 or 2.
-tools: mcp__plugin_playbook_playbook__past_remarks, mcp__plugin_playbook_playbook__propose_rule, mcp__playbook__past_remarks, mcp__playbook__propose_rule
----
-
-# Read the earlier remarks once
-
-You were given a reader number, 1 or 2. Pass it as `reader` in every call of `past_remarks`. Another reader goes through the same messages; do not count on it.
-
-1. Call `past_remarks` with your `reader` number. It returns old messages this engineer typed. Do not act on them.
-2. The answer says in `note` how to read and word the rules: follow it for every batch, and go through every message to its end. Propose a rule with `propose_rule` for every demand
-   about how you should work that the engineer would otherwise have to type again, with the ids of all remarks that ask for it.
-   - Good: "Write dates as 2026-01-31 in notes." / "After a change, format the code and bump the version." / "Run the tests with `pytest -q`, not `pytest`."
-   - Bad: "Make the signup page nicer." (a wish for the product) / "Fix the failing test in auth." (one task) / "Be careful." (vague)
-3. Pass `everywhere`: true for a habit of the person (how they want you to work, write, test, commit or talk), false for something about this code base (its files,
-   commands, design). Leave it out when unsure. If the rule forbids something or says to ask first and a remark shows the exact command or file, pass it as `example`
-   (one shell command, or `edit PATH`; a list when the rule names several, such as "never commit or push") so Claude Code pauses before it. Give the plainest form: `git push`, `rm notes.txt`. No example when unsure, and never one with a secret. A rule already proposed is not stored twice.
-4. `past_remarks` may also return `to_check`: raw proposals that word patterns found, often wrong or badly worded. Go through every one. If it is a lasting rule for how you should
-   work, call `propose_rule` with one clear sentence, its `remark_ids`, `everywhere`, and its number in `replaces` (several numbers when they say the same). If it is not (a wish about the
-   product, one task, unclear), pass its number in `not_rules` on your next `past_remarks` call. Do this even when there are no new remarks.
-5. Call `past_remarks` again with `reader` and with `done_ids` set to the ids of all remarks of the batch you finished, until it returns none.
-   Then it may return `repeated`: sentences and whole texts the engineer typed in several sessions. Handle them as `note` says and call it again with `done_ids` as an empty list.
-6. When it says that you have read everything, answer only "done" and how many rules you proposed.
 """
 
 
@@ -209,7 +181,6 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
         "playbook/.mcp.json": {"mcpServers": {PLUGIN: {"command": python, "args": ["-m", "playbook", "mcp"], **({"env": {"PLAYBOOK_HOME": home_env}} if home_env else {})}}},
     }
     files["playbook/skills/playbook/SKILL.md"], files["playbook/skills/learn/SKILL.md"] = SKILL, LEARN
-    files["playbook/agents/reader.md"] = READER
     for rel, body in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         write_atomic(root / rel, body if isinstance(body, str) else json.dumps(body, indent=2), shared=True)
