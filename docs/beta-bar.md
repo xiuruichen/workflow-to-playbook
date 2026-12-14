@@ -62,6 +62,21 @@ Written on 13 December 2026, after v0.3.0b3 was released as a preview and before
 - **Order.** Check 7 first. If it fails, the other one-time tests are not run and stay unused.
 - **What is published.** Both ways of counting, for the set-aside engineers and for the author.
 
+### Result: check 7 failed, so this is not a beta
+
+Run once on 14 December 2026, on frozen code (commit 378a5c0), with Claude Sonnet as the reader and Claude Haiku as the judge.
+
+| Check 7, 24 set-aside engineers | Result | Bar |
+|---|---|---|
+| Repeats covered | **7 of 23 (30%): failed** | 50% |
+| Counted the old way | 9 of 37 (24%) | 50% |
+| Proposals approved | 117 of 155 (75.5%): passed by one proposal | 75% |
+
+- The run was stopped twice, by a usage limit after 7 people and by low memory after 13, and continued with the same code and data. Subtotals after 7 people were seen; nothing was changed.
+- The trial on the tuning half had given 75%. Its number came mostly from four people who type the same sentence again and again. The set-aside people hardly do that: the 23 repeats come from 9 of them.
+- These 24 engineers are used now. A next version needs other people: 33 more were set aside by the same rule and have not been read.
+- As decided before, the other one-time tests (the 30 made-up engineers and run 2 of check 1) were not run and stay unused. They count as not passed.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.

@@ -4,6 +4,12 @@ Two things were tested: rules about how you work with a coding agent (part A) an
 
 # Part A: working rules from Claude Code sessions
 
+## A000. The version after v0.3.0b3: failed the test on real engineers
+
+**On 24 set-aside engineers who publish their logs, its rules covered 7 of 23 instructions that they typed again later (30%). The bar is 50%.** Claude Haiku, as a blind judge, approved 117 of 155 proposals (75.5%, bar 75%). It was run once, on code that was frozen before. The way of counting was changed before the test and is easier than the one used for v0.3.0b3 below; counted the old way it is 9 of 37 (24%). Details and the reasons for the change are in [the bar](beta-bar.md).
+
+The trial on 14 tuning engineers had looked much better: 45 of 60 (75%), with 105 of 125 proposals approved (84%). Most of that came from four people who repeat one sentence all the time. For the other ten it was 10 of 22. The tool finds what is repeated often and in similar words; it still misses most of what people repeat now and then.
+
 ## A00. v0.3.0b3: still a preview
 
 **The final tests of [the bar](beta-bar.md) were not run on v0.3.0b3, and checks that were not run count as not passed.** A trial on the tuning half of the new check 7 showed that it could not pass. The set-aside engineers stay unread for a version that has a chance.
