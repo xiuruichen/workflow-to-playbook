@@ -390,9 +390,12 @@ def test_the_reader_cannot_drop_what_was_asked_in_three_sessions():
     a, _ = coding.suggest("Do not guess.", ids)
     _, dropped, refused = coding.pattern_checks(not_rules=[a.n])
     assert dropped == [] and refused[0]["number"] == a.n and "3 or more sessions" in refused[0]["why"]
-    b, _ = coding.suggest("Check every claim against the code and keep answers exact.", ids)
-    assert b.n != a.n and coding.pattern_checks(not_rules=[a.n])[1] == [a.n], "another proposal holds the same remarks"
-    assert coding.pattern_checks(not_rules=[b.n])[1] == []
+    c, _ = coding.suggest("Check every claim against the code and keep answers exact.", ids)
+    assert coding.pattern_checks(not_rules=[a.n])[1] == [], "the same remarks, but another demand"
+    b, _ = coding.suggest("Never guess: check every claim against the code before you answer.", ids)
+    assert b.n not in (a.n, c.n)
+    assert coding.pattern_checks(not_rules=[a.n])[1] == [a.n], "another proposal says it from the same remarks"
+    assert coding.pattern_checks(not_rules=[b.n])[1] == [b.n] and coding.pattern_checks(not_rules=[c.n])[1] == [], "the last one that says it stays"
     once, _ = coding.suggest("Start the linter before every release.", ["x"])
     assert coding.pattern_checks(not_rules=[once.n])[1] == [once.n]
 
@@ -420,3 +423,75 @@ def test_a_reworded_rule_that_no_longer_names_the_act_has_no_pause():
     g, _ = coding.suggest("Do not run npm publish.", ["a"], example="npm publish")
     h, _ = coding.suggest("Write short answers in the chat.", ["a"], replaces=[g.n])
     assert g.action == "ask" and h.action == "tell" and h.when == {}
+
+
+ROUTINE = ("When you commit, look at the changed files first and group them by topic. " + "Write one short line per commit in the present tense and name the module. " * 3
+           + "Never add generated files. Run the slow tests last and tell me which ones failed.")
+
+
+def test_a_long_text_pasted_in_two_sessions_is_one_routine():
+    store(remark("a", session="s1", text=ROUTINE), remark("b", session="s2", text=ROUTINE + " Thanks."), remark("c", session="s3", text="Build the shop page with a cart and a search box. " * 8))
+    rows = coding.repeated()
+    assert [(r.get("routine"), r["sessions"], r["remark_ids"]) for r in rows] == [(ROUTINE + " Thanks.", 2, ["a", "b"])], "shown whole, its sentences are not listed again"
+
+
+def test_a_sentence_of_a_routine_that_is_also_said_alone_is_still_listed():
+    store(remark("a", session="s1", text=ROUTINE), remark("b", session="s2", text=ROUTINE), remark("c", session="s3", text="Never add generated files."))
+    rows = coding.repeated()
+    assert "routine" in rows[0] and [r["said"] for r in rows[1:]] == ["Never add generated files."]
+
+
+def test_the_same_text_pasted_twice_in_one_session_is_no_routine():
+    store(remark("a", text=ROUTINE), remark("b", text=ROUTINE))
+    assert coding.repeated() == []
+
+
+def test_many_routines_come_in_several_calls_and_none_is_lost():
+    words = "amber birch cedar delta ember fjord grove heron inlet jetty".split()
+    for i, w in enumerate(words):
+        text = " ".join(f"{w}{k}" for k in range(220))
+        store(remark(f"a{i}", session=f"s{i}", text=text), remark(f"b{i}", session=f"t{i}", text=text))
+    seen, calls = [], 0
+    while rows := coding.repeated(done=calls > 0):
+        seen += [r["remark_ids"][0] for r in rows]
+        calls += 1
+    assert sorted(seen) == sorted(f"a{i}" for i in range(10)) and calls >= 2
+
+
+def test_rules_from_a_routine_are_marked_for_the_last_check():
+    store(remark("a", session="s1", text=ROUTINE), remark("b", session="s2", text=ROUTINE), remark("c", session="s3", text="please keep answers short"))
+    coding.suggest("When you commit, group the changed files by topic.", ["a", "b"])
+    coding.suggest("Keep answers short.", ["c"])
+    assert sorted(r.get("routine", False) for r in coding.pattern_checks(last=True)[0]) == [False, True]
+
+
+def test_two_readers_get_the_same_remarks_and_only_then_the_proposals_are_joined():
+    from playbook import mcp_server
+    store(remark("a", session="s1", text="please keep the changelog short"), remark("b", session="s2", text="please keep the changelog short"))
+    for reader in (1, 2):
+        got = mcp_server.past_remarks(reader=reader)
+        assert [r["id"] for r in got["remarks"]] == ["a", "b"]
+        mcp_server.propose_rule(f"Keep the changelog short, says reader {reader}.", ["a", "b"])
+        got = mcp_server.past_remarks(["a", "b"], reader=reader)
+        assert got["repeated"] and not got["remarks"]
+        got = mcp_server.past_remarks([], reader=reader)
+        assert not got["remarks"] and "repeated" not in got and "to_check" not in got and "read everything" in got["note"]
+    got = mcp_server.past_remarks()
+    assert not got["remarks"] and "repeated" not in got and got["to_check_note"] == mcp_server.SECOND_LOOK
+    with pytest.raises(mcp_server.UserError):
+        mcp_server.past_remarks(reader=3)
+
+
+def test_a_left_out_project_is_forgotten_for_both_readers():
+    store(remark("a", text="please keep the changelog short"))
+    coding.remarks(done=["a"])
+    coding.remarks(done=["a"], reader=2)
+    ev.drop_projects({"p1"})
+    assert all("a" not in v for k, v in ev.read_json(ev.remarks_path(), {}).items() if k.startswith("seen"))
+
+
+def test_the_plugin_ships_the_reader_with_only_two_tools():
+    from playbook import connect
+    head = connect.READER.split("---")[1]
+    assert "name: reader" in head and head.count("mcp__plugin_playbook_playbook__") == 2
+    assert "playbook:reader" in connect.LEARN and (connect.build_plugin() / "playbook/agents/reader.md").is_file()

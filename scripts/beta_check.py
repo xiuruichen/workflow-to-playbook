@@ -112,15 +112,19 @@ def learn(reader: str) -> None:
     from playbook import connect, mcp_server
 
     takes = inspect.signature(mcp_server.propose_rule).parameters
-    done, said, drop, checked = None, [], None, []
+    both = "reader" in inspect.signature(mcp_server.past_remarks).parameters
+    done, said, drop, checked, part = None, [], None, [], 1 if both else None  # reader 1, reader 2, then the joining, each with a fresh context
     while True:
-        got = mcp_server.past_remarks(done, False, drop, checked)
+        got = mcp_server.past_remarks(done, False, drop, checked, **({"reader": part} if part else {}))
         drop = None
         if not got["remarks"] and not got.get("to_check") and not got.get("repeated"):
-            return
+            if part is None:
+                return
+            done, said, checked, part = None, [], [], 2 if part == 1 else None
+            continue
         extra = "".join(f", \"{k}\": {v}" for k, v in (("everywhere", "true or false"), ("example", "[commands, or empty]"), ("replaces", "[numbers from to_check, or empty]")) if k in takes)
         check = got.get("to_check", [])
-        reply = call(reader, connect.LEARN.split("---", 2)[-1] + "\n\n" + got["note"] + (("\n\n" + got["to_check_note"]) if check else "") + "\n\nYou have no tools here. This is one batch that `past_remarks` returned. "
+        reply = call(reader, (connect.READER if part else connect.LEARN).split("---", 2)[-1] + "\n\n" + got["note"] + (("\n\n" + got["to_check_note"]) if check else "") + "\n\nYou have no tools here. This is one batch that `past_remarks` returned. "
                      "Instead of calling `propose_rule`, reply only with a JSON list of {\"text\": rule, \"remark_ids\": [ids]" + extra + "} for the rules, and {\"not_rule\": number} "
                      "for each proposal of to_check to drop; an empty list if there is none."
                      + ("\n\nProposed from earlier batches (to add remarks to one of them, propose it again in the same words):\n" + "\n".join(f"- {r}" for r in said) if said else "")
