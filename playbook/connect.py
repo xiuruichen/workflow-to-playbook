@@ -154,7 +154,7 @@ disable-model-invocation: true
 READER = """---
 name: reader
 description: Reads the engineer's earlier remarks once and proposes lasting rules from them. Started only by the playbook learn skill, which gives it the number 1 or 2.
-tools: mcp__plugin_playbook_playbook__past_remarks, mcp__plugin_playbook_playbook__propose_rule
+tools: mcp__plugin_playbook_playbook__past_remarks, mcp__plugin_playbook_playbook__propose_rule, mcp__playbook__past_remarks, mcp__playbook__propose_rule
 ---
 
 # Read the earlier remarks once

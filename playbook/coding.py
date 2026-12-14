@@ -365,7 +365,7 @@ def _routines(events: list[Event]) -> list[list[Event]]:
             continue
         words = set(tokens(e.text))
         shared = Counter(i for w in words for i in at[w])
-        home = next((i for i, _ in shared.most_common(5) if jaccard(groups[i][0], words) >= 0.8), None)
+        home = next((i for i, n in shared.most_common() if n >= 0.8 * max(len(words), len(groups[i][0])) and jaccard(groups[i][0], words) >= 0.8), None)
         if home is None:
             for w in words:
                 at[w].append(len(groups))
@@ -382,6 +382,7 @@ def repeated(most: int = 60, done: bool = False, reader: int = 1) -> list[dict]:
     events = sorted(ev.read_events(), key=lambda e: e.t)
     routines = _routines(events)
     inside = {e.id: k for k, g in enumerate(routines) for e in g}
+    shown = {g[-1].id for g in routines}  # the pasting whose text is given
     for e in events:
         if e.kind == "said":
             for part in re.split(r"(?<=[.!?])\s+", e.text):
@@ -407,7 +408,7 @@ def repeated(most: int = 60, done: bool = False, reader: int = 1) -> list[dict]:
         said = sorted((x for k in keys for x in found[k]), key=lambda x: x[0].t)
         key = keys[0]
         n = len({e.session for e, _ in said})
-        if n >= 2 and not (said[0][0].id in inside and len({inside.get(e.id) for e, _ in said}) == 1):  # a sentence of a routine only: the routine is shown whole
+        if n >= 2 and not (said[0][0].id in inside and said[-1][0].id in shown and len({inside.get(e.id) for e, _ in said}) == 1):  # a sentence of a routine only: the routine is shown whole
             ways = list(dict.fromkeys(found[k][-1][1] for k in keys))
             rows[" ".join(key)] = {"said": said[-1][1], **({"also_said": [w for w in ways if w != said[-1][1]][:4]} if len(ways) > 1 else {}), "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-40:]}
     for g in routines:
@@ -591,6 +592,14 @@ def passage(text: str, about: str, most: int = 400) -> str:
         a, b = fit
 
 
+def _contrary(a: str, b: str) -> bool:
+    """One of the two says no and the other does not, or they use a pair of opposite words (before, after)."""
+    if bool(NEGATION.search(a.replace("\u2019", "'"))) != bool(NEGATION.search(b.replace("\u2019", "'"))):
+        return True
+    wa, wb = (set(re.findall(r"[a-z]+", x.lower())) for x in (a, b))
+    return any(len(p & wa) == 1 and len(p & wb) == 1 and p & wa != p & wb for p in OPPOSITES)
+
+
 def _about_the_same(a: str, b: str) -> bool:
     """At least half of the words of the shorter sentence are in the other: a rewording, not a second demand from the same message."""
     sa, sb = (set(tokens(x)) - {"never", "always", "alway", "dont", "not", "no", "avoid", "stop", "use"} for x in (a, b))
@@ -708,7 +717,7 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
     by_id = {e.id: e for e in ev.read_events()}
 
     def often(g, items) -> bool:  # asked for in 3 sessions or more, and no other proposal says it from the same remarks: the person decides, not the reader
-        same = lambda o: (o is not g and o.status in ("proposed", "approved") and 2 * len(set(o.evidence) & set(g.evidence)) >= len(set(g.evidence))  # noqa: E731
+        same = lambda o: (o is not g and o.status in ("proposed", "approved") and o.n not in (not_rules or []) and not _contrary(o.text, g.text) and 2 * len(set(o.evidence) & set(g.evidence)) >= len(set(g.evidence))  # noqa: E731
                           and _about_the_same(o.text, g.text))  # one message can hold five demands: sharing it is not enough
         return g.origin == "suggested" and ev.spread(g, by_id)[0] >= 3 and not OUTWARD.search(g.text) and not any(same(o) for o in items)
 
@@ -740,7 +749,8 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
     for g in sorted((g for g in items if g.check in ("offered", "weighing") and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
         more = [passage(by_id[i].text or by_id[i].reason or "", g.text, 500 if g.check == "weighing" else 200) for i in g.evidence[-6 if g.check == "weighing" else -3:] if i in by_id] if g.origin == "suggested" else []
-        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "sessions": ev.spread(g, by_id)[0], "where": _scope_text(g),
+        rows.append({"number": g.n, "rule": g.text, "found_by": "you" if g.origin == "suggested" else "word pattern", **({"remarks": more} if more else {"remark": passage((e.text or e.reason) if e else "", g.text, 300)}), "remark_ids": g.evidence[-20:], "said": g.count, "sessions": ev.spread(g, by_id)[0], "days": ev.spread(g, by_id)[1], "where": _scope_text(g),
+                     **({"pauses_before": when_text(g.when)} if g.action == "ask" and g.when else {}),
                      **({"routine": True} if ev.spread(g, by_id)[0] >= 2 and any(set(g.evidence) <= p for p in pasted) else {})})
     return rows, dropped, refused
 

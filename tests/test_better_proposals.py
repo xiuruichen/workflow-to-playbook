@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from playbook import coding, mcp_server
@@ -395,7 +397,7 @@ def test_the_reader_cannot_drop_what_was_asked_in_three_sessions():
     b, _ = coding.suggest("Never guess: check every claim against the code before you answer.", ids)
     assert b.n not in (a.n, c.n)
     assert coding.pattern_checks(not_rules=[a.n])[1] == [a.n], "another proposal says it from the same remarks"
-    assert coding.pattern_checks(not_rules=[b.n])[1] == [b.n] and coding.pattern_checks(not_rules=[c.n])[1] == [], "the last one that says it stays"
+    assert coding.pattern_checks(not_rules=[b.n])[1] == coding.pattern_checks(not_rules=[c.n])[1] == [], "one forbids, the other does not: neither stands for the other"
     once, _ = coding.suggest("Start the linter before every release.", ["x"])
     assert coding.pattern_checks(not_rules=[once.n])[1] == [once.n]
 
@@ -493,5 +495,54 @@ def test_a_left_out_project_is_forgotten_for_both_readers():
 def test_the_plugin_ships_the_reader_with_only_two_tools():
     from playbook import connect
     head = connect.READER.split("---")[1]
-    assert "name: reader" in head and head.count("mcp__plugin_playbook_playbook__") == 2
+    assert "name: reader" in head and head.count("mcp__plugin_playbook_playbook__") == head.count("mcp__playbook__") == 2 and "Bash" not in head
     assert "playbook:reader" in connect.LEARN and (connect.build_plugin() / "playbook/agents/reader.md").is_file()
+
+
+def test_a_reader_cannot_drop_a_proposal():
+    from playbook import mcp_server
+    store(remark("a", text="please keep the changelog short"))
+    g, _ = coding.suggest("Keep the changelog short.", ["a"])
+    assert "dropped" not in mcp_server.past_remarks([], not_rules=[g.n], reader=1) and only()[0].status == "proposed"
+
+
+def test_no_rule_is_stored_from_remarks_after_the_agreement_was_taken_back():
+    from playbook import mcp_server, transcripts
+    store(remark("a", text="please keep the changelog short"))
+    transcripts.agree([])
+    raw = json.loads((mcp_server.home() / "sources.json").read_text(encoding="utf-8"))
+    raw["agreed"] = False
+    (mcp_server.home() / "sources.json").write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(mcp_server.UserError):
+        mcp_server.propose_rule("Keep the changelog short.", ["a"])
+    assert only() == []
+
+
+def test_two_copies_of_a_rule_asked_three_times_are_not_both_dropped():
+    store(*(remark(f"r{i}", session=f"s{i}", text="run the linter after every change") for i in range(3)))
+    a, _ = coding.suggest("Run the linter after every change you make.", ["r0", "r1", "r2"])
+    ev.update_guidance(lambda items: items.append(type(a)(id="copy", text="After every change, run the linter.", evidence=["r0", "r1"], origin="suggested", count=2)))
+    b = next(g for g in only() if g.id == "copy")
+    assert coding.pattern_checks(not_rules=[a.n, b.n])[1] == [b.n]
+
+
+def test_an_opposite_rule_is_no_reason_to_drop_one():
+    store(*(remark(f"r{i}", session=f"s{i}", text="formatting and deployments") for i in range(3)))
+    a, _ = coding.suggest("Format the code after every deployment and update the changelog.", ["r0", "r1", "r2"])
+    coding.suggest("Format the code before every deployment and update the changelog.", ["r0", "r1", "r2"])
+    assert coding.pattern_checks(not_rules=[a.n])[1] == []
+
+
+def test_a_sentence_missing_in_the_last_pasting_of_a_routine_is_listed():
+    long = ROUTINE + " " + " ".join(f"word{i}" for i in range(60)) + "."
+    extra = " Keep the changelog short."
+    store(remark("a", session="s1", text=long + extra), remark("b", session="s2", text=long + extra), remark("c", session="s3", text=long))
+    assert "Keep the changelog short." in [r.get("said") for r in coding.repeated()]
+
+
+def test_damaged_reading_lists_do_not_stop_a_remark_from_being_given_again():
+    ev.remarks_path().parent.mkdir(parents=True, exist_ok=True)
+    ev.remarks_path().write_text(json.dumps({"seen": ["a", ["x"], None], "seen_2": ["a", "b"]}), encoding="utf-8")
+    ev._read_again({"a"})
+    raw = json.loads(ev.remarks_path().read_text(encoding="utf-8"))
+    assert raw["seen"] == [] and raw["seen_2"] == ["b"]

@@ -164,7 +164,8 @@ def _read_again(ids: set[str]) -> None:
     with _locked(remarks_path()):
         raw = read_json(remarks_path(), {})
         lists = {k: raw[k] for k in ("seen", "seen_2") if isinstance(raw.get(k), list)} if isinstance(raw, dict) else {}
-        if any(ids & {i for i in v if isinstance(i, str)} for v in lists.values()):
+        lists = {k: [i for i in v if isinstance(i, str)] for k, v in lists.items()}
+        if any(ids & set(v) for v in lists.values()):
             _write_unlocked(remarks_path(), json.dumps({**raw, **{k: [i for i in v if i not in ids] for k, v in lists.items()}}))
 
 
