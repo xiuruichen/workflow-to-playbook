@@ -650,6 +650,9 @@ def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
     return ev.repeats(items, by_id)
 
 
+OUTWARD = re.compile(r"\b(?:push|publish|deploy|release|delete)\b", re.I)  # asked for often is still not a standing yes
+
+
 def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last: bool = False) -> tuple[list[dict], list[int], list[dict]]:
     """For the reader (`past_remarks`): (word-pattern proposals nobody has checked, numbers dropped now, numbers refused with why). Proposals are given until the next call
     that says a batch is finished. `last`: all remarks are read, so the reader's own proposals get their one second look. Only a still-proposed, unedited proposal can be dropped; an approved, rejected, edited or taught one is left as it is."""
@@ -658,7 +661,7 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
 
     def often(g, items) -> bool:  # asked for in 3 sessions or more, and no other proposal holds at least half of the same remarks: the person decides, not the reader
         same = lambda o: o is not g and o.status in ("proposed", "approved") and 2 * len(set(o.evidence) & set(g.evidence)) >= len(set(g.evidence))  # noqa: E731
-        return g.origin == "suggested" and ev.spread(g, by_id)[0] >= 3 and not any(same(o) for o in items)
+        return g.origin == "suggested" and ev.spread(g, by_id)[0] >= 3 and not OUTWARD.search(g.text) and not any(same(o) for o in items)
 
     def change(items):
         for g in items:

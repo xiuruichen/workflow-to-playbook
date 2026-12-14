@@ -393,3 +393,9 @@ def test_the_reader_cannot_drop_what_was_asked_in_three_sessions():
     assert coding.pattern_checks(not_rules=[b.n])[1] == []
     once, _ = coding.suggest("Start the linter before every release.", ["x"])
     assert coding.pattern_checks(not_rules=[once.n])[1] == [once.n]
+
+
+def test_repeated_orders_to_push_can_be_dropped_by_the_reader():
+    store(*(remark(f"r{i}", session=f"s{i}", text="push to github please") for i in range(4)))
+    g, _ = coding.suggest("When the work is done, push to GitHub.", [f"r{i}" for i in range(4)])
+    assert coding.pattern_checks(not_rules=[g.n])[1] == [g.n]

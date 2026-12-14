@@ -94,17 +94,27 @@ SECOND_LOOK = ("All remarks are read. `to_check` are the proposals as the engine
                "one joins demands that could be approved apart, propose each as a rule of its own, only the first with its number in `replaces`. To drop one, pass its "
                "number in `not_rules`. A good one: do nothing. Then call `past_remarks` once more with `done_ids` as an empty list and `not_rules`.")
 
-SELF_CHECK = ("The proposals are joined. Now hold each one in `to_check` against its own remarks, as a careful engineer would who reads it for the first time. Keep it when all three hold: "
-              "the remarks really ask for it, and nothing is added or made broader; it would still apply in a new session about other work; someone who reads only the rule knows what to do. "
-              "A single clear remark is enough when it names a tool, a way of working or a thing never to do. Orders for one task, wishes for what the product shows, and facts about one "
-              "moment are not rules. If only the wording is wrong (too broad, too vague, true for one case), call `propose_rule` with a better sentence that stays with the remarks, the "
-              "`remark_ids`, `everywhere`, and the number in `replaces`. A good one: do nothing. Then call `past_remarks` with `done_ids` as an empty list and the numbers to drop in `not_rules`, "
-              "until it returns nothing to check.")
+SELF_CHECK = ("The proposals are joined. Now hold each one in `to_check` against its own remarks only, with fresh eyes, as a careful engineer would who reads it for "
+              "the first time. Decide on every number.\n"
+              "Keep it when all three hold: (1) the remarks really ask for it, and nothing is added or made broader; (2) it would still apply in a new session about "
+              "other work; (3) someone who reads only the rule knows what to do.\n"
+              "A single clear remark is enough when it names a tool, a way of working or a thing never to do. Drop orders for one task, wishes for what the product "
+              "shows, and facts about one moment. A remark that is part of a long pasted prompt or specification (a role, goals, constraints, steps) speaks about "
+              "that one job, also when the same prompt was pasted again: drop it, unless other remarks ask for the same.\n"
+              "When the engineer asked for the same act in several sessions, word it with its moment (\"After a change, ...\"), but never join acts they did not ask "
+              "for together. Repeated orders to push, publish, deploy or delete are not a habit: each one needs their word, so drop the rule unless they said it "
+              "holds always.\n"
+              "If only the wording is wrong (too broad, too vague, only true for one case), call `propose_rule` with a better sentence that stays with the remarks, "
+              "the `remark_ids`, `everywhere`, and the number in `replaces`. Then call `past_remarks` with `done_ids` as an empty list and the numbers to drop in "
+              "`not_rules`, until it returns nothing to check.")
 
-REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same or nearly the same words (`also_said`); the program counted. What someone types again and again is usually a standing demand, "
-                 "also when it is short or worded as a task. Go through every one: if it says how the agent should work and no rule so far covers all of it, call `propose_rule` with a rule that keeps every part; if a rule "
-                 "covers it, propose that rule again in the same words with these `remark_ids`. Keep every act that any of the wordings asks for. A task they ask for again and again needs its moment, taken from the remarks: \"When a piece of work is done, run the linter and tag the version\", not \"Run the linter\". Leave out greetings, approvals (\"continue\", \"yes\"), questions, pasted errors and wishes about the product. "
-                 "Then call `past_remarks` again with `done_ids` as an empty list.")
+REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same or nearly the same words (`also_said`); the "
+                 "program counted. What someone types again and again is usually a standing demand, also when it is short or worded as a task. Go through every one: if "
+                 "it says how the agent should work and no rule so far covers all of it, call `propose_rule` with a rule that keeps every part; if a rule covers it, "
+                 "propose that rule again in the same words with these `remark_ids`. Keep every act that any of the wordings asks for. A task they ask for again and "
+                 "again needs its moment, taken from the remarks: \"When a piece of work is done, run the linter and tag the version\", not \"Run the linter\". Orders to "
+                 "push, publish, deploy or delete never become such a habit. If the wordings contradict each other, propose nothing. Leave out greetings, approvals "
+                 "(\"continue\", \"yes\"), questions, pasted errors and wishes about the product. Then call `past_remarks` again with `done_ids` as an empty list.")
 
 MEANING = "leave the run alone"
 
