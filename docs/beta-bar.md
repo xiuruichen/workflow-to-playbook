@@ -77,6 +77,17 @@ Run once on 14 December 2026, on frozen code (commit 378a5c0), with Claude Sonne
 - These 24 engineers are used now. A next version needs other people: 33 more were set aside by the same rule and have not been read.
 - As decided before, the other one-time tests (the 30 made-up engineers and run 2 of check 1) were not run and stay unused. They count as not passed.
 
+## Check 7, second attempt
+
+Written on 14 December 2026, after the failed first attempt and before any code was changed. All limits, definitions, judges and votes stay as they are.
+
+- **The 24 engineers of the first attempt are tuning data from now on.** It was counted where their 16 missed repeats got lost, and the fixes follow from that: for about 7 the tool's last check had dropped the proposed rule, for about 8 a rule from the same message was approved but did not hold the demand, and for 1 nothing was proposed. Their text is not published.
+- **Who is tested.** All 33 set-aside engineers that were left over, chosen by the same rule and cleaned in the same way. Their logs have not been read.
+- **What is published.** The result of both attempts, each alone and both added together. A second attempt is one more chance to pass by luck, and the reader should know that.
+- **Gates.** The second attempt is started only when all of these hold. With Muse in every role, on tuning people with at most 3 repeats each: at least 60% of repeats covered, after subtracting what Muse overstates on the 24 engineers of the first attempt, and at least 80% of proposals approved, in each of 3 runs. With Claude, on the 9 of those 24 who repeat something: at least 14 of 23 covered and at least 80% approved. With Claude, on 10 tuning engineers who repeat little: at least 55% covered.
+- **Order.** Check 7, then the 30 made-up engineers, then the author's sessions. If check 7 fails, the others stay unused.
+- **If it fails again,** a third attempt needs new people whose logs were never downloaded, split by the same rule.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
