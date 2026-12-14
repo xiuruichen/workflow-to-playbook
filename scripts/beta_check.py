@@ -112,9 +112,9 @@ def learn(reader: str) -> None:
     from playbook import connect, mcp_server
 
     takes = inspect.signature(mcp_server.propose_rule).parameters
-    done, said, drop = None, [], None
+    done, said, drop, checked = None, [], None, []
     while True:
-        got = mcp_server.past_remarks(done, False, drop)
+        got = mcp_server.past_remarks(done, False, drop, checked)
         drop = None
         if not got["remarks"] and not got.get("to_check") and not got.get("repeated"):
             return
@@ -133,7 +133,7 @@ def learn(reader: str) -> None:
             except Exception as e:  # noqa: BLE001  the tool tells Claude what was wrong; here the rule is lost
                 print("  not stored:", type(e).__name__, str(e)[:100], file=sys.stderr)
         drop = [int(x["not_rule"]) for x in reply if isinstance(x, dict) and str(x.get("not_rule", "")).lstrip("-").isdigit()]
-        done = [x["id"] for x in got["remarks"]]
+        done, checked = [x["id"] for x in got["remarks"]], [c["number"] for c in check]
 
 
 def passage(*a, **k) -> str:

@@ -105,8 +105,8 @@ SELF_CHECK = ("The proposals are joined. Now hold each one in `to_check` against
               "for together. Repeated orders to push, publish, deploy or delete are not a habit: each one needs their word, so drop the rule unless they said it "
               "holds always.\n"
               "If only the wording is wrong (too broad, too vague, only true for one case), call `propose_rule` with a better sentence that stays with the remarks, "
-              "the `remark_ids`, `everywhere`, and the number in `replaces`. Then call `past_remarks` with `done_ids` as an empty list and the numbers to drop in "
-              "`not_rules`, until it returns nothing to check.")
+              "the `remark_ids`, `everywhere`, and the number in `replaces`. Then call `past_remarks` with `done_ids` as an empty list the numbers of this group in "
+              "`checked` and the numbers to drop in `not_rules`, until it returns nothing to check.")
 
 REPEATED_NOTE = ("All remarks are read. The engineer typed each sentence in `repeated` in several sessions, in the same or nearly the same words (`also_said`); the "
                  "program counted. What someone types again and again is usually a standing demand, also when it is short or worded as a task. Go through every one: if "
@@ -211,7 +211,7 @@ def propose_rule(text, remark_ids=None, everywhere=None, example=None, replaces=
     return {**facts, "note": f"This is only a proposal and applies to nothing yet. The engineer must approve it by typing `playbook approve {g.n}`.{more}"}
 
 
-def past_remarks(done_ids=None, again=False, not_rules=None) -> dict:
+def past_remarks(done_ids=None, again=False, not_rules=None, checked=None) -> dict:
     """The `past_remarks` tool: things the engineer typed that may hold a lasting preference, and word-pattern proposals for the reader to judge."""
     from . import coding
 
@@ -219,12 +219,14 @@ def past_remarks(done_ids=None, again=False, not_rules=None) -> dict:
         raise UserError("done_ids must be a list of the ids of the remarks you have finished.")
     if not_rules is not None and not (isinstance(not_rules, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in not_rules)):
         raise UserError("not_rules must be a list of rule numbers.")
+    if checked is not None and not (isinstance(checked, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in checked)):
+        raise UserError("checked must be a list of rule numbers.")
     consent = transcripts.consent()
     if consent.get("damaged") or ((home() / "sources.json").is_file() and not consent["agreed"]):
         return {"remarks": [], "left": 0, "note": "The engineer has not agreed to have past sessions read, or took that back. They can run `playbook connect`."}
     rows, left = coding.remarks(again=again is True and done_ids is None, done=done_ids)  # only the first call starts over
     same = coding.repeated(done=done_ids is not None) if not rows else []
-    check, dropped, refused = coding.pattern_checks(done_ids is not None or not_rules is not None, not_rules, last=not rows and not same)
+    check, dropped, refused = coding.pattern_checks(done_ids is not None or not_rules is not None, not_rules, last=not rows and not same, checked=checked)
     out = {"remarks": rows, "left": left, "note": REMARKS_NOTE if rows else REPEATED_NOTE if same else "There is nothing new to read."}
     if same:
         out["repeated"] = same
@@ -279,8 +281,8 @@ def build_server():
         return guarded(propose_rule)(text, remark_ids, everywhere, example, replaces)
 
     @server.tool(name="past_remarks", description=REMARKS_DOC, annotations=ToolAnnotations(title="Read the engineer's earlier remarks", read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
-    def past_remarks_tool(done_ids: Any = None, again: Any = False, not_rules: Any = None) -> dict:
-        return guarded(past_remarks)(done_ids, again, not_rules)
+    def past_remarks_tool(done_ids: Any = None, again: Any = False, not_rules: Any = None, checked: Any = None) -> dict:
+        return guarded(past_remarks)(done_ids, again, not_rules, checked)
 
     return server
 

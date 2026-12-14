@@ -384,7 +384,7 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
         n = len({e.session for e, _ in said})
         if n >= 2:
             ways = list(dict.fromkeys(found[k][-1][1] for k in keys))
-            rows[" ".join(key)] = {"said": said[-1][1], **({"also_said": [w for w in ways if w != said[-1][1]][:4]} if len(ways) > 1 else {}), "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-12:]}
+            rows[" ".join(key)] = {"said": said[-1][1], **({"also_said": [w for w in ways if w != said[-1][1]][:4]} if len(ways) > 1 else {}), "sessions": n, "remark_ids": list(dict.fromkeys(e.id for e, _ in said))[-40:]}
     with _locked(ev.remarks_path()):
         raw = ev.read_json(ev.remarks_path(), {})
         raw = raw if isinstance(raw, dict) else {}
@@ -653,7 +653,7 @@ def repeats(items: list[Guidance], by_id: dict | None = None) -> list[Guidance]:
 OUTWARD = re.compile(r"\b(?:push|publish|deploy|release|delete)\b", re.I)  # asked for often is still not a standing yes
 
 
-def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last: bool = False) -> tuple[list[dict], list[int], list[dict]]:
+def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last: bool = False, checked: list[int] | None = None) -> tuple[list[dict], list[int], list[dict]]:
     """For the reader (`past_remarks`): (word-pattern proposals nobody has checked, numbers dropped now, numbers refused with why). Proposals are given until the next call
     that says a batch is finished. `last`: all remarks are read, so the reader's own proposals get their one second look. Only a still-proposed, unedited proposal can be dropped; an approved, rejected, edited or taught one is left as it is."""
     dropped, refused = [], []
@@ -665,8 +665,10 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
 
     def change(items):
         for g in items:
-            if done and g.check in ("offered", "weighing"):
-                g.check = "checked" if g.check == "offered" else "weighed"
+            if done and g.check == "offered":
+                g.check = "checked"
+            elif g.check == "weighing" and g.n in {*(checked or []), *(not_rules or [])}:  # by number: a call made twice, or by a second session, skips nothing
+                g.check = "weighed"
         for n in not_rules or []:
             g = next((x for x in items if x.n == n), None)
             if g is None:

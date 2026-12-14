@@ -354,11 +354,13 @@ def test_every_proposal_is_checked_once_more_in_small_groups():
     assert len(joined["to_check"]) == 11 and joined["to_check_note"] == mcp_server.SECOND_LOOK
     first = mcp_server.past_remarks([])
     assert len(first["to_check"]) == 8 and first["to_check_note"] == mcp_server.SELF_CHECK
+    group = [r["number"] for r in first["to_check"]]
+    assert [r["number"] for r in mcp_server.past_remarks([])["to_check"]] == group, "a call made twice skips nothing"
     a, b = (first["to_check"][i] for i in (0, 1))
     g, _ = coding.suggest("Before a release, start this tool and read its output.", a["remark_ids"], replaces=[a["number"]])
-    second = mcp_server.past_remarks([], not_rules=[b["number"]])
+    second = mcp_server.past_remarks([], not_rules=[b["number"]], checked=group)
     assert g.n == a["number"] and len(second["to_check"]) == 3 and second["dropped"] == [b["number"]]
-    assert "to_check" not in mcp_server.past_remarks([]) and len(coding.proposed()) == 10
+    assert "to_check" not in mcp_server.past_remarks([], checked=[r["number"] for r in second["to_check"]]) and len(coding.proposed()) == 10
 
 
 def test_opposite_requests_are_never_one_repeat():

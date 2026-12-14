@@ -75,7 +75,7 @@ def test_a_sentence_typed_in_several_sessions_is_given_to_the_reader_once():
     assert "repeated" not in last and last["to_check"][0]["sessions"] == 3
     end = mcp_server.past_remarks([])
     assert end["to_check_note"] == mcp_server.SELF_CHECK and not end["remarks"] and not end.get("repeated")
-    end = mcp_server.past_remarks([])
+    end = mcp_server.past_remarks([], checked=[r["number"] for r in end["to_check"]])
     assert not end["remarks"] and not end.get("to_check") and not end.get("repeated")
 
 
