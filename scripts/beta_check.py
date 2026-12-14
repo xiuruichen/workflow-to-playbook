@@ -149,8 +149,9 @@ def decide(model: str) -> tuple[list, list]:
     texts = {e.id: (e.text if e.kind == "said" else e.reason) or "" for e in read_events()}
     items = [g for g in read_guidance() if g.status == "proposed"]
     shown = [f"Proposal: {g.text}\n   Remarks: " + " | ".join(f"\"{passage(' '.join(texts.get(i, '').split()), g.text, 700)}\"" for i in g.evidence[-10:]) for g in items]
-    said = judge(model, APPROVE, shown)
-    ok = {g.id: bool(said.get(i, {}).get("approve")) for i, g in enumerate(items)}
+    got = [judge(model, APPROVE, shown) for _ in range(3)]  # two of three votes decide
+    ok = {g.id: sum(bool(j.get(i, {}).get("approve")) for j in got) >= 2 for i, g in enumerate(items)}
+    why = lambda i: next((j[i].get("why", "") for j in got if i in j and not j[i].get("approve")), "")  # noqa: E731
 
     def change(stored):
         for g in stored:
@@ -158,7 +159,7 @@ def decide(model: str) -> tuple[list, list]:
                 g.status = "approved" if ok[g.id] else "rejected"
 
     update_guidance(change)
-    return [g for g in items if ok[g.id]], [(g, said.get(i, {}).get("why", "")) for i, g in enumerate(items) if not ok[g.id]]
+    return [g for g in items if ok[g.id]], [(g, why(i)) for i, g in enumerate(items) if not ok[g.id]]
 
 
 def given(cwd: str, sid: str, before: list[str]) -> str:

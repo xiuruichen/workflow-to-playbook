@@ -359,3 +359,37 @@ def test_every_proposal_is_checked_once_more_in_small_groups():
     second = mcp_server.past_remarks([], not_rules=[b["number"]])
     assert g.n == a["number"] and len(second["to_check"]) == 3 and second["dropped"] == [b["number"]]
     assert "to_check" not in mcp_server.past_remarks([]) and len(coding.proposed()) == 10
+
+
+def test_opposite_requests_are_never_one_repeat():
+    store(remark("a", session="s1", text="always run the full test suite before committing"), remark("b", session="s2", text="never run the full test suite before committing"),
+          remark("c", session="s3", text="enable the strict type checks in builds"), remark("d", session="s4", text="disable the strict type checks in builds"))
+    assert coding.repeated() == []
+
+
+def test_repeats_of_a_long_history_are_found_quickly():
+    import time
+    store(*(remark(f"e{i}", session=f"s{i}", text=f"fix alpha{i} beta{i} gamma{i} in the test suite") for i in range(5000)))
+    start = time.time()
+    coding.repeated()
+    assert time.time() - start < 20
+
+
+def test_a_proposal_with_a_damaged_check_value_is_still_given():
+    store(remark("a"))
+    coding.suggest("Run the linter before every commit.", ["a"])
+    ev.update_guidance(lambda items: setattr(items[0], "check", None))
+    assert coding.pattern_checks(last=True)[0]
+
+
+def test_the_reader_cannot_drop_what_was_asked_in_three_sessions():
+    store(*(remark(f"r{i}", session=f"s{i}", text=f"page {i} please, no guessing") for i in range(3)), remark("x", session="s9", text="one more time"))
+    ids = ["r0", "r1", "r2"]
+    a, _ = coding.suggest("Do not guess.", ids)
+    _, dropped, refused = coding.pattern_checks(not_rules=[a.n])
+    assert dropped == [] and refused[0]["number"] == a.n and "3 or more sessions" in refused[0]["why"]
+    b, _ = coding.suggest("Check every claim against the code and keep answers exact.", ids)
+    assert b.n != a.n and coding.pattern_checks(not_rules=[a.n])[1] == [a.n], "another proposal holds the same remarks"
+    assert coding.pattern_checks(not_rules=[b.n])[1] == []
+    once, _ = coding.suggest("Start the linter before every release.", ["x"])
+    assert coding.pattern_checks(not_rules=[once.n])[1] == [once.n]

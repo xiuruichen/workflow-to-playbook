@@ -16,7 +16,7 @@ import hashlib
 import importlib
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -364,12 +364,21 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
                 if len(part) <= 400 and len(set(key := tuple(tokens(part)))) >= 2:
                     found[key].append((e, part))
     rows = {}
-    groups: list[tuple[set, list[tuple]]] = []
+    groups: list[tuple[set, bool, list[tuple]]] = []
+    at: dict[str, list[int]] = defaultdict(list)  # word -> groups that hold it, so a long history stays quick
     for key in sorted(found, key=lambda k: (len(set(k)), k)):  # the shortest wording opens a group; a longer one joins when it holds nearly the same words
         words = set(key)
-        home = next((g for g in groups if len(words) <= 12 and len(g[0] & words) >= 2 and jaccard(g[0], words) >= 0.6), None)
-        home[1].append(key) if home else groups.append((words, [key]))
-    for _, keys in groups:
+        no = bool(NEGATION.search(found[key][0][1]))
+        shared = Counter(i for w in words for i in at[w])
+        home = next((i for i, n in shared.most_common(20) if n >= 2 and groups[i][1] == no and jaccard(groups[i][0], words) >= 0.6
+                     and not any(len(pair & words) == 1 and len(pair & groups[i][0]) == 1 and pair & words != pair & groups[i][0] for pair in OPPOSITES)), None)
+        if home is None:
+            for w in words:
+                at[w].append(len(groups))
+            groups.append((words, no, [key]))
+        else:
+            groups[home][2].append(key)
+    for _, _, keys in groups:
         said = sorted((x for k in keys for x in found[k]), key=lambda x: x[0].t)
         key = keys[0]
         n = len({e.session for e, _ in said})
@@ -645,6 +654,11 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
     """For the reader (`past_remarks`): (word-pattern proposals nobody has checked, numbers dropped now, numbers refused with why). Proposals are given until the next call
     that says a batch is finished. `last`: all remarks are read, so the reader's own proposals get their one second look. Only a still-proposed, unedited proposal can be dropped; an approved, rejected, edited or taught one is left as it is."""
     dropped, refused = [], []
+    by_id = {e.id: e for e in ev.read_events()}
+
+    def often(g, items) -> bool:  # asked for in 3 sessions or more, and no other proposal holds at least half of the same remarks: the person decides, not the reader
+        same = lambda o: o is not g and o.status in ("proposed", "approved") and 2 * len(set(o.evidence) & set(g.evidence)) >= len(set(g.evidence))  # noqa: E731
+        return g.origin == "suggested" and ev.spread(g, by_id)[0] >= 3 and not any(same(o) for o in items)
 
     def change(items):
         for g in items:
@@ -654,18 +668,19 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
             g = next((x for x in items if x.n == n), None)
             if g is None:
                 refused.append({"number": n, "why": "no rule has this number"})
+            elif _unchecked(g) and often(g, items):
+                refused.append({"number": n, "why": "the engineer asked for this in 3 or more sessions, so they decide on it; word it better with `replaces` if it is unclear"})
             elif _unchecked(g):
                 g.status = ev.DROPPED
                 dropped.append(n)
             else:
                 refused.append({"number": n, "why": "only a proposal that nobody approved, rejected, edited or taught can be dropped"})
-        for g in [g for g in items if _unchecked(g) and g.check in ("", "offered") and (last or g.origin == "stated")][:80 if last else 40]:  # proposals that say the same can only be joined when they are seen together
+        for g in [g for g in items if _unchecked(g) and g.check not in ("checked", "weighing", "weighed") and (last or g.origin == "stated")][:60 if last else 40]:  # proposals that say the same can only be joined when they are seen together
             g.check = "offered"
-        if last and not any(g.check == "offered" and _unchecked(g) for g in items):  # joined: now each one is held against its own remarks, few at a time
+        if last and not any(_unchecked(g) and g.check == "offered" for g in items):  # joined: now each one is held against its own remarks, few at a time
             for g in [g for g in items if _unchecked(g) and g.check in ("checked", "weighing")][:WEIGH]:
                 g.check = "weighing"
     items = ev.update_guidance(change)
-    by_id = {e.id: e for e in ev.read_events()}
     rows = []
     for g in sorted((g for g in items if g.check in ("offered", "weighing") and g.status == "proposed"), key=lambda g: ev.strength(g, by_id)):
         e = next((by_id[i] for i in reversed(g.evidence) if i in by_id), None)
@@ -676,7 +691,8 @@ def pattern_checks(done: bool = False, not_rules: list[int] | None = None, last:
 
 def weighing() -> bool:
     """Whether the proposals given last are in their last check."""
-    return any(g.check == "weighing" for g in ev.read_guidance())
+    given = {g.check for g in ev.read_guidance() if _unchecked(g)}
+    return "weighing" in given and "offered" not in given
 
 
 def effect(g: Guidance) -> str:
