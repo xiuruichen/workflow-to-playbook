@@ -510,7 +510,7 @@ def test_a_sentence_missing_in_the_last_pasting_of_a_routine_is_listed():
 
 def test_damaged_reading_lists_do_not_stop_a_remark_from_being_given_again():
     ev.remarks_path().parent.mkdir(parents=True, exist_ok=True)
-    ev.remarks_path().write_text(json.dumps({"seen": ["a", ["x"], None], "seen_2": ["a", "b"]}), encoding="utf-8")
+    ev.remarks_path().write_text(json.dumps({"seen": ["a", ["x"], None, "b"]}), encoding="utf-8")
     ev._read_again({"a"})
     raw = json.loads(ev.remarks_path().read_text(encoding="utf-8"))
-    assert raw["seen"] == [] and raw["seen_2"] == ["b"]
+    assert raw["seen"] == ["b"]
