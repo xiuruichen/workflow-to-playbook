@@ -16,6 +16,7 @@ import hashlib
 import importlib
 import json
 import re
+import time
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import datetime
@@ -373,9 +374,13 @@ def _routines(events: list[Event]) -> list[list[Event]]:
     return [g for _, g in groups if len({e.session for e in g}) >= 2]
 
 
+DOUBLED = 3  # seconds: a reader cannot finish a page of repeated sentences that fast
+
+
 def repeated(most: int = 60, done: bool = False) -> list[dict]:
     """Sentences the person typed in two or more sessions in the same or nearly the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
-    so an interrupted reading loses nothing. A reader of hundreds of remarks misses them, counting does not."""
+    so an interrupted reading loses nothing. A call with `done` that comes less than DOUBLED seconds after the sentences were given is the same call sent twice, not a reader
+    that has finished them: it gets the same sentences again instead of losing them. A reader of hundreds of remarks misses them, counting does not."""
     found: dict[tuple, list[tuple[Event, str]]] = defaultdict(list)
     events = sorted(ev.read_events(), key=lambda e: e.t)
     routines = _routines(events)
@@ -416,6 +421,10 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
         raw = raw if isinstance(raw, dict) else {}
         names = ("repeated", "offered")
         given, offered = ({k for k in raw.get(name) or [] if isinstance(k, str)} if isinstance(raw.get(name), list) else set() for name in names)
+        at = raw.get("offered_at")
+        twice = done and offered and isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= time.time() - at < DOUBLED
+        if twice:
+            return [{n: v for n, v in rows[k].items() if v != ""} for k in raw["offered"] if isinstance(k, str) and k in rows]  # in the order given
         given |= offered if done else set()
         new = sorted((k for k in rows if k not in given), key=lambda k: ("routine" not in rows[k], -rows[k]["sessions"], -len(rows[k]["said"])))
         size, fits = 0, []
@@ -426,7 +435,7 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
             fits.append(k)
         new = fits
         if new or offered:
-            _write_unlocked(ev.remarks_path(), json.dumps({**raw, names[0]: sorted(given), names[1]: new}))
+            _write_unlocked(ev.remarks_path(), json.dumps({**raw, names[0]: sorted(given), names[1]: new, "offered_at": time.time()}))
     return [{n: v for n, v in rows[k].items() if v != ""} for k in new]
 
 

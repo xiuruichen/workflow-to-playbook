@@ -448,16 +448,36 @@ def test_the_same_text_pasted_twice_in_one_session_is_no_routine():
     assert coding.repeated() == []
 
 
-def test_many_routines_come_in_several_calls_and_none_is_lost():
+def test_many_routines_come_in_several_calls_and_none_is_lost(monkeypatch):
     words = "amber birch cedar delta ember fjord grove heron inlet jetty".split()
     for i, w in enumerate(words):
         text = " ".join(f"{w}{k}" for k in range(220))
         store(remark(f"a{i}", session=f"s{i}", text=text), remark(f"b{i}", session=f"t{i}", text=text))
     seen, calls = [], 0
+    clock = iter(range(0, 10**6, 60))
+    monkeypatch.setattr(coding.time, "time", lambda: float(next(clock)))
     while rows := coding.repeated(done=calls > 0):
         seen += [r["remark_ids"][0] for r in rows]
         calls += 1
     assert sorted(seen) == sorted(f"a{i}" for i in range(10)) and calls >= 2
+
+
+def test_a_call_sent_twice_does_not_skip_a_page(monkeypatch):
+    words = "amber birch cedar delta ember fjord grove heron inlet jetty".split()
+    for i, w in enumerate(words):
+        text = " ".join(f"{w}{k}" for k in range(220))
+        store(remark(f"a{i}", session=f"s{i}", text=text), remark(f"b{i}", session=f"t{i}", text=text))
+    now = [1000.0]
+    monkeypatch.setattr(coding.time, "time", lambda: now[0])
+    first = coding.repeated()
+    now[0] += 60  # the reader worked through the first page
+    second = coding.repeated(done=True)
+    now[0] += 0.5  # the same call, sent again at once
+    assert coding.repeated(done=True) == second
+    now[0] += 60
+    third = coding.repeated(done=True)
+    ids = lambda rows: {r["remark_ids"][0] for r in rows}  # noqa: E731
+    assert first and second and not ids(first) & ids(second) and not ids(second) & ids(third)
 
 
 def test_rules_from_a_routine_are_marked_for_the_last_check():
