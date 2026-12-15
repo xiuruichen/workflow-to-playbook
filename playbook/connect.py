@@ -198,8 +198,8 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
     shutil.rmtree(root, ignore_errors=True)  # the old folder goes only when the new build is complete and swapped in
     where = [] if home_env is None else ["--home", home_env]  # hooks do not inherit PLAYBOOK_HOME: pass it as an argument
     files = {
-        ".claude-plugin/marketplace.json": {"name": MARKET, "owner": {"name": "playbook"}, "plugins": [{"name": PLUGIN, "source": "./playbook"}]},
-        "playbook/.claude-plugin/plugin.json": {"name": PLUGIN, "version": __version__, "description": "Lets Claude Code use your own past decisions: approved working rules, a pause before actions you asked to be asked about, and a tool to consult."},
+        ".claude-plugin/marketplace.json": {"name": MARKET, "owner": {"name": "playbook"}, "metadata": {"description": "The playbook plugin, built on this computer from the installed playbook package."}, "plugins": [{"name": PLUGIN, "source": "./playbook"}]},
+        "playbook/.claude-plugin/plugin.json": {"name": PLUGIN, "version": __version__, "description": "Lets Claude Code use your own past decisions: approved working rules, a pause before actions you asked to be asked about, and a tool to consult.", "author": {"name": "xiuruichen"}, "homepage": "https://github.com/xiuruichen/workflow-to-playbook", "license": "MIT"},
         "playbook/hooks/hooks.json": {"hooks": {
             "SessionStart": [hook_spec(python, "session-start", where, 10), hook_spec(python, "scan", where, 300, async_=True)],
             "PreToolUse": [hook_spec(python, "pre-action", where, 5, MATCHER)],
