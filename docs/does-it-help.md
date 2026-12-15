@@ -16,8 +16,8 @@ Two things were tested: rules about how you work with a coding agent (part A) an
   - A second reader.
   - Quotes of the engineer's own words under each rule.
   - Joining rules into one entry per moment of work.
-  - Linking earlier remarks with the same words as evidence.
-- **Why the number does not move.** About half of the misses are demands that the engineer said once or twice, as an order for the task at hand. When such rules are kept, more of what the engineer repeats later is covered (14 instead of 7 of the 23 used repeats, with Claude's own proposals), but the blind judge approves only 67% of the proposals. When they are dropped, approval passes and coverage stays near 30%. The two numbers of check 7 pull against each other on this data.
+- **What else was measured.** Claude's own proposals from the failed test, with similar earlier remarks attached and the rules that its last check dropped brought back, covered 14 instead of 7 of the 23 used repeats, but the blind judge approved only 67% of them. Most of the gain came from demands that were lost when rules were joined into broader ones. A stricter version of the same rule covered 7 of 23 with 78% approved: no gain. So keeping more rules still costs approval, and it is not known yet how to keep the lost demands without that cost.
+- The Muse numbers above were measured before the last fix to paging, which changes which repeated sentences the reader sees.
 
 ## A000. The version after v0.3.0b3: failed the test on real engineers
 
