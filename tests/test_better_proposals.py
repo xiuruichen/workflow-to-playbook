@@ -534,3 +534,22 @@ def test_damaged_reading_lists_do_not_stop_a_remark_from_being_given_again():
     ev._read_again({"a"})
     raw = json.loads(ev.remarks_path().read_text(encoding="utf-8"))
     assert raw["seen"] == ["b"]
+
+
+def test_joining_keeps_a_part_whose_demand_the_joined_rule_lost():
+    store(remark("a", session="s1", text="always run the linter before a commit"), remark("b", session="s2", text="put the release notes in docs/CHANGES.md"),
+          remark("c", session="s3", text="always lint before you commit"))
+    one = coding.suggest("Always run the linter before a commit.", ["a"])[0]
+    two = coding.suggest("Put the release notes in docs/CHANGES.md.", ["b"])[0]
+    three = coding.suggest("Lint before you commit.", ["c"])[0]
+    coding.suggest("Before a commit, run the linter and write release notes.", ["a", "b", "c"], replaces=[one.n, two.n, three.n])
+    left = {g.n: g.status for g in ev.read_guidance()}
+    assert left[two.n] == "proposed"  # its file was lost in the joined rule
+    assert ev.DROPPED in (left[one.n], left[three.n])  # a rewording that keeps the demand still goes
+
+
+def test_what_counts_as_lost_when_joining():
+    assert coding._lost("Never push to main.", "Push to main after tests.")  # the prohibition is gone
+    assert coding._lost("Run `make check` first.", "Run the checks first.")
+    assert not coding._lost("Always lint before a commit.", "Before every commit, run the linter.")
+    assert not coding._lost("Keep answers short.", "Keep your answers short and plain.")

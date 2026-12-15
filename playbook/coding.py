@@ -669,7 +669,7 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
                                                 and _about_the_same(o.text, text))]
         swap = max(raw, key=lambda o: (o is same, jaccard(set(tokens(o.text)), set(order))), default=None)  # one remark can hold two rules: the one that reads most like this
         for o in raw if replaces else []:
-            if o is not swap or same not in (None, swap):
+            if (o is not swap or same not in (None, swap)) and not _lost(o.text, text):  # a part whose demand the joined rule lost stays a proposal of its own
                 o.status = ev.DROPPED
         if swap is not None and same in (None, swap):  # the reader words again what a word pattern found from the same remarks: it replaces that unapproved proposal
             union = list(dict.fromkeys([*swap.evidence, *g.evidence]))
@@ -698,6 +698,20 @@ def suggest(text: str, ids: list[str], everywhere: bool | None = None, example: 
                 state[0] = "widened"
     items = ev.update_guidance(change)
     return next(o for o in items if o.id == g.id), state[0]
+
+
+SPECIFIC = re.compile(r"`[^`]+`|\S*[./_\\-]\S*[A-Za-z0-9]|\b\d+\b")  # a file, command, flag, path or number: what a broader rule tends to lose
+
+
+def _lost(part: str, joined: str) -> bool:
+    """Joining `part` into `joined` lost a demand: a file, command or number it names, a prohibition, or most of its words."""
+    low = joined.lower()
+    if any(m.strip("`").lower() not in low for m in SPECIFIC.findall(part)):
+        return True
+    if NEGATION.search(part) and not NEGATION.search(joined):
+        return True
+    words, kept = set(tokens(part)) - ALLOWED, set(tokens(joined))
+    return bool(words) and len(words - kept) > len(words) / 2
 
 
 def _unchecked(g: Guidance) -> bool:
