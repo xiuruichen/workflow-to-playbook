@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from playbook import coding, mcp_server
@@ -336,3 +338,199 @@ def test_an_ending_with_two_dots_covers_every_such_file():
     from playbook.actions import fits
 
     assert fits({"tool": "edit", "path": ".gen.go"}, {"tool": "edit", "path": "api/routes.gen.go"}) and not fits({"tool": "edit", "path": ".env"}, {"tool": "edit", "path": "shop.env"})
+
+
+def test_nearly_the_same_request_in_two_sessions_is_one_repeat():
+    store(remark("a", session="s1", text="update memory bank and commit"), remark("b", session="s2", day=1, text="update memory bank commit changes"), remark("c", session="s3", day=2, text="rename the login page"))
+    rows = coding.repeated()
+    assert len(rows) == 1 and rows[0]["sessions"] == 2 and set(rows[0]["remark_ids"]) == {"a", "b"}
+    assert {rows[0]["said"], *rows[0]["also_said"]} == {"update memory bank and commit", "update memory bank commit changes"}
+
+
+def test_every_proposal_is_checked_once_more_in_small_groups():
+    names = "linter formatter compiler debugger profiler bundler minifier packager validator generator translator".split()
+    store(*(remark(f"r{i}", session=f"s{i}", text=f"{name} first, then release") for i, name in enumerate(names)))
+    for i, name in enumerate(names):
+        coding.suggest(f"Start the {name} before every release.", [f"r{i}"])
+    joined = mcp_server.past_remarks([f"r{i}" for i in range(11)])
+    assert len(joined["to_check"]) == 11 and joined["to_check_note"] == mcp_server.SECOND_LOOK
+    first = mcp_server.past_remarks([])
+    assert len(first["to_check"]) == 8 and first["to_check_note"] == mcp_server.SELF_CHECK
+    group = [r["number"] for r in first["to_check"]]
+    assert [r["number"] for r in mcp_server.past_remarks([])["to_check"]] == group, "a call made twice skips nothing"
+    a, b = (first["to_check"][i] for i in (0, 1))
+    g, _ = coding.suggest("Before a release, start this tool and read its output.", a["remark_ids"], replaces=[a["number"]])
+    second = mcp_server.past_remarks([], not_rules=[b["number"]], checked=group)
+    assert g.n == a["number"] and len(second["to_check"]) == 3 and second["dropped"] == [b["number"]]
+    assert "to_check" not in mcp_server.past_remarks([], checked=[r["number"] for r in second["to_check"]]) and len(coding.proposed()) == 10
+
+
+def test_opposite_requests_are_never_one_repeat():
+    store(remark("a", session="s1", text="always run the full test suite before committing"), remark("b", session="s2", text="never run the full test suite before committing"),
+          remark("c", session="s3", text="enable the strict type checks in builds"), remark("d", session="s4", text="disable the strict type checks in builds"))
+    assert coding.repeated() == []
+
+
+def test_repeats_of_a_long_history_are_found_quickly():
+    import time
+    store(*(remark(f"e{i}", session=f"s{i}", text=f"fix alpha{i} beta{i} gamma{i} in the test suite") for i in range(5000)))
+    start = time.time()
+    coding.repeated()
+    assert time.time() - start < 20
+
+
+def test_a_proposal_with_a_damaged_check_value_is_still_given():
+    store(remark("a"))
+    coding.suggest("Run the linter before every commit.", ["a"])
+    ev.update_guidance(lambda items: setattr(items[0], "check", None))
+    assert coding.pattern_checks(last=True)[0]
+
+
+def test_the_reader_cannot_drop_what_was_asked_in_three_sessions():
+    store(*(remark(f"r{i}", session=f"s{i}", text=f"page {i} please, no guessing") for i in range(3)), remark("x", session="s9", text="one more time"))
+    ids = ["r0", "r1", "r2"]
+    a, _ = coding.suggest("Do not guess.", ids)
+    _, dropped, refused = coding.pattern_checks(not_rules=[a.n])
+    assert dropped == [] and refused[0]["number"] == a.n and "3 or more sessions" in refused[0]["why"]
+    c, _ = coding.suggest("Check every claim against the code and keep answers exact.", ids)
+    assert coding.pattern_checks(not_rules=[a.n])[1] == [], "the same remarks, but another demand"
+    b, _ = coding.suggest("Never guess: check every claim against the code before you answer.", ids)
+    assert b.n not in (a.n, c.n)
+    assert coding.pattern_checks(not_rules=[a.n])[1] == [a.n], "another proposal says it from the same remarks"
+    assert coding.pattern_checks(not_rules=[b.n])[1] == coding.pattern_checks(not_rules=[c.n])[1] == [], "one forbids, the other does not: neither stands for the other"
+    once, _ = coding.suggest("Start the linter before every release.", ["x"])
+    assert coding.pattern_checks(not_rules=[once.n])[1] == [once.n]
+
+
+def test_repeated_orders_to_push_can_be_dropped_by_the_reader():
+    store(*(remark(f"r{i}", session=f"s{i}", text="push to github please") for i in range(4)))
+    g, _ = coding.suggest("When the work is done, push to GitHub.", [f"r{i}" for i in range(4)])
+    assert coding.pattern_checks(not_rules=[g.n])[1] == [g.n]
+
+
+@pytest.mark.parametrize("text, example, better", [
+    ("Do not commit or push.", ["git commit", "git push"], "Do not commit or push; leave the changes in the working tree."),
+    ("Never edit db/schema.sql.", "edit db/schema.sql", "Do not edit db/schema.sql yourself; pitch the change in chat first."),
+])
+def test_a_reworded_ban_keeps_its_pause(text, example, better):
+    store(remark("a"))
+    g, _ = coding.suggest(text, ["a"], example=example)
+    assert g.action == "ask"
+    h, _ = coding.suggest(better, ["a"], replaces=[g.n])
+    assert h.n == g.n and h.action == "ask" and h.when == g.when
+
+
+def test_a_reworded_rule_that_no_longer_names_the_act_has_no_pause():
+    store(remark("a"))
+    g, _ = coding.suggest("Do not run npm publish.", ["a"], example="npm publish")
+    h, _ = coding.suggest("Write short answers in the chat.", ["a"], replaces=[g.n])
+    assert g.action == "ask" and h.action == "tell" and h.when == {}
+
+
+ROUTINE = ("When you commit, look at the changed files first and group them by topic. " + "Write one short line per commit in the present tense and name the module. " * 3
+           + "Never add generated files. Run the slow tests last and tell me which ones failed.")
+
+
+def test_a_long_text_pasted_in_two_sessions_is_one_routine():
+    store(remark("a", session="s1", text=ROUTINE), remark("b", session="s2", text=ROUTINE + " Thanks."), remark("c", session="s3", text="Build the shop page with a cart and a search box. " * 8))
+    rows = coding.repeated()
+    assert [(r.get("routine"), r["sessions"], r["remark_ids"]) for r in rows] == [(ROUTINE + " Thanks.", 2, ["a", "b"])], "shown whole, its sentences are not listed again"
+
+
+def test_a_sentence_of_a_routine_that_is_also_said_alone_is_still_listed():
+    store(remark("a", session="s1", text=ROUTINE), remark("b", session="s2", text=ROUTINE), remark("c", session="s3", text="Never add generated files."))
+    rows = coding.repeated()
+    assert "routine" in rows[0] and [r["said"] for r in rows[1:]] == ["Never add generated files."]
+
+
+def test_the_same_text_pasted_twice_in_one_session_is_no_routine():
+    store(remark("a", text=ROUTINE), remark("b", text=ROUTINE))
+    assert coding.repeated() == []
+
+
+def test_many_routines_come_in_several_calls_and_none_is_lost(monkeypatch):
+    words = "amber birch cedar delta ember fjord grove heron inlet jetty".split()
+    for i, w in enumerate(words):
+        text = " ".join(f"{w}{k}" for k in range(220))
+        store(remark(f"a{i}", session=f"s{i}", text=text), remark(f"b{i}", session=f"t{i}", text=text))
+    seen, calls = [], 0
+    clock = iter(range(0, 10**6, 60))
+    monkeypatch.setattr(coding.time, "time", lambda: float(next(clock)))
+    while rows := coding.repeated(done=calls > 0):
+        seen += [r["remark_ids"][0] for r in rows]
+        calls += 1
+    assert sorted(seen) == sorted(f"a{i}" for i in range(10)) and calls >= 2
+
+
+def test_a_call_sent_twice_does_not_skip_a_page(monkeypatch):
+    words = "amber birch cedar delta ember fjord grove heron inlet jetty".split()
+    for i, w in enumerate(words):
+        text = " ".join(f"{w}{k}" for k in range(220))
+        store(remark(f"a{i}", session=f"s{i}", text=text), remark(f"b{i}", session=f"t{i}", text=text))
+    now = [1000.0]
+    monkeypatch.setattr(coding.time, "time", lambda: now[0])
+    first = coding.repeated()
+    now[0] += 60  # the reader worked through the first page
+    second = coding.repeated(done=True)
+    now[0] += 0.5  # the same call, sent again at once
+    assert coding.repeated(done=True) == second
+    now[0] += 60
+    third = coding.repeated(done=True)
+    ids = lambda rows: {r["remark_ids"][0] for r in rows}  # noqa: E731
+    assert first and second and not ids(first) & ids(second) and not ids(second) & ids(third)
+
+
+def test_rules_from_a_routine_are_marked_for_the_last_check():
+    store(remark("a", session="s1", text=ROUTINE), remark("b", session="s2", text=ROUTINE), remark("c", session="s3", text="please keep answers short"))
+    coding.suggest("When you commit, group the changed files by topic.", ["a", "b"])
+    coding.suggest("Keep answers short.", ["c"])
+    assert sorted(r.get("routine", False) for r in coding.pattern_checks(last=True)[0]) == [False, True]
+
+
+def test_a_left_out_project_is_forgotten():
+    store(remark("a", text="please keep the changelog short"))
+    coding.remarks(done=["a"])
+    ev.drop_projects({"p1"})
+    assert all("a" not in v for k, v in ev.read_json(ev.remarks_path(), {}).items() if k.startswith("seen"))
+
+
+def test_no_rule_is_stored_from_remarks_after_the_agreement_was_taken_back():
+    from playbook import mcp_server, transcripts
+    store(remark("a", text="please keep the changelog short"))
+    transcripts.agree([])
+    raw = json.loads((mcp_server.home() / "sources.json").read_text(encoding="utf-8"))
+    raw["agreed"] = False
+    (mcp_server.home() / "sources.json").write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(mcp_server.UserError):
+        mcp_server.propose_rule("Keep the changelog short.", ["a"])
+    assert only() == []
+
+
+def test_two_copies_of_a_rule_asked_three_times_are_not_both_dropped():
+    store(*(remark(f"r{i}", session=f"s{i}", text="run the linter after every change") for i in range(3)))
+    a, _ = coding.suggest("Run the linter after every change you make.", ["r0", "r1", "r2"])
+    ev.update_guidance(lambda items: items.append(type(a)(id="copy", text="After every change, run the linter.", evidence=["r0", "r1"], origin="suggested", count=2)))
+    b = next(g for g in only() if g.id == "copy")
+    assert coding.pattern_checks(not_rules=[a.n, b.n])[1] == [b.n]
+
+
+def test_an_opposite_rule_is_no_reason_to_drop_one():
+    store(*(remark(f"r{i}", session=f"s{i}", text="formatting and deployments") for i in range(3)))
+    a, _ = coding.suggest("Format the code after every deployment and update the changelog.", ["r0", "r1", "r2"])
+    coding.suggest("Format the code before every deployment and update the changelog.", ["r0", "r1", "r2"])
+    assert coding.pattern_checks(not_rules=[a.n])[1] == []
+
+
+def test_a_sentence_missing_in_the_last_pasting_of_a_routine_is_listed():
+    long = ROUTINE + " " + " ".join(f"word{i}" for i in range(60)) + "."
+    extra = " Keep the changelog short."
+    store(remark("a", session="s1", text=long + extra), remark("b", session="s2", text=long + extra), remark("c", session="s3", text=long))
+    assert "Keep the changelog short." in [r.get("said") for r in coding.repeated()]
+
+
+def test_damaged_reading_lists_do_not_stop_a_remark_from_being_given_again():
+    ev.remarks_path().parent.mkdir(parents=True, exist_ok=True)
+    ev.remarks_path().write_text(json.dumps({"seen": ["a", ["x"], None, "b"]}), encoding="utf-8")
+    ev._read_again({"a"})
+    raw = json.loads(ev.remarks_path().read_text(encoding="utf-8"))
+    assert raw["seen"] == ["b"]

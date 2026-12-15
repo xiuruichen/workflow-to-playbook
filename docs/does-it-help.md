@@ -4,6 +4,27 @@ Two things were tested: rules about how you work with a coding agent (part A) an
 
 # Part A: working rules from Claude Code sessions
 
+## A0000. v0.3.0b4: a preview
+
+**v0.3.0b4 is released as a preview, not a beta. It was not put to the final tests of [the bar](beta-bar.md), and checks that were not run count as not passed.**
+
+- **What changed after the failed test below.** A long text that the engineer pastes in two or more sessions, such as a checklist for commits, is shown to Claude whole as a routine, and its rules are kept unless they are about one job. Before, such text was dropped as a pasted prompt, and with it every rule in it. A message with several demands keeps all of them. A call sent twice no longer skips a page of repeated sentences.
+- **How it was measured.** With the free model Muse in every role, on the 26 tuning engineers who repeat something, with their 46 repeats fixed in advance, the version that failed covered 23 and this one 22 in each of two runs: no measurable gain. 72% of its proposals were approved, against 69% before. For the engineers who paste the same routine, it covered 8 or 9 of 14 repeats instead of 5.
+- **Where these numbers come from.** They are tuning runs on public logs. The runs themselves are not published, because the logs are other people's words; only totals are given here.
+- **Ideas that did not help.** All of these were measured and taken out again:
+  - Opus as the reader.
+  - A second reader.
+  - Quotes of the engineer's own words under each rule.
+  - Joining rules into one entry per moment of work.
+- **What else was measured.** Claude's own proposals from the failed test, with similar earlier remarks attached and the rules that its last check dropped brought back, covered 14 instead of 7 of the 23 used repeats, but the blind judge approved only 67% of them. Most of the gain came from demands that were lost when rules were joined into broader ones. A stricter version of the same rule covered 7 of 23 with 78% approved: no gain. So keeping more rules still costs approval, and it is not known yet how to keep the lost demands without that cost.
+- The Muse numbers above were measured before the last fix to paging, which changes which repeated sentences the reader sees.
+
+## A000. The version after v0.3.0b3: failed the test on real engineers
+
+**On 24 set-aside engineers who publish their logs, its rules covered 7 of 23 instructions that they typed again later (30%). The bar is 50%.** Claude Haiku, as a blind judge, approved 117 of 155 proposals (75.5%, bar 75%). It was run once, on code that was frozen before. The way of counting was changed before the test and is easier than the one used for v0.3.0b3 below; counted the old way it is 9 of 37 (24%). Details and the reasons for the change are in [the bar](beta-bar.md).
+
+The trial on 14 tuning engineers had looked much better: 45 of 60 (75%), with 105 of 125 proposals approved (84%). Most of that came from four people who repeat one sentence all the time. For the other ten it was 10 of 22. The tool finds what is repeated often and in similar words; it still misses most of what people repeat now and then.
+
 ## A00. v0.3.0b3: still a preview
 
 **The final tests of [the bar](beta-bar.md) were not run on v0.3.0b3, and checks that were not run count as not passed.** A trial on the tuning half of the new check 7 showed that it could not pass. The set-aside engineers stay unread for a version that has a chance.

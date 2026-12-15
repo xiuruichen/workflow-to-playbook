@@ -127,7 +127,7 @@ class Guidance:
     edited: bool = False
     n: int = 0  # the number a person types to approve it; given once by update_guidance and never reused
     retires: int = 0  # number of the approved rule this one contradicts; approving this one rejects that one
-    check: str = ""  # a word-pattern proposal and the reader: "" not looked at, "offered" given to Claude to judge, "checked" judged
+    check: str = ""  # a word-pattern proposal and the reader: "" not looked at, "offered" given to Claude to judge, "checked" judged, then "weighing" and "weighed" for the last check
     note: str = ""  # for a person: why it is proposed, or how well it held on decisions left out
 
 
@@ -163,8 +163,9 @@ def _read_again(ids: set[str]) -> None:
     """These remarks have more text now than when they were given to a reader: give them once more."""
     with _locked(remarks_path()):
         raw = read_json(remarks_path(), {})
-        if isinstance(raw, dict) and isinstance(raw.get("seen"), list) and ids & {i for i in raw["seen"] if isinstance(i, str)}:
-            _write_unlocked(remarks_path(), json.dumps({**raw, "seen": [i for i in raw["seen"] if i not in ids]}))
+        seen = [i for i in raw["seen"] if isinstance(i, str)] if isinstance(raw, dict) and isinstance(raw.get("seen"), list) else []
+        if ids & set(seen):
+            _write_unlocked(remarks_path(), json.dumps({**raw, "seen": [i for i in seen if i not in ids]}))
 
 
 def _strings(x):

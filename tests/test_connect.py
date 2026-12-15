@@ -63,8 +63,10 @@ def test_connect_builds_the_plugin_installs_it_agrees_and_scans(env):
     assert code == 0
     root = env.home / "claude-plugin"
     market = json.loads((root / ".claude-plugin/marketplace.json").read_text())
-    assert market == {"name": "playbook-local", "owner": {"name": "playbook"}, "plugins": [{"name": "playbook", "source": "./playbook"}]}
-    assert json.loads((root / "playbook/.claude-plugin/plugin.json").read_text())["name"] == "playbook"
+    assert market["name"] == "playbook-local" and market["owner"] == {"name": "playbook"} and market["plugins"] == [{"name": "playbook", "source": "./playbook"}]
+    assert market["metadata"]["description"]  # `claude plugin validate` warns without one
+    manifest = json.loads((root / "playbook/.claude-plugin/plugin.json").read_text())
+    assert manifest["name"] == "playbook" and manifest["author"] == {"name": "xiuruichen"} and "@" not in json.dumps(manifest)  # an author, but no email
     hooks = json.loads((root / "playbook/hooks/hooks.json").read_text())["hooks"]
     pre = hooks["PreToolUse"][0]
     assert pre["matcher"] == "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"

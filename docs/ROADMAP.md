@@ -18,7 +18,7 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`; strict by default: asks a human when anything needed is missing, thin, unreviewed or out of range; `--policy research` reproduces the published runs) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
 | Engineer beta: log, ingest, learn, review | built (`playbook log`, `ingest`, `learn`, `review`, `agents-md`, `mcp`, `sample`, `data`; the README is now a one-page first run and the research README is `docs/research.md`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
-| Working rules from Claude Code sessions (v0.3.0b3) | built: `connect`, `/playbook:learn`, `review`, hooks, `consult`, `teach` ([claude-code.md](claude-code.md)); tried on the author's sessions and on public logs of 14 engineers | helps Claude on made-up engineers; did not predict a real person's later choices ([does-it-help.md](does-it-help.md)) |
+| Working rules from Claude Code sessions (v0.3.0b4, preview) | built: `connect`, `/playbook:learn`, `review`, hooks, `consult`, `teach` ([claude-code.md](claude-code.md)); tried on the author's sessions and on public logs of 14 engineers; the version after v0.3.0b3 failed its test on 24 other engineers (7 of 23 repeats covered, the bar is half); v0.3.0b4 keeps pasted routines and every demand of a message, and was not tested again | helps Claude on made-up engineers; did not predict a real person's later choices ([does-it-help.md](does-it-help.md)) |
 | Observability classes | built, heuristic | checked only against planted ground truth |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with eleven amendments |
@@ -78,9 +78,11 @@ The classes O1–O6 ([tacit-knowledge.md](tacit-knowledge.md#observability-class
 
 See [open-questions.md](open-questions.md): the consent and ethics route for anyone other than the researcher, the scope of a first paper, the human-labelled set for H7, and the theme and participant for the pilot.
 
-## Working rules for coding (v0.3.0b3)
+## Working rules for coding (v0.3.0b4)
 
 Built: reading past Claude Code sessions after one yes, with lasting exclusions; only decisions the person made themselves count; rules from word patterns, from repeated rejections, and from Claude reading the person's remarks; approval of each rule; delivery at session start, with a message, as a pause before a matching action, and through `consult`; `teach` for coding habits and training runs; `doctor`.
+
+New since v0.3.0b3: pasted routines (a text pasted in two or more sessions is read whole, and its rules are kept), all demands of a long message kept, no page of repeated sentences skipped by a call sent twice, and plugin metadata (author, homepage, a description of its marketplace) for `claude plugin validate`.
 
 New since v0.3.0b2: pauses that work when the sentence ends in a full stop and never land on the wanted command, excerpts of 1,500 characters after a new agreement, rules of up to 600 characters, sentences typed in several sessions counted by the program, a left-out project leaves no words behind in shared rules, more kinds of passwords removed, and a test on the public logs of other engineers.
 

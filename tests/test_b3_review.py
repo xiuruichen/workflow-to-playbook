@@ -74,6 +74,8 @@ def test_a_sentence_typed_in_several_sessions_is_given_to_the_reader_once():
     last = mcp_server.past_remarks([])
     assert "repeated" not in last and last["to_check"][0]["sessions"] == 3
     end = mcp_server.past_remarks([])
+    assert end["to_check_note"] == mcp_server.SELF_CHECK and not end["remarks"] and not end.get("repeated")
+    end = mcp_server.past_remarks([], checked=[r["number"] for r in end["to_check"]])
     assert not end["remarks"] and not end.get("to_check") and not end.get("repeated")
 
 
@@ -143,7 +145,7 @@ def test_a_batch_of_long_messages_fits_in_a_tool_answer():
     ev.add_events([Event(id=f"e{i:03}", t=float(i + 1), session="s", project=project_key("/work/x"), project_name="x", kind="said", text=(f"Message {i} is about the list. " * 60)[:1500]) for i in range(100)])
     seen, done = [], None
     while (got := mcp_server.past_remarks(done))["remarks"]:
-        assert sum(len(r["said"]) for r in got["remarks"]) <= 36000
+        assert sum(len(r["said"]) for r in got["remarks"]) <= 12000 or len(got["remarks"]) == 1
         done = [r["id"] for r in got["remarks"]]
         seen += done
     assert len(seen) == len(set(seen)) == 100
@@ -215,7 +217,9 @@ def test_a_second_demand_with_one_shared_word_is_a_rule_of_its_own():
     assert coding._about_the_same("never push to main", "Do not push anything to main without asking me")
 
 
-def test_repeated_sentences_come_back_until_the_reader_is_done():
+def test_repeated_sentences_come_back_until_the_reader_is_done(monkeypatch):
+    clock = iter(range(0, 10**6, 60))  # a minute between calls: a reader, not the same call sent twice
+    monkeypatch.setattr(coding.time, "time", lambda: float(next(clock)))
     tr.agree([])
     ev.add_events([said("a", "Format the code afterwards.", session="one"), said("b", "Format the code afterwards.", session="two")])
     mcp_server.past_remarks()

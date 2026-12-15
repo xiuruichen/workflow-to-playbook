@@ -47,6 +47,47 @@ Added on 13 December, about noon, before any set-aside log was read:
 - **Run 1 and run 2 of check 1 are not comparable one to one.** v0.3.0b2 stored at most 300 characters of a message, v0.3.0b3 stores 1,500. Run 2 may therefore also find more later instructions.
 - **v0.3.0b3 was not put to the final tests.** On the tuning half of check 7 it covered 23% of the repeats, see [does it help?](does-it-help.md), so it could not pass. The logs of the set-aside engineers, run 2 of check 1 and the 30 set-aside made-up engineers were kept unread for a version that has a chance. Checks that were not run count as not passed, and v0.3.0b3 is a preview.
 
+## The bar for v0.3.0b4
+
+Written on 13 December 2026, after v0.3.0b3 was released as a preview and before anything was measured with these rules. No set-aside log has been read. The limits of the seven checks stay as they are. How a repeat is counted in checks 1 and 7 changes, and **the new way is easier to pass than the old one**. It was made after the old one had given 23% on the tuning half, so the result of the old way is published next to it.
+
+- **Why.** Two questions decide a repeat: "did an earlier remark already say this?" and "does the text given to Claude already say this?". On the 31 repeats of 14 tuning engineers, the judge said yes to the first question and then, shown the very same remarks, no to the second for about a third of them. No tool could cover those.
+- **One yardstick.** A later instruction is a repeat only if the judge says yes to the first question and also says yes to the second one when it is shown the engineer's own closest earlier remarks in the place of the rules.
+- **Three votes.** Each of these questions, and whether a rule covers the repeat, is asked three times, and two of three decide. Asked again, the judge changed its mind on some of the pairs. Since the same evening, whether a proposal is approved is decided in the same way: in two full trials on the tuning half, one rejection by a single vote had cost 10 repeats of one person.
+- **Template text.** Any part of a sentence (cut at `. ! ? : ; ,`) with 25 characters or 5 words or more that appears in the logs of 3 or more people is taken out, not only whole lines of 40. The line rule had missed a ready-made prompt of an editor that tells the agent not to edit the plan file. The limit of 5 words was added after a first trial on the tuning half: "Do not create them again.", the end of that prompt, was 12 of 36 repeats. No set-aside result had been seen.
+- **Prompts written by tools.** Added the same evening, before any set-aside log was read. A message is taken out when a program wrote it: it has the marks of an expanded slash command (`Raw slash-command arguments`, `$ARGUMENTS`), it starts like an instruction to a subagent ("You are a ...", "You are reviewing ..."), or it has more than 1,200 characters and at least two Markdown headings. In a trial on the tuning half, 11 of 39 repeats came from such prompts of two people. Some of them were covered and some were not.
+- **Tried and dropped.** For some hours the tool held back rules that were said only once. On the tuning half that cost about 11 points of coverage and gained 2 of approval, so it was taken out again. A second reading of all remarks gained nothing in three runs and was taken out too.
+- **The trial before the final tests.** Written before any set-aside log was read. 14 of the 48 tuning engineers, chosen because their logs hold repeats, with Claude Sonnet as the reader and Claude Haiku as the approver: 45 of 60 repeats covered (75%; counted the old way 45 of 73, 62%) and 105 of 125 proposals approved (84%). Whether a repeat was covered was judged by another model (Muse), which had agreed with Claude Haiku on 30 of 31 earlier pairs. Four people who repeat themselves a lot gave 35 of the 45; for the other ten it was 10 of 22. After this trial only two faults were fixed: the last check skipped proposals when a call came twice, and a reworded ban lost its pause.
+- **The author's sessions were seen once more.** In a live test on the same evening the plugin read the author's real sessions by mistake, and some of the proposed rules were shown to the assistant that develops the tool. Nothing was changed because of them, but run 2 of check 1 is not fully blind.
+- **Order.** Check 7 first. If it fails, the other one-time tests are not run and stay unused.
+- **What is published.** Both ways of counting, for the set-aside engineers and for the author.
+
+### Result: check 7 failed, so this is not a beta
+
+Run once on 14 December 2026, on frozen code (commit 378a5c0), with Claude Sonnet as the reader and Claude Haiku as the judge.
+
+| Check 7, 24 set-aside engineers | Result | Bar |
+|---|---|---|
+| Repeats covered | **7 of 23 (30%): failed** | 50% |
+| Counted the old way | 9 of 37 (24%) | 50% |
+| Proposals approved | 117 of 155 (75.5%): passed by one proposal | 75% |
+
+- The run was stopped twice, by a usage limit after 7 people and by low memory after 13, and continued with the same code and data. Subtotals after 7 people were seen; nothing was changed.
+- The trial on the tuning half had given 75%. Its number came mostly from four people who type the same sentence again and again. The set-aside people hardly do that: the 23 repeats come from 9 of them.
+- These 24 engineers are used now. A next version needs other people: 33 more were set aside by the same rule and have not been read.
+- As decided before, the other one-time tests (the 30 made-up engineers and run 2 of check 1) were not run and stay unused. They count as not passed.
+
+## Check 7, second attempt
+
+Written on 14 December 2026, after the failed first attempt and before any code was changed. All limits, definitions, judges and votes stay as they are.
+
+- **The 24 engineers of the first attempt are tuning data from now on.** It was counted where their 16 missed repeats got lost, and the fixes follow from that: for about 7 the tool's last check had dropped the proposed rule, for about 8 a rule from the same message was approved but did not hold the demand, and for 1 nothing was proposed. Their text is not published.
+- **Who is tested.** All 33 set-aside engineers that were left over, chosen by the same rule and cleaned in the same way. Their logs have not been read.
+- **What is published.** The result of both attempts, each alone and both added together. A second attempt is one more chance to pass by luck, and the reader should know that.
+- **Gates.** The second attempt is started only when all of these hold. With Muse in every role, on tuning people with at most 3 repeats each: at least 60% of repeats covered, after subtracting what Muse overstates on the 24 engineers of the first attempt, and at least 80% of proposals approved, in each of 3 runs. With Claude, on the 9 of those 24 who repeat something: at least 14 of 23 covered and at least 80% approved. With Claude, on 10 tuning engineers who repeat little: at least 55% covered.
+- **Order.** Check 7, then the 30 made-up engineers, then the author's sessions. If check 7 fails, the others stay unused.
+- **If it fails again,** a third attempt needs new people whose logs were never downloaded, split by the same rule.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.
