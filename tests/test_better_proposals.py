@@ -514,3 +514,18 @@ def test_damaged_reading_lists_do_not_stop_a_remark_from_being_given_again():
     ev._read_again({"a"})
     raw = json.loads(ev.remarks_path().read_text(encoding="utf-8"))
     assert raw["seen"] == ["b"]
+
+
+def test_proposals_for_one_moment_of_work_become_one_entry_that_keeps_every_demand():
+    store(remark("a", session="s1", text="label the chart axes with units"), remark("b", session="s2", day=1, text="give every chart a title"),
+          remark("c", session="s3", day=2, text="never draw pie charts"))
+    for text, i in (("Label the chart axes with units.", "a"), ("Give every chart a title.", "b"), ("Never draw pie charts.", "c")):
+        coding.suggest(text, [i])
+    joined = mcp_server.past_remarks(["a", "b", "c"])
+    assert joined["to_check_note"] == mcp_server.SECOND_LOOK and "moment of work" in mcp_server.SECOND_LOOK and "pauses_before" in mcp_server.SECOND_LOOK
+    entry = "When you draw a chart: label the axes with units; give it a title; never draw a pie chart. " + "Keep the colours readable when printed in grey. " * 9
+    assert len(entry) <= ev.MAX_RULE
+    mcp_server.propose_rule(entry, ["a", "b", "c"], replaces=[r["number"] for r in joined["to_check"]])
+    kept = [g for g in ev.read_guidance() if g.status == "proposed"]
+    assert [g.text for g in kept] == [entry.strip()] and set(kept[0].evidence) == {"a", "b", "c"}, "one entry, stored whole, with the remarks of all three"
+    assert ev.spread(kept[0], {e.id: e for e in ev.read_events()})[0] == 3
