@@ -8,8 +8,9 @@ Two things were tested: rules about how you work with a coding agent (part A) an
 
 **v0.3.0b4 is released as a preview, not a beta. It was not put to the final tests of [the bar](beta-bar.md), and checks that were not run count as not passed.**
 
-- **What changed after the failed test below.** A long text that the engineer pastes in two or more sessions, such as a checklist for commits, is shown to Claude whole as a routine, and its rules are kept unless they are about one job. Before, such text was dropped as a pasted prompt, and with it every rule in it. A message with several demands keeps all of them. A reader can only propose rules, not drop them. A call sent twice no longer skips a page of repeated sentences.
-- **How it was measured.** With the free model Muse in every role, on 26 tuning engineers with 46 fixed repeats, the version that failed covered 23 and this one 22 in each of two runs: no measurable gain. 72% of its proposals were approved, against 69% before. For the engineers who paste the same routine, it covered 8 or 9 of 14 repeats instead of 5.
+- **What changed after the failed test below.** A long text that the engineer pastes in two or more sessions, such as a checklist for commits, is shown to Claude whole as a routine, and its rules are kept unless they are about one job. Before, such text was dropped as a pasted prompt, and with it every rule in it. A message with several demands keeps all of them. A call sent twice no longer skips a page of repeated sentences.
+- **How it was measured.** With the free model Muse in every role, on the 26 tuning engineers who repeat something, with their 46 repeats fixed in advance, the version that failed covered 23 and this one 22 in each of two runs: no measurable gain. 72% of its proposals were approved, against 69% before. For the engineers who paste the same routine, it covered 8 or 9 of 14 repeats instead of 5.
+- **Where these numbers come from.** They are tuning runs on public logs. The runs themselves are not published, because the logs are other people's words; only totals are given here.
 - **Ideas that did not help.** All of these were measured and taken out again:
   - Opus as the reader.
   - A second reader.

@@ -82,7 +82,7 @@ See [open-questions.md](open-questions.md): the consent and ethics route for any
 
 Built: reading past Claude Code sessions after one yes, with lasting exclusions; only decisions the person made themselves count; rules from word patterns, from repeated rejections, and from Claude reading the person's remarks; approval of each rule; delivery at session start, with a message, as a pause before a matching action, and through `consult`; `teach` for coding habits and training runs; `doctor`.
 
-New since v0.3.0b3: pasted routines (a text pasted in two or more sessions is read whole, and its rules are kept), all demands of a long message kept, a reader that cannot drop rules, no page of repeated sentences skipped by a call sent twice, and plugin metadata that `claude plugin validate` accepts without warnings.
+New since v0.3.0b3: pasted routines (a text pasted in two or more sessions is read whole, and its rules are kept), all demands of a long message kept, no page of repeated sentences skipped by a call sent twice, and plugin metadata (author, homepage, a description of its marketplace) for `claude plugin validate`.
 
 New since v0.3.0b2: pauses that work when the sentence ends in a full stop and never land on the wanted command, excerpts of 1,500 characters after a new agreement, rules of up to 600 characters, sentences typed in several sessions counted by the program, a left-out project leaves no words behind in shared rules, more kinds of passwords removed, and a test on the public logs of other engineers.
 
