@@ -379,8 +379,8 @@ DOUBLED = 3  # seconds: a reader cannot finish a page of repeated sentences that
 
 def repeated(most: int = 60, done: bool = False) -> list[dict]:
     """Sentences the person typed in two or more sessions in the same or nearly the same words, most sessions first. The sentences given last count as handled when the reader calls again with `done`,
-    so an interrupted reading loses nothing. A call with `done` that comes less than DOUBLED seconds after the sentences were given is the same call sent twice, not a reader
-    that has finished them: it gets the same sentences again instead of losing them. A reader of hundreds of remarks misses them, counting does not."""
+    so an interrupted reading loses nothing. A call with `done` that comes less than DOUBLED seconds after the sentences were given, with no rule proposed in between, is the
+    same call sent twice, not a reader that has finished them: it gets the same sentences again instead of losing them. A reader of hundreds of remarks misses them, counting does not."""
     found: dict[tuple, list[tuple[Event, str]]] = defaultdict(list)
     events = sorted(ev.read_events(), key=lambda e: e.t)
     routines = _routines(events)
@@ -422,7 +422,9 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
         names = ("repeated", "offered")
         given, offered = ({k for k in raw.get(name) or [] if isinstance(k, str)} if isinstance(raw.get(name), list) else set() for name in names)
         at = raw.get("offered_at")
-        twice = done and offered and isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= time.time() - at < DOUBLED
+        rules = ev.guidance_path()
+        mark = hashlib.sha256(rules.read_bytes()).hexdigest()[:16] if rules.is_file() else ""  # what was proposed so far: a reader that proposed something has read the page
+        twice = done and offered and isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= time.time() - at < DOUBLED and raw.get("offered_rules") == mark
         if twice:
             return [{n: v for n, v in rows[k].items() if v != ""} for k in raw["offered"] if isinstance(k, str) and k in rows]  # in the order given
         given |= offered if done else set()
@@ -435,7 +437,7 @@ def repeated(most: int = 60, done: bool = False) -> list[dict]:
             fits.append(k)
         new = fits
         if new or offered:
-            _write_unlocked(ev.remarks_path(), json.dumps({**raw, names[0]: sorted(given), names[1]: new, "offered_at": time.time()}))
+            _write_unlocked(ev.remarks_path(), json.dumps({**raw, names[0]: sorted(given), names[1]: new, "offered_at": time.time(), "offered_rules": mark}))
     return [{n: v for n, v in rows[k].items() if v != ""} for k in new]
 
 

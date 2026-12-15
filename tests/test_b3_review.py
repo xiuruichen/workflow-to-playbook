@@ -217,7 +217,9 @@ def test_a_second_demand_with_one_shared_word_is_a_rule_of_its_own():
     assert coding._about_the_same("never push to main", "Do not push anything to main without asking me")
 
 
-def test_repeated_sentences_come_back_until_the_reader_is_done():
+def test_repeated_sentences_come_back_until_the_reader_is_done(monkeypatch):
+    clock = iter(range(0, 10**6, 60))  # a minute between calls: a reader, not the same call sent twice
+    monkeypatch.setattr(coding.time, "time", lambda: float(next(clock)))
     tr.agree([])
     ev.add_events([said("a", "Format the code afterwards.", session="one"), said("b", "Format the code afterwards.", session="two")])
     mcp_server.past_remarks()

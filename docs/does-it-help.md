@@ -4,6 +4,20 @@ Two things were tested: rules about how you work with a coding agent (part A) an
 
 # Part A: working rules from Claude Code sessions
 
+## A0000. v0.3.0b4: a preview
+
+**v0.3.0b4 is released as a preview, not a beta. It was not put to the final tests of [the bar](beta-bar.md), and checks that were not run count as not passed.**
+
+- **What changed after the failed test below.** A long text that the engineer pastes in two or more sessions, such as a checklist for commits, is shown to Claude whole as a routine, and its rules are kept unless they are about one job. Before, such text was dropped as a pasted prompt, and with it every rule in it. A message with several demands keeps all of them. A reader can only propose rules, not drop them. A call sent twice no longer skips a page of repeated sentences.
+- **How it was measured.** With the free model Muse in every role, on 26 tuning engineers with 46 fixed repeats, the version that failed covered 23 and this one 22 in each of two runs: no measurable gain. 72% of its proposals were approved, against 69% before. For the engineers who paste the same routine, it covered 8 or 9 of 14 repeats instead of 5.
+- **Ideas that did not help.** All of these were measured and taken out again:
+  - Opus as the reader.
+  - A second reader.
+  - Quotes of the engineer's own words under each rule.
+  - Joining rules into one entry per moment of work.
+  - Linking earlier remarks with the same words as evidence.
+- **Why the number does not move.** About half of the misses are demands that the engineer said once or twice, as an order for the task at hand. When such rules are kept, more of what the engineer repeats later is covered (14 instead of 7 of the 23 used repeats, with Claude's own proposals), but the blind judge approves only 67% of the proposals. When they are dropped, approval passes and coverage stays near 30%. The two numbers of check 7 pull against each other on this data.
+
 ## A000. The version after v0.3.0b3: failed the test on real engineers
 
 **On 24 set-aside engineers who publish their logs, its rules covered 7 of 23 instructions that they typed again later (30%). The bar is 50%.** Claude Haiku, as a blind judge, approved 117 of 155 proposals (75.5%, bar 75%). It was run once, on code that was frozen before. The way of counting was changed before the test and is easier than the one used for v0.3.0b3 below; counted the old way it is 9 of 37 (24%). Details and the reasons for the change are in [the bar](beta-bar.md).
