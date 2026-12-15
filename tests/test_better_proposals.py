@@ -467,43 +467,11 @@ def test_rules_from_a_routine_are_marked_for_the_last_check():
     assert sorted(r.get("routine", False) for r in coding.pattern_checks(last=True)[0]) == [False, True]
 
 
-def test_two_readers_get_the_same_remarks_and_only_then_the_proposals_are_joined():
-    from playbook import mcp_server
-    store(remark("a", session="s1", text="please keep the changelog short"), remark("b", session="s2", text="please keep the changelog short"))
-    for reader in (1, 2):
-        got = mcp_server.past_remarks(reader=reader)
-        assert [r["id"] for r in got["remarks"]] == ["a", "b"]
-        mcp_server.propose_rule(f"Keep the changelog short, says reader {reader}.", ["a", "b"])
-        got = mcp_server.past_remarks(["a", "b"], reader=reader)
-        assert got["repeated"] and not got["remarks"]
-        got = mcp_server.past_remarks([], reader=reader)
-        assert not got["remarks"] and "repeated" not in got and "to_check" not in got and "read everything" in got["note"]
-    got = mcp_server.past_remarks()
-    assert not got["remarks"] and "repeated" not in got and got["to_check_note"] == mcp_server.SECOND_LOOK
-    with pytest.raises(mcp_server.UserError):
-        mcp_server.past_remarks(reader=3)
-
-
-def test_a_left_out_project_is_forgotten_for_both_readers():
+def test_a_left_out_project_is_forgotten():
     store(remark("a", text="please keep the changelog short"))
     coding.remarks(done=["a"])
-    coding.remarks(done=["a"], reader=2)
     ev.drop_projects({"p1"})
     assert all("a" not in v for k, v in ev.read_json(ev.remarks_path(), {}).items() if k.startswith("seen"))
-
-
-def test_the_plugin_ships_the_reader_with_only_two_tools():
-    from playbook import connect
-    head = connect.READER.split("---")[1]
-    assert "name: reader" in head and head.count("mcp__plugin_playbook_playbook__") == head.count("mcp__playbook__") == 2 and "Bash" not in head
-    assert "playbook:reader" in connect.LEARN and (connect.build_plugin() / "playbook/agents/reader.md").is_file()
-
-
-def test_a_reader_cannot_drop_a_proposal():
-    from playbook import mcp_server
-    store(remark("a", text="please keep the changelog short"))
-    g, _ = coding.suggest("Keep the changelog short.", ["a"])
-    assert "dropped" not in mcp_server.past_remarks([], not_rules=[g.n], reader=1) and only()[0].status == "proposed"
 
 
 def test_no_rule_is_stored_from_remarks_after_the_agreement_was_taken_back():
@@ -542,7 +510,7 @@ def test_a_sentence_missing_in_the_last_pasting_of_a_routine_is_listed():
 
 def test_damaged_reading_lists_do_not_stop_a_remark_from_being_given_again():
     ev.remarks_path().parent.mkdir(parents=True, exist_ok=True)
-    ev.remarks_path().write_text(json.dumps({"seen": ["a", ["x"], None], "seen_2": ["a", "b"]}), encoding="utf-8")
+    ev.remarks_path().write_text(json.dumps({"seen": ["a", ["x"], None, "b"]}), encoding="utf-8")
     ev._read_again({"a"})
     raw = json.loads(ev.remarks_path().read_text(encoding="utf-8"))
-    assert raw["seen"] == [] and raw["seen_2"] == ["b"]
+    assert raw["seen"] == ["b"]
