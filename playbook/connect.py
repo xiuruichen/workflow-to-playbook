@@ -159,8 +159,8 @@ LAUNCH = ('"""Starts a playbook module. Claude Code runs hooks and MCP servers i
 
 
 def launcher() -> Path:
-    """Where the built plugin keeps launch.py."""
-    return plugin_dir() / PLUGIN / "bin" / "launch.py"
+    """Where the built plugin keeps launch.py: an absolute path, because Claude Code starts hooks in the project folder."""
+    return Path(os.path.abspath(plugin_dir() / PLUGIN / "bin" / "launch.py"))
 
 
 def hook_spec(python: str, event: str, home_arg: list[str], timeout: int, matcher: str | None = None, async_: bool = False) -> dict:

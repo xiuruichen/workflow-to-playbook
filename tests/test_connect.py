@@ -331,3 +331,9 @@ def test_hooks_and_mcp_never_import_a_playbook_package_from_the_project_folder(e
     server = subprocess.run([mcp["command"], *mcp["args"][:-1], "--version"], capture_output=True, text=True, cwd=project, env=run_env, timeout=60)
     assert server.returncode == 0 and "playbook" in server.stdout, server.stderr
     assert not marker.exists()
+
+
+def test_the_launcher_path_is_absolute_when_the_store_folder_is_given_relative(env, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PLAYBOOK_HOME", "relstore")
+    assert connect.launcher().is_absolute() and connect.launcher() == tmp_path / "relstore" / "claude-plugin" / "playbook" / "bin" / "launch.py"

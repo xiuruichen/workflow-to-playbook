@@ -96,8 +96,8 @@ def test_log_decision_stores_an_agent_reported_check_that_does_not_teach_until_c
 def test_the_install_line_quotes_paths_with_spaces_for_any_shell(monkeypatch, home):
     monkeypatch.delenv("PLAYBOOK_HOME", raising=False)
     line = mcp_server.install_command(r"C:\Program Files\Python 312\python.exe")
-    assert line == 'claude mcp add --transport stdio --scope user playbook "--" "C:\\Program Files\\Python 312\\python.exe" -m playbook mcp'
-    assert mcp_server.install_command("/usr/bin/python3").startswith('claude mcp add --transport stdio --scope user playbook "--" "/usr/bin/python3" -m playbook mcp')
+    assert line == 'claude mcp add --transport stdio --scope user playbook "--" "C:\\Program Files\\Python 312\\python.exe" -c "' + mcp_server.BOOT + '" mcp'
+    assert mcp_server.install_command("/usr/bin/python3").startswith('claude mcp add --transport stdio --scope user playbook "--" "/usr/bin/python3" -c "' + mcp_server.BOOT + '" mcp')
     with pytest.raises(store.UserError):
         mcp_server.install_command('C:\\odd"name\\python.exe')
     monkeypatch.setenv("PLAYBOOK_HOME", r"C:\my data\playbook")

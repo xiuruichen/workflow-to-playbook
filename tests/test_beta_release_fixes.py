@@ -26,9 +26,9 @@ def say_into(lines):
 def test_install_line_puts_an_option_between_env_and_the_name_and_registers_for_every_project(monkeypatch):
     monkeypatch.setenv("PLAYBOOK_HOME", "/data/pb")
     line = mcp_server.install_command("/usr/bin/python3")
-    assert line == 'claude mcp add --env PLAYBOOK_HOME="/data/pb" --transport stdio --scope user playbook "--" "/usr/bin/python3" -m playbook mcp'
+    assert line == 'claude mcp add --env PLAYBOOK_HOME="/data/pb" --transport stdio --scope user playbook "--" "/usr/bin/python3" -c "' + mcp_server.BOOT + '" mcp'
     monkeypatch.delenv("PLAYBOOK_HOME")
-    assert mcp_server.install_command("/usr/bin/python3") == 'claude mcp add --transport stdio --scope user playbook "--" "/usr/bin/python3" -m playbook mcp'
+    assert mcp_server.install_command("/usr/bin/python3") == 'claude mcp add --transport stdio --scope user playbook "--" "/usr/bin/python3" -c "' + mcp_server.BOOT + '" mcp'
 
 
 def test_install_hint_removes_with_the_same_scope(home, capsys):

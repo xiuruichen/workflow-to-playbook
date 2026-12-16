@@ -24,6 +24,9 @@ from .decisions import slug
 from .judgment import _COND, InputError, judge as apply_rules
 from .store import UserError
 
+# Starts the server without the current folder on the import path: Claude Code starts it in the project folder, and `python -m` would run a project's own
+# `playbook` package instead. (`launch.py` of the plugin does the same; this line is for `playbook mcp --install`, which has no plugin folder.)
+BOOT = "import runpy,sys;'' in sys.path and sys.path.remove('');runpy.run_module('playbook',run_name='__main__',alter_sys=True)"
 INSTRUCTIONS = ("Advice about when this engineer stops, restarts or leaves a training run alone, learned from their own past decisions and approved by them. "
                 "Call `judge` with what you can see instead of comparing numbers yourself. You never act on a run because of it. "
                 "Call `consult` before you choose between approaches or tools, before an action that is hard to undo, and before you ask the engineer something they may have answered before: "
@@ -320,4 +323,4 @@ def install_command(python: str | None = None) -> str:
     # `--env` takes several values, so another option must stand between it and the name (else the name is read as one more variable: "Invalid environment
     # variable format: playbook"). `--scope user` registers the server for every project; the default scope, local, is one folder only.
     flag = f'--env PLAYBOOK_HOME="{env}" ' if env else ""
-    return f'claude mcp add {flag}--transport stdio --scope user playbook "--" "{python}" -m playbook mcp'
+    return f'claude mcp add {flag}--transport stdio --scope user playbook "--" "{python}" -c "{BOOT}" mcp'
