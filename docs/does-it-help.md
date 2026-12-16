@@ -22,6 +22,8 @@ What the measurements show:
 - For engineers who do not paste routines, covering more and being approved more pull against each other. A remark said once reads as an order for one task to a careful reader, even when the engineer later says it again.
 - The same rules, judged again in a new batch, moved approval by about five points, so a single run cannot show a small gain.
 
+**Why the second attempt at check 7 was not run (16 December 2026).** [The bar](beta-bar.md) starts it only when its preliminary gates pass. Two did not: with Muse in every role, 72 and 73% of proposals were approved where 80% is needed, and with Claude on 10 engineers who repeat little, 4 of 12 repeats were covered where 55% is needed. Checking which of those 8 misses could be reached showed at most about 6 of 12 without getting rejected rules approved. So the release stays a preview, the bar is unchanged, and the 61 set-aside engineers named for that attempt stay unread.
+
 ## A0000. v0.3.0b4: a preview
 
 **v0.3.0b4 is released as a preview, not a beta. It was not put to the final tests of [the bar](beta-bar.md), and checks that were not run count as not passed.**
