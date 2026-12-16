@@ -109,6 +109,7 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 
 ## More
 
+- [Trying playbook for a week](docs/try-it.md): a guide for an engineer who agrees to try it and report back counts only.
 - [How it works with Claude Code](docs/claude-code.md): files, hooks, pauses.
 - [Does it help?](docs/does-it-help.md) What was tested, on whom, and what is still open.
 - [Research write-up](docs/research.md), [results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
