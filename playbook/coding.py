@@ -800,6 +800,32 @@ def _scope_text(g: Guidance) -> str:
     return "everywhere" if g.scope == GLOBAL else f"only in {g.scope_name or 'one project'}"
 
 
+def totals(say) -> int:
+    """Only counts, to paste into a message: no rule text, no words, no project or file names, no paths."""
+    from . import __version__
+
+    events = ev.read_events()
+    by_id = {e.id: e for e in events}
+    items = ev.read_guidance()
+    st = lambda *s: sum(1 for g in items if g.status in s)  # noqa: E731
+    shown = [g for g in items if g.status in ("proposed", "approved", "rejected")]
+    by_spread = {"1": 0, "2": 0, "3+": 0}
+    for g in shown:
+        n = ev.spread(g, by_id)[0]
+        by_spread["1" if n <= 1 else "2" if n == 2 else "3+"] += 1
+    decided = st("approved", "rejected")
+    asked = [e for e in events if e.prompted_by and e.kind in ("approved", "rejected")]
+    days = {time.strftime("%Y-%m-%d", time.localtime(e.t)) for e in events if e.t}
+    say(f"playbook {__version__} totals (counts only: no rule text, no words, no names, no paths)")
+    say(f"read: {len({e.session for e in events if e.session})} sessions on {len(days)} days in {len({e.project for e in events if e.project})} projects; {sum(1 for e in events if e.kind == 'said')} remarks kept")
+    say(f"proposals: {st('proposed')} waiting, {st('approved')} approved ({sum(1 for g in items if g.status == 'approved' and g.edited)} of them edited), {st('rejected')} rejected, {st(ev.DROPPED)} left out by the reader")
+    say(f"approved of decided: {st('approved')}/{decided}" + (f" = {100 * st('approved') // decided}%" if decided else ""))
+    say(f"proposals said in 1 / 2 / 3+ sessions: {by_spread['1']} / {by_spread['2']} / {by_spread['3+']}")
+    say(f"rules in force: {st('approved')}, of them {sum(1 for g in items if g.status == 'approved' and g.action == 'ask')} that pause before an action; rules you taught: {sum(1 for g in items if g.origin == 'stated' and g.status == 'approved')}")
+    say(f"pauses answered: {len(asked)}: let through {sum(1 for e in asked if e.kind == 'approved')}, stopped {sum(1 for e in asked if e.kind == 'rejected')}")
+    return 0
+
+
 def listing(say, everything: bool = False) -> int:
     items = [g for g in ev.read_guidance() if g.status in ("proposed", "approved") + ((ev.DROPPED,) if everything else ())]
     if not items:

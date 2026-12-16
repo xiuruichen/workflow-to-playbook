@@ -20,7 +20,7 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Engineer beta: log, ingest, learn, review | built (`playbook log`, `ingest`, `learn`, `review`, `agents-md`, `mcp`, `sample`, `data`; the README is now a one-page first run and the research README is `docs/research.md`; core install, no recording, no model); not used by a real person yet | one place for checks (`PLAYBOOK_HOME`), context per run, drift measured within runs, nothing drives an answer until approved |
 | Working rules from Claude Code sessions (v0.3.0b4, preview) | built: `connect`, `/playbook:learn`, `review`, hooks, `consult`, `teach` ([claude-code.md](claude-code.md)); tried on the author's sessions and on public logs of 14 engineers; the version after v0.3.0b3 failed its test on 24 other engineers (7 of 23 repeats covered, the bar is half); v0.3.0b4 keeps pasted routines and every demand of a message, and was not tested again | helps Claude on made-up engineers; did not predict a real person's later choices ([does-it-help.md](does-it-help.md)) |
 | Observability classes | built, heuristic | checked only against planted ground truth |
-| Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
+| Real-person pilot | **kit ready, not run**; for the Claude Code plugin, `playbook totals` gives the counts a trial needs without sharing anything the engineer wrote | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with eleven amendments |
 
 Nothing has been tested with a real expert. Everything so far used a scripted person, or an AI that wrote the rule it applied.

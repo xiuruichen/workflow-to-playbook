@@ -71,6 +71,7 @@ Playbook never allows or denies an action by itself. If it fails, Claude Code go
 playbook teach "never force push"   # add a rule yourself; it holds everywhere unless you add --project FOLDER_OR_NAME
 playbook rules             # your rules with their numbers
 playbook doctor            # is everything connected and working?
+playbook totals            # only counts (sessions read, proposals, approved, rejected, pauses), safe to send to someone
 playbook scan              # read new sessions now
 playbook data              # where the files are, what is stored
 playbook disconnect        # remove the plugin from Claude Code; your rules are kept
