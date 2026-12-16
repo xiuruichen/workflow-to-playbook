@@ -30,7 +30,7 @@ def healthy(env):
     events.update_guidance(lambda cur: cur.extend([events.Guidance(id="a", text="SECRET RULE TEXT", status="approved"), events.Guidance(id="b", text="other", status="proposed")]))
     hooks = env.home / "claude-plugin" / "playbook" / "hooks"
     hooks.mkdir(parents=True)
-    (hooks / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": sys.executable, "args": ["-m", "playbook.hooks", "pre-action", "--home", str(env.home.resolve())]}]}]}}))
+    (hooks / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": sys.executable, "args": [str(hooks.parent / "bin" / "launch.py"), "playbook.hooks", "pre-action", "--home", str(env.home.resolve())]}]}]}}))
     (env.cfg / "settings.json").write_text(json.dumps({"enabledPlugins": {"playbook@playbook-local": True}}))
     d = env.cfg / "projects" / "-work-secret-client"
     d.mkdir(parents=True)
@@ -211,3 +211,13 @@ def test_doctor_reports_deeply_nested_guidance_json(env):
     (env.home / "guidance.json").write_text("["*20000 + "]"*20000)
     rc, text = run(env)
     assert rc == 1 and "guidance.json cannot be read" in text
+
+
+def test_a_plugin_built_with_python_dash_m_is_reported_and_the_hook_error_is_shown(env):
+    healthy(env)
+    hooks = env.home / "claude-plugin" / "playbook" / "hooks" / "hooks.json"
+    old = json.loads(hooks.read_text())
+    old["hooks"]["PreToolUse"][0]["hooks"][0]["args"] = ["-m", "playbook.hooks", "pre-action", "--home", str(env.home.resolve())]
+    hooks.write_text(json.dumps(old))
+    rc, text = run(env, code=1, err=b"Traceback (most recent call last):\nImportError: cannot import name 'x'\n")
+    assert rc == 1 and "older version" in text and "ImportError: cannot import name 'x'" in text and "pip install -e" not in text

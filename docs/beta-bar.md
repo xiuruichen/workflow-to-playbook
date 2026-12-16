@@ -89,6 +89,20 @@ Written on 14 December 2026, after the failed first attempt and before any code 
 - **Order.** Check 7, then the 30 made-up engineers, then the author's sessions. If check 7 fails, the others stay unused.
 - **If it fails again,** a third attempt needs new people whose logs were never downloaded, split by the same rule.
 
+## A second path: engineers outside the project
+
+**Written on 16 December 2026, before any engineer outside the project has used playbook.** The author chose this path after the preliminary gates of check 7's second attempt failed (see [does it help?](does-it-help.md)), and after ten ideas to pass them each failed a rule written before it was measured. Those ideas were tuned against a model that stands in for the engineer; this path asks engineers. The seven checks above stay as they are. Passing either the seven checks or this path allows the word beta.
+
+The pass, all of it on one version, v0.3.0b6 or later, in which how rules are found does not change during the trial (bug fixes are allowed and are listed with the result):
+
+- **Who.** At least 5 engineers who are not the author and did not work on playbook. Each follows [try-it.md](try-it.md) for at least a week, and sends the output of `playbook totals` and answers to its three questions. Everyone who starts counts. One who stops early counts as not keeping it on, and their counts are used as far as they go.
+- **Proposals right.** Pooled over all engineers, at least 75% of the proposals they decided on are approved (approved, also after editing, divided by approved plus rejected). This is check 2's number, now judged by the engineers themselves.
+- **Not annoying.** Pooled, at most 1 pause that the engineer calls wrong per 10 sessions, counting the sessions `playbook totals` reports. This is check 4's number.
+- **Useful.** At least 3 of the 5 (at least 60% if there are more) say they would keep it switched on.
+- **Works.** Checks 5 and 6 pass on the version used.
+
+One attempt per version. A second trial needs new engineers and a dated note here before it starts. All results are published as counts, also a failure, with no names. Checks 1, 3 and 7 and the gates are still reported as measured, but on this path they are not required. A beta reached this way says so in the README, and says that how much of what an engineer repeats is found was measured only by the tests above, not by this trial.
+
 ## Definitions
 
 - **The person and the split.** The sessions of the author, split by time at 70%, the same split that was used for v0.3.0b1. The later part has therefore been looked at once before, in totals. The rules are frozen at the split; nothing is learned from the later part.

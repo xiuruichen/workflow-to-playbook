@@ -150,8 +150,21 @@ disable-model-invocation: true
 """
 
 
+LAUNCH = ('"""Starts a playbook module. Claude Code runs hooks and MCP servers in the project folder, and `python -m` would put that folder first on the\n'
+          'import path, so a project with its own `playbook` package would run instead. A script puts only its own folder first, and this folder holds nothing else."""\n'
+          "import runpy\nimport sys\n\n"
+          "if len(sys.argv) < 2 or sys.argv[1] not in (\"playbook\", \"playbook.hooks\"):\n"
+          "    sys.exit(\"usage: launch.py playbook|playbook.hooks ARGS\")\n"
+          "runpy.run_module(sys.argv.pop(1), run_name=\"__main__\", alter_sys=True)\n")
+
+
+def launcher() -> Path:
+    """Where the built plugin keeps launch.py: an absolute path, because Claude Code starts hooks in the project folder."""
+    return Path(os.path.abspath(plugin_dir() / PLUGIN / "bin" / "launch.py"))
+
+
 def hook_spec(python: str, event: str, home_arg: list[str], timeout: int, matcher: str | None = None, async_: bool = False) -> dict:
-    entry: dict = {"type": "command", "command": python, "args": ["-m", "playbook.hooks", event, *home_arg], "timeout": timeout}
+    entry: dict = {"type": "command", "command": python, "args": [str(launcher()), "playbook.hooks", event, *home_arg], "timeout": timeout}
     if async_:
         entry["async"] = True
     out: dict = {"hooks": [entry]}
@@ -178,9 +191,9 @@ def build_plugin(python: str | None = None, home_env: str | None = None) -> Path
             "UserPromptSubmit": [hook_spec(python, "prompt", where, 10)],
             "Stop": [hook_spec(python, "scan", where, 300, async_=True)],
         }},
-        "playbook/.mcp.json": {"mcpServers": {PLUGIN: {"command": python, "args": ["-m", "playbook", "mcp"], **({"env": {"PLAYBOOK_HOME": home_env}} if home_env else {})}}},
+        "playbook/.mcp.json": {"mcpServers": {PLUGIN: {"command": python, "args": [str(launcher()), "playbook", "mcp"], **({"env": {"PLAYBOOK_HOME": home_env}} if home_env else {})}}},
     }
-    files["playbook/skills/playbook/SKILL.md"], files["playbook/skills/learn/SKILL.md"] = SKILL, LEARN
+    files["playbook/skills/playbook/SKILL.md"], files["playbook/skills/learn/SKILL.md"], files["playbook/bin/launch.py"] = SKILL, LEARN, LAUNCH
     for rel, body in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         write_atomic(root / rel, body if isinstance(body, str) else json.dumps(body, indent=2), shared=True)

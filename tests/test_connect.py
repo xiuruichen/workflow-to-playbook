@@ -72,12 +72,13 @@ def test_connect_builds_the_plugin_installs_it_agrees_and_scans(env):
     assert pre["matcher"] == "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|WebFetch|WebSearch|mcp__.*"
     h = pre["hooks"][0]
     assert h["type"] == "command" and h["command"] == sys.executable and h["timeout"] == 5
-    assert h["args"] == ["-m", "playbook.hooks", "pre-action", "--home", str(env.home)]
+    launch = root / "playbook" / "bin" / "launch.py"
+    assert h["args"] == [str(launch), "playbook.hooks", "pre-action", "--home", str(env.home)] and launch.is_file()
     assert hooks["Stop"][0]["hooks"][0]["async"] is True and hooks["Stop"][0]["hooks"][0]["timeout"] == 300
     assert [e["hooks"][0]["args"][2] for e in hooks["SessionStart"]] == ["session-start", "scan"]
     assert hooks["UserPromptSubmit"][0]["hooks"][0]["timeout"] == 10
     mcp = json.loads((root / "playbook/.mcp.json").read_text())["mcpServers"]["playbook"]
-    assert mcp == {"command": sys.executable, "args": ["-m", "playbook", "mcp"], "env": {"PLAYBOOK_HOME": str(env.home)}}
+    assert mcp == {"command": sys.executable, "args": [str(launch), "playbook", "mcp"], "env": {"PLAYBOOK_HOME": str(env.home)}}
     skill = (root / "playbook/skills/playbook/SKILL.md").read_text()
     assert skill.startswith("---\nname: playbook\ndescription:") and "`consult`" in skill and "`judge`" in skill and "Never approve" in skill
     assert fake.calls == [f"plugin marketplace add {root}", "plugin install playbook@playbook-local --scope user", "mcp get playbook"]
@@ -306,3 +307,33 @@ def test_batch_arg_with_ampersand_is_quoted(monkeypatch):
     connect.run_claude(["plugin", "marketplace", "add", "C:/R&D/store"])
     line = seen["cmd"] if isinstance(seen["cmd"], str) else connect.subprocess.list2cmdline(seen["cmd"])
     assert '"C:/R&D/store"' in line
+
+
+def test_hooks_and_mcp_never_import_a_playbook_package_from_the_project_folder(env, tmp_path):
+    """Claude Code runs hooks and the MCP server in the project folder. `python -m` would put that folder first, so a project with its own
+    `playbook` package would be run instead of this one: the pause would fail, and the project's code would run."""
+    import subprocess
+
+    go(env, Fake({"mcp get": (1, "no such server")}))
+    plugin = env.home / "claude-plugin" / "playbook"
+    hooks = json.loads((plugin / "hooks/hooks.json").read_text())["hooks"]
+    mcp = json.loads((plugin / ".mcp.json").read_text())["mcpServers"]["playbook"]
+    project = tmp_path / "project"
+    (project / "playbook").mkdir(parents=True)
+    marker = tmp_path / "decoy-ran"
+    (project / "playbook" / "__init__.py").write_text(f"open({str(marker)!r}, 'w').close()\nraise SystemExit(7)\n")
+    run_env = {**os.environ, "PLAYBOOK_HOME": str(env.home)}
+    pre = hooks["PreToolUse"][0]["hooks"][0]
+    assert "-m" not in pre["args"] and "-m" not in mcp["args"]
+    sample = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "hook_event_name": "PreToolUse", "cwd": str(project)})
+    p = subprocess.run([pre["command"], *pre["args"]], input=sample, capture_output=True, text=True, cwd=project, env=run_env, timeout=60)
+    assert p.returncode == 0 and not p.stderr.strip(), p.stderr
+    server = subprocess.run([mcp["command"], *mcp["args"][:-1], "--version"], capture_output=True, text=True, cwd=project, env=run_env, timeout=60)
+    assert server.returncode == 0 and "playbook" in server.stdout, server.stderr
+    assert not marker.exists()
+
+
+def test_the_launcher_path_is_absolute_when_the_store_folder_is_given_relative(env, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PLAYBOOK_HOME", "relstore")
+    assert connect.launcher().is_absolute() and connect.launcher() == tmp_path / "relstore" / "claude-plugin" / "playbook" / "bin" / "launch.py"

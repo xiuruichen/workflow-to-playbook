@@ -41,12 +41,14 @@ def claude_version() -> str | None:
 
 
 def _run_hook(python: str, h: Path) -> tuple[int, float, bytes, bytes]:
-    """One hook run on harmless input in a temporary store, so nothing is written to the real one."""
+    """One hook run on harmless input in a temporary store, so nothing is written to the real one, started as the plugin starts it (through its launch.py)."""
+    launch = h / "claude-plugin" / "playbook" / "bin" / "launch.py"
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "sources.json").write_text('{"agreed": true}')
         env = {**os.environ, "PLAYBOOK_HOME": tmp}
         t = time.perf_counter()
-        p = subprocess.run([python, "-m", "playbook.hooks", "pre-action"], input=SAMPLE.encode(), capture_output=True, env=env, timeout=30)
+        start = [str(launch), "playbook.hooks"] if launch.is_file() else ["-m", "playbook.hooks"]
+        p = subprocess.run([python, *start, "pre-action"], input=SAMPLE.encode(), capture_output=True, env=env, cwd=tmp, timeout=30)
         return p.returncode, (time.perf_counter() - t) * 1000, p.stdout, p.stderr
 
 
@@ -148,7 +150,8 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
             bad_store = any({os.path.normcase(str(a[i + 1])) for a in [e.get("args") or []] for i, x in enumerate(a[:-1]) if x == "--home"} != want for _, e in named)
             missing = [c for c in cmds if not Path(c).exists()]
             python = next(iter(sorted(cmds)), python) if not missing else python
-            problem = ("the Python it points to no longer exists" if missing else "it uses another Python than this one" if cmds != {sys.executable} else "the PreToolUse entry does not invoke pre-action" if not any(ev == "PreToolUse" and "pre-action" in (e.get("args") or []) for ev, e in named)
+            problem = ("the Python it points to no longer exists" if missing else "it uses another Python than this one" if cmds != {sys.executable} else "it was built by an older version that can run a project's own `playbook` package" if any("-m" in (e.get("args") or []) for e in entries)
+                       else "the PreToolUse entry does not invoke pre-action" if not any(ev == "PreToolUse" and "pre-action" in (e.get("args") or []) for ev, e in named)
                        else "it points to another store folder than this one" if bad_store else "")
             line(not problem, "plugin folder", f"{tilde(plugin)}, same Python and store" if not problem else problem, "Run `playbook connect` again")
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
@@ -164,7 +167,9 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
     try:
         code, ms, out, err = (run_hook or _run_hook)(python, h)
         if code != 0 or err.strip() or (out or b"").strip():
-            line(False, "pre-action hook", f"exit {code}" + (", wrote an error" if err.strip() else ", wrote unexpected output" if (out or b"").strip() else ""), "Reinstall with `pip install -e .` or run `playbook connect` again")
+            last = (err.decode("utf-8", "replace").strip().splitlines() or [""])[-1][:200]
+            line(False, "pre-action hook", f"exit {code}" + (f", wrote an error: {last}" if err.strip() else ", wrote unexpected output" if (out or b"").strip() else ""),
+                 "Run `playbook connect` again; if that does not help, install playbook again as the README says")
         else:
             line(ms <= SLOW_MS or None, "pre-action hook", f"{ms:.0f} ms", "Slow: antivirus or a slow disk may be scanning Python; Claude Code waits for this before each action")
     except (OSError, subprocess.TimeoutExpired) as exc:
