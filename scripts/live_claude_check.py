@@ -352,7 +352,7 @@ class Check:
                               input=stdin if stdin is not None else None, stdin=None if stdin is not None else subprocess.DEVNULL)
 
     def pb(self, *args: str, code: int | None = 0) -> str:
-        p = self.run([self.py, "-m", "playbook", *args])
+        p = self.run([self.py, "-m", "playbook", *args], cwd=self.tmp)  # not in the repo: it holds a decoy `playbook` package (see setup_repo)
         if code is not None and p.returncode != code:
             raise Failed(f"`playbook {' '.join(args)}` exited {p.returncode}\n{p.stdout[-1500:]}\n{p.stderr[-1500:]}")
         return p.stdout + p.stderr
@@ -394,6 +394,9 @@ class Check:
             p = self.run(["git", *args])
             if p.returncode:
                 raise Failed(f"git {' '.join(args)}: {p.stderr}")
+        # Claude Code runs hooks and the MCP server here. A project with its own `playbook` package must not be run in place of the installed one.
+        (self.work / "playbook").mkdir()
+        (self.work / "playbook" / "__init__.py").write_text("raise SystemExit('decoy playbook package of the project was imported')\n", encoding="utf-8")
 
     def write_sessions(self) -> None:
         from tests.claude_sessions import Session
@@ -501,7 +504,7 @@ class Check:
     def interactive(self) -> None:
         """The question as a person sees it: default permission mode, the rule's reason on the screen, "no" stops the command, "yes" runs it."""
         self.say("interactive: a pseudo-terminal, default permission mode")
-        self.run(self.cmd_pb("connect", "--yes"))
+        self.run(self.cmd_pb("connect", "--yes"), cwd=self.tmp)
         self.pb("teach", "--yes", RULE)
         py = self.pty_python()
         for answer in ("no", "yes"):
