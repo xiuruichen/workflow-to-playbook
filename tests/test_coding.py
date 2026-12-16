@@ -397,7 +397,9 @@ def test_totals_prints_counts_and_nothing_written():
         Guidance(id="g1", text=secret, status="approved", origin="suggested", evidence=["s1", "s2"], edited=True),
         Guidance(id="g2", text="never feed the attic walrus", status="rejected", origin="suggested", evidence=["s1"]),
         Guidance(id="g3", text="walrus rule waiting", status="proposed", origin="suggested", evidence=["s2"]),
-        Guidance(id="g4", text="dropped walrus", status=ev.DROPPED, origin="suggested")]))
+        Guidance(id="g4", text="dropped walrus", status=ev.DROPPED, origin="suggested"),
+        Guidance(id="g5", text="never feed walruses after six", status="approved", origin="taught"),
+        Guidance(id="g6", text="", status="rejected", origin="suggested")]))  # a forgotten rule leaves an empty rejected row
     out = []
     assert coding.totals(out.append) == 0
     text = "\n".join(out)
@@ -405,3 +407,4 @@ def test_totals_prints_counts_and_nothing_written():
     assert "1 waiting, 1 approved (1 of them edited), 1 rejected, 1 left out" in text
     assert "approved of decided: 1/2 = 50%" in text
     assert "pauses answered: 2: let through 1, stopped 1" in text
+    assert "rules in force: 2 (1 approved proposals, 1 you taught)" in text

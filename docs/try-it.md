@@ -25,7 +25,7 @@ Run:
 playbook totals
 ```
 
-It prints only counts: sessions read, proposals approved, edited and rejected, rules in force, and how often a pause was answered and how. It prints no rule text, none of your words, and no project or file names. Send that output, and if you like, answers to these three questions:
+(`totals` is new in v0.3.0b5. If `playbook --version` shows an older version, install the newest release as the README says.) It prints only counts: sessions with remarks or decisions, proposals approved, edited and rejected, rules in force, and how often a pause was answered and how. It prints no rule text, none of your words, and no project or file names. Send that output, and if you like, answers to these three questions:
 
 1. Which approved rule, if any, saved you from repeating yourself? (You may describe it in general words, or not at all.)
 2. Was a pause ever wrong: it stopped something you would never want to be asked about?
