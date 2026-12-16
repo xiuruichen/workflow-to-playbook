@@ -4,6 +4,24 @@ Two things were tested: rules about how you work with a coding agent (part A) an
 
 # Part A: working rules from Claude Code sessions
 
+## A00000. v0.3.0b5: still a preview, and what did not work
+
+v0.3.0b5 adds `playbook totals` and a trial guide. How rules are found, proposed and given to Claude is the same as in v0.3.0b4.
+
+Between the two releases, five ideas to cover more of what an engineer repeats were checked on engineers already used for tuning or for an earlier test, with the free model in every role. Each idea that was measured had a rule, written before it was measured, for what would count as a gain. None met it:
+
+- The last check sees one remark from each session a rule was said in and keeps the rule as wide as those remarks: coverage of engineers who do not paste routines was 17 and 14 of 31 in two runs, against 12 and 14 before; the rule asked for 18 in both.
+- The reader may drop project rules said in three or more sessions: approval moved by one point up and one point down; the rule asked for three points up.
+- Rules that change nothing in the engineer's other sessions are dropped: in the best case approval fell in one run and coverage fell in both.
+- Each approved rule is given with one short quote of the engineer's words: no repeat more was covered, in the one run measured (the rule needed a gain in both runs, so the second was stopped).
+- Rules from one session get the scope of their project: not built, because the judge in the test never sees a rule's scope and so could not react to it. A real engineer does see the scope when reviewing; that is a limit of the test, not a finding about engineers.
+
+What the measurements show:
+
+- Removing every rule made from a single remark would raise approval from 71 to 79% and from 73 to 77%, and lose 2 covered repeats in each run: still below the 80% that one of the bar's preliminary gates asks for. More approval has to come from better rules, not fewer.
+- For engineers who do not paste routines, covering more and being approved more pull against each other. A remark said once reads as an order for one task to a careful reader, even when the engineer later says it again.
+- The same rules, judged again in a new batch, moved approval by about five points, so a single run cannot show a small gain.
+
 ## A0000. v0.3.0b4: a preview
 
 **v0.3.0b4 is released as a preview, not a beta. It was not put to the final tests of [the bar](beta-bar.md), and checks that were not run count as not passed.**

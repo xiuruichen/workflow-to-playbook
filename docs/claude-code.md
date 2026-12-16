@@ -57,3 +57,5 @@ All of it is in one folder, as plain text (`playbook data` prints the place). Te
 ## If it does not work
 
 `playbook doctor` checks Claude Code, the plugin, the stored files, one hook run and the basic shape of your newest session. It prints no rule text and no project names, so you can paste its output in an issue.
+
+`playbook totals` prints only counts: from how many sessions, days and projects a remark or decision was kept, how many proposals are waiting, approved (and of those, edited), rejected or left out by the reader, how many were said in one, two or three or more sessions, how many rules are in force (approved proposals and rules you taught with `playbook teach`, which are counted apart and never as approved proposals), and how often a pause was answered and whether you let the action through. It prints no rule text, none of your words, no project or file names and no paths. If you try playbook for someone else, for example in a small trial, this is the output to send them.

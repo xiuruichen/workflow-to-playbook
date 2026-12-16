@@ -12,7 +12,7 @@ def _number(text: str) -> int:
     return int(text)
 
 
-COMMANDS = ("connect", "disconnect", "scan", "teach", "doctor", "approve", "reject", "rules", "hook")
+COMMANDS = ("connect", "disconnect", "scan", "teach", "doctor", "approve", "reject", "rules", "totals", "hook")
 
 
 def add_parsers(sub) -> None:
@@ -30,6 +30,7 @@ def add_parsers(sub) -> None:
     te.add_argument("--yes", action="store_true", help="approve it as read, without asking")
     te.add_argument("--project", type=Path, help="only for this project folder (default: everywhere)")
     sub.add_parser("doctor", help="check that Claude Code, the plugin, the hooks and the stored files work; prints nothing private")
+    sub.add_parser("totals", help="print only counts (sessions read, proposals, approved, rejected, pauses), to share how it went without sharing anything you wrote")
     sub.add_parser("rules", help="list the rules from your coding sessions with their numbers").add_argument("--all", action="store_true", help="also show proposals judged not to be working rules")
     for name in ("approve", "reject"):
         p = sub.add_parser(name, help=f"{name} proposed rules by the number `playbook review` shows")
@@ -74,6 +75,10 @@ def run(args, ask=input, say=print) -> int:
         from . import doctor
 
         return doctor.doctor(say)
+    if args.cmd == "totals":
+        from . import coding
+
+        return coding.totals(say)
     if args.cmd == "rules":
         from . import coding
 

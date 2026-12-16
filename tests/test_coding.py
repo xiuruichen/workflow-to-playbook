@@ -387,3 +387,34 @@ def test_listing_survives_one_corrupt_rule():
     out = []
     coding.listing(out.append)
     assert 'never push to main' in '\n'.join(out)
+
+
+def test_totals_prints_counts_and_nothing_written():
+    secret = "keep the walrus ledger in the attic folder"
+    ev.add_events([said(1, secret, name="walrus-shop"), said(2, secret, name="walrus-shop"),
+                   call(3, "approved", PUSH, prompted_by="g-ask"), call(4, "rejected", PUSH, prompted_by="g-ask")])
+    ev.update_guidance(lambda xs: xs.extend([
+        Guidance(id="g1", text=secret, status="approved", origin="suggested", evidence=["s1", "s2"], edited=True),
+        Guidance(id="g2", text="never feed the attic walrus", status="rejected", origin="suggested", evidence=["s1"]),
+        Guidance(id="g3", text="walrus rule waiting", status="proposed", origin="suggested", evidence=["s2"]),
+        Guidance(id="g4", text="dropped walrus", status=ev.DROPPED, origin="suggested"),
+        Guidance(id="g5", text="never feed walruses after six", status="approved", origin="taught"),
+        Guidance(id="g6", text="", status="rejected", origin="suggested")]))  # a forgotten rule leaves an empty rejected row
+    out = []
+    assert coding.totals(out.append) == 0
+    text = "\n".join(out)
+    assert "walrus" not in text and "attic" not in text and "shop" not in text and "\\" not in text and "PLAYBOOK" not in text.upper().replace("PLAYBOOK 0", "")
+    assert "1 waiting, 1 approved (1 of them edited), 1 rejected, 1 left out" in text
+    assert "approved of decided: 1/2 = 50%" in text
+    assert "pauses answered: 2: let through 1, stopped 1" in text
+    assert "rules in force: 2 (1 approved proposals, 1 you taught)" in text
+
+
+def test_totals_on_a_broken_store_prints_no_path(tmp_path):
+    ev.add_events([said(1, "an invented remark")])
+    path = ev.events_path() if hasattr(ev, "events_path") else next((tmp_path / "pb").rglob("events.jsonl"))
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("{not json\n")
+    out = []
+    assert coding.totals(out.append) == 1
+    assert "cannot be read" in out[0] and str(tmp_path) not in out[0] and "events.jsonl" not in out[0]
