@@ -1,6 +1,6 @@
 # Trying playbook for a week: a guide for engineers
 
-This page is for an engineer who agrees to try playbook and tell someone how it went. Installing and connecting take a few minutes. How long `/playbook:learn` takes depends on how many past sessions you have; it has not been timed on a real month of sessions. Nothing leaves your computer unless you send it yourself, and what this guide asks you to send is only counts.
+This page is for an engineer who agrees to try playbook and tell someone how it went. Installing and connecting take a few minutes. How long `/playbook:learn` takes depends on how many past sessions you have; it has not been timed on a real month of sessions. On six short made-up sessions it took 23 seconds. Nothing leaves your computer unless you send it yourself, and what this guide asks you to send is only counts.
 
 playbook is a preview. Its own tests say it covers about one in three of the instructions an engineer gives again in a later session, and most of what people paste into several sessions. It works with Claude Code only.
 
