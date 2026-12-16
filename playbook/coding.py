@@ -804,9 +804,13 @@ def totals(say) -> int:
     """Only counts, to paste into a message: no rule text, no words, no project or file names, no paths."""
     from . import __version__
 
-    events = ev.read_events()
+    try:
+        events = ev.read_events()
+        every = ev.read_guidance()
+    except ev.StoreError:  # its message names the file: a path, which totals never prints
+        say("playbook totals: the stored files cannot be read. Run `playbook doctor` to see why.")
+        return 1
     by_id = {e.id: e for e in events}
-    every = ev.read_guidance()
     taught = sum(1 for g in every if g.origin == "taught" and g.status == "approved")  # said with `playbook teach`: in force, never proposed
     items = [g for g in every if g.origin != "taught" and not (g.status == "rejected" and not g.text)]  # proposals only; a forgotten rule leaves an empty rejected row
     st = lambda *s: sum(1 for g in items if g.status in s)  # noqa: E731

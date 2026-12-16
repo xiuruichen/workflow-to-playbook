@@ -408,3 +408,13 @@ def test_totals_prints_counts_and_nothing_written():
     assert "approved of decided: 1/2 = 50%" in text
     assert "pauses answered: 2: let through 1, stopped 1" in text
     assert "rules in force: 2 (1 approved proposals, 1 you taught)" in text
+
+
+def test_totals_on_a_broken_store_prints_no_path(tmp_path):
+    ev.add_events([said(1, "an invented remark")])
+    path = ev.events_path() if hasattr(ev, "events_path") else next((tmp_path / "pb").rglob("events.jsonl"))
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("{not json\n")
+    out = []
+    assert coding.totals(out.append) == 1
+    assert "cannot be read" in out[0] and str(tmp_path) not in out[0] and "events.jsonl" not in out[0]
