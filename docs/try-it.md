@@ -1,10 +1,10 @@
 # Trying playbook for a week: a guide for engineers
 
-This page is for an engineer who agrees to try playbook and tell someone how it went. It takes about ten minutes to set up and a minute a day after that. Nothing leaves your computer unless you send it yourself, and what this guide asks you to send is only counts.
+This page is for an engineer who agrees to try playbook and tell someone how it went. Installing and connecting take a few minutes. How long `/playbook:learn` takes depends on how many past sessions you have; it has not been timed on a real month of sessions. Nothing leaves your computer unless you send it yourself, and what this guide asks you to send is only counts.
 
 playbook is a preview. Its own tests say it covers about one in three of the instructions an engineer gives again in a later session, and most of what people paste into several sessions. It works with Claude Code only.
 
-## Day 1: set up (about 10 minutes)
+## Day 1: set up
 
 1. Install it, as the [README](../README.md#install-about-2-minutes) says.
 2. Run `playbook connect`. It lists your projects and asks before it reads anything. Leave out any project you do not want read, there or with `--exclude NAME`.
