@@ -430,4 +430,4 @@ def test_totals_counts_sessions_since_connecting_once_each_and_by_day(tmp_path):
         coding.totals(out.append)
     finally:
         os.environ.pop("PLAYBOOK_HOME") if old is None else os.environ.__setitem__("PLAYBOOK_HOME", old)
-    assert "sessions since you connected: 2 on 1 days" in "\n".join(out)
+    assert "sessions since you connected: 2 on 1 day" in "\n".join(out)

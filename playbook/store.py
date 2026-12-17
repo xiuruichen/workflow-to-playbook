@@ -410,7 +410,7 @@ def read_answers() -> list:
 
 SAMPLE_PREFIX = "sample-"  # every run in the packaged sample has this prefix, so it can be told apart from the engineer's own runs
 OWNED = ("checks.jsonl", "answers.jsonl", "reviews.json", "judgment.json", "judgment.prev.json", "events.jsonl", "guidance.json", "sources.json", "asked.jsonl", "remarks.json",
-         "hooks.log", "hint.json", "repeats.json", "scan.stamp", "scan.lock")
+         "hooks.log", "hint.json", "repeats.json", "scan.stamp", "scan.lock", "started.txt")
 
 
 def is_sample(check_or_run) -> bool:

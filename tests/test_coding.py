@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from playbook import coding, events as ev
+from playbook import coding, events as ev, store
 from playbook.events import Event, Guidance
 
 DAY = 86400.0
@@ -418,3 +418,13 @@ def test_totals_on_a_broken_store_prints_no_path(tmp_path):
     out = []
     assert coding.totals(out.append) == 1
     assert "cannot be read" in out[0] and str(tmp_path) not in out[0] and "events.jsonl" not in out[0]
+
+
+def test_totals_skips_malformed_session_lines_and_data_delete_removes_them():
+    from playbook.base import home
+    home().mkdir(parents=True, exist_ok=True)
+    (home() / "started.txt").write_text("0123456789abcdef\t2026-12-01\nz\tq\u00e9\nnot a line\n0123456789abcdef\t2026-12-02\nfedcba9876543210\t2026-12-02\n", encoding="utf-8")
+    out = []
+    coding.totals(out.append)
+    assert "sessions since you connected: 2 on 2 days" in "\n".join(out)
+    assert "started.txt" in store.OWNED
