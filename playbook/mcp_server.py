@@ -27,10 +27,11 @@ from .store import UserError
 # Starts the server without the current folder on the import path: Claude Code starts it in the project folder, and `python -m` would run a project's own
 # `playbook` package instead. (`launch.py` of the plugin does the same; this line is for `playbook mcp --install`, which has no plugin folder.)
 BOOT = "import runpy,sys;'' in sys.path and sys.path.remove('');runpy.run_module('playbook',run_name='__main__',alter_sys=True)"
-INSTRUCTIONS = ("Advice about when this engineer stops, restarts or leaves a training run alone, learned from their own past decisions and approved by them. "
-                "Call `judge` with what you can see instead of comparing numbers yourself. You never act on a run because of it. "
+INSTRUCTIONS = ("This engineer's own working rules, learned from their past sessions and approved by them. "
                 "Call `consult` before you choose between approaches or tools, before an action that is hard to undo, and before you ask the engineer something they may have answered before: "
-                "it returns their approved rules and a few similar past decisions. Use `propose_rule` to suggest a rule; it stays a proposal until the engineer approves it.")
+                "it returns their approved rules and a few similar past decisions. Use `propose_rule` to suggest a rule; it stays a proposal until the engineer approves it. "
+                "For training runs, `judge` gives advice about when this engineer stops, restarts or leaves a run alone: call it with what you can see instead of comparing numbers yourself. "
+                "You never act on a run because of it.")
 
 JUDGE_DOC = ("Ask for the engineer's own judgment about a training run, from rules they approved. This is advice about one person's habits, not an instruction: "
              "you never stop, restart or change a run because of it. Pass the readouts you can actually see (numbers, by name, for example spikes and batch_size). "
