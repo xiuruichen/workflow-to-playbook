@@ -3,9 +3,9 @@
 **Stop repeating yourself to Claude Code.** playbook finds the rules you keep stating in your past sessions, you approve them, and every new session starts with them.
 
 <p align="center">
-  <img src="docs/demo.gif" width="852" alt="playbook connect reads five made-up Claude Code sessions and proposes two rules said three times each: never push to main, and use pnpm, not npm. Both are approved. Claude Code then pauses before git push origin main with the rule as the reason, and lets git push origin fix-rounding through.">
+  <img src="docs/demo.gif" width="764" alt="Three acts. Last week: across six made-up sessions the engineer types 'use pnpm, not npm' and 'never push to main, open a branch' three times each. playbook: connect reads the sessions, rules lists the two proposals, approve 1 2 approves them. Next session: Claude gets the two rules, Claude Code asks first before npm install and git push origin main, and does not pause before pnpm install or a push to another branch.">
 </p>
-<p align="center"><sub>Real output of playbook and its hook on made-up sessions. Rebuild it with <code>python scripts/make_demo_gif.py</code>.</sub></p>
+<p align="center"><sub>Made-up sessions; what playbook proposes and where it pauses come from a real run, with some lines left out. Rebuild it with <code>python scripts/make_demo_gif.py</code>.</sub></p>
 
 You tell Claude Code the same things again and again: use pnpm, never push to main, don't touch that config. playbook reads those decisions from the session files Claude Code already keeps and shows them to you as short rules. The ones you approve go to Claude at the start of every session. When Claude is about to run something a rule asks to be asked about, Claude Code stops and shows you your own rule.
 
