@@ -101,7 +101,7 @@ def main() -> int:
             if "playbook:begin" not in block or "spikes" in block:
                 raise Failed("agents-md wrote no block, or the block names a rule")
             line = pb("mcp", "--install")
-            if (not line.startswith("claude mcp add ") or ' --transport stdio --scope user playbook "--" ' not in line or "-m playbook mcp" not in line
+            if (not line.startswith("claude mcp add ") or ' --transport stdio --scope user playbook "--" ' not in line or "-m playbook" in line or "runpy.run_module('playbook'" not in line or not line.splitlines()[0].endswith('" mcp')
                     or line.index("--env") > line.index("--transport")):
                 raise Failed(f"unexpected install line:\n{line}")
             got = json.loads(run("-c", MCP_CLIENT, timeout=180).strip().splitlines()[-1])
