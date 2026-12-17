@@ -97,7 +97,7 @@ The pass, all of it on one version, v0.3.0b6 or later, in which how rules are fo
 
 - **Who.** At least 5 engineers who are not the author and did not work on playbook. Each follows [try-it.md](try-it.md) for at least a week, and sends the output of `playbook totals` and answers to its three questions. Everyone who starts counts. One who stops early counts as not keeping it on, and their counts are used as far as they go.
 - **Proposals right.** Pooled over all engineers, at least 75% of the proposals they decided on are approved (approved, also after editing, divided by approved plus rejected). This is check 2's number, now judged by the engineers themselves.
-- **Not annoying.** Pooled, at most 1 pause that the engineer calls wrong per 10 sessions, counting the sessions `playbook totals` reports. This is check 4's number.
+- **Not annoying.** Pooled, at most 1 pause that the engineer calls wrong per 10 sessions, counting the sessions `playbook totals` reports. This is check 4's number. *Added later on 16 December 2026, still before any engineer started: the sessions counted are those on the line "sessions since you connected", which v0.3.0b8 adds (each session started with playbook connected counts once), not the past sessions read at connect.*
 - **Useful.** At least 3 of the 5 (at least 60% if there are more) say they would keep it switched on.
 - **Works.** Checks 5 and 6 pass on the version used.
 

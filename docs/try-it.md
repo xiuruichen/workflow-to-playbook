@@ -1,6 +1,6 @@
 # Trying playbook for a week: a guide for engineers
 
-This page is for an engineer who agrees to try playbook and tell someone how it went. Installing and connecting take a few minutes. How long `/playbook:learn` takes depends on how many past sessions you have; it has not been timed on a real month of sessions. On six short made-up sessions it took 23 seconds. Nothing leaves your computer unless you send it yourself, and what this guide asks you to send is only counts.
+This page is for an engineer who agrees to try playbook and tell someone how it went. Installing and connecting take a few minutes. How long `/playbook:learn` takes depends on how many past sessions you have; it has not been timed on a real month of sessions. On six short made-up sessions it took 23 seconds. playbook itself sends nothing anywhere. `/playbook:learn` and the `consult` tool show Claude your earlier typed messages through your own Claude Code, as any message you type is sent; leave out projects you do not want read. What this guide asks you to send is only counts.
 
 playbook is a preview. Its own tests say it covers about one in three of the instructions an engineer gives again in a later session, and most of what people paste into several sessions. It works with Claude Code only.
 
@@ -25,7 +25,7 @@ Run:
 playbook totals
 ```
 
-(`totals` is new in v0.3.0b5; use v0.3.0b7 or newer, which fixes a bug that turned playbook off in projects with their own `playbook` package. If `playbook --version` shows an older version, install the newest release as the README says.) It prints only counts: sessions with remarks or decisions, proposals approved, edited and rejected, rules in force, and how often a pause was answered and how. It prints no rule text, none of your words, and no project or file names. Send that output, and if you like, answers to these three questions:
+(`totals` is new in v0.3.0b5; use v0.3.0b8 or newer, which fixes a bug that turned playbook off in projects with their own `playbook` package. If `playbook --version` shows an older version, install the newest release as the README says.) It prints only counts: sessions started since you connected, sessions with remarks or decisions, proposals approved, edited and rejected, rules in force, and how often a pause was answered and how. It prints no rule text, none of your words, and no project or file names. Send that output, and if you like, answers to these three questions:
 
 1. Which approved rule, if any, saved you from repeating yourself? (You may describe it in general words, or not at all.)
 2. How many pauses were wrong: they stopped something you would never want to be asked about? (A number; 0 is a fine answer.)

@@ -240,12 +240,26 @@ def _note_clean() -> None:
             pass
 
 
+STARTED = "started.txt"  # one line per session start: a hash of the session id and the day; `playbook totals` counts them, nothing else reads them
+
+
+def _note_started(sid: str) -> None:
+    """Count sessions run with playbook connected (resumed ones have the same id and count once). Never stops the session."""
+    try:
+        fd = os.open(home() / STARTED, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "ab") as f:
+            f.write(f"{hashlib.sha256(sid.encode('utf-8', 'replace')).hexdigest()[:16]}\t{time.strftime('%Y-%m-%d')}\n".encode("ascii"))
+    except OSError:
+        pass
+
+
 def session_start(data: dict) -> dict | None:
     items = events.read_guidance()
     project = _scope(str(data.get("cwd") or ""))
     text, left = session_parts(items, project)
     sid = str(data.get("session_id") or "")
     if sid:
+        _note_started(sid)
         try:
             _note_clean()
             old = _note_read(sid)
