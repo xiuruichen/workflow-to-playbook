@@ -23,7 +23,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 
 from . import events as ev
-from .base import UserError, _locked, _write_unlocked
+from .base import UserError, _locked, _write_unlocked, home
 from .events import GLOBAL, Event, Guidance
 from .security import redact
 from .actions import describe, fits
@@ -828,6 +828,16 @@ def totals(say) -> int:
     say(f"approved of decided: {st('approved')}/{decided}" + (f" = {100 * st('approved') // decided}%" if decided else ""))
     say(f"proposals said in 1 / 2 / 3+ sessions: {by_spread['1']} / {by_spread['2']} / {by_spread['3+']}")
     say(f"rules in force: {st('approved') + taught} ({st('approved')} approved proposals, {taught} you taught), of them {sum(1 for g in every if g.status == 'approved' and g.action == 'ask')} that pause before an action")
+    started: dict[str, str] = {}
+    try:
+        for line in (home() / "started.txt").read_text(encoding="ascii", errors="replace").splitlines():
+            key, _, day = line.strip().partition("\t")
+            if re.fullmatch(r"[0-9a-f]{16}", key) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+                started.setdefault(key, day)
+    except OSError:
+        pass
+    days_on = len(set(started.values()))
+    say(f"sessions since you connected: {len(started)} on {days_on} day{'' if days_on == 1 else 's'}")
     say(f"pauses answered: {len(asked)}: let through {sum(1 for e in asked if e.kind == 'approved')}, stopped {sum(1 for e in asked if e.kind == 'rejected')}")
     return 0
 

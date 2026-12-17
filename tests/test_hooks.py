@@ -409,3 +409,25 @@ def test_an_approval_typed_while_the_store_is_busy_is_answered_before_claude_cod
     finally:
         other.kill()
         other.wait()
+
+
+def test_totals_counts_sessions_since_connecting_once_each_and_by_day(tmp_path):
+    from playbook import coding
+    from playbook.base import home as store_home
+    env_home = tmp_path / "store"
+    env_home.mkdir()
+    (env_home / "sources.json").write_text('{"agreed": true}')
+    for sid in ("s-made-up-1", "s-made-up-1", "s-made-up-2"):  # a resumed session keeps its id and counts once
+        p, _ = spawn("session-start", json.dumps({"session_id": sid, "cwd": "/work/shop"}).encode(), env_home)
+        assert p.returncode == 0
+    lines = (env_home / "started.txt").read_text(encoding="ascii").splitlines()
+    assert len(lines) == 3 and all("s-made-up" not in line for line in lines)  # only a hash of the id is kept
+    old = os.environ.get("PLAYBOOK_HOME")
+    os.environ["PLAYBOOK_HOME"] = str(env_home)
+    try:
+        assert store_home() == env_home
+        out = []
+        coding.totals(out.append)
+    finally:
+        os.environ.pop("PLAYBOOK_HOME") if old is None else os.environ.__setitem__("PLAYBOOK_HOME", old)
+    assert "sessions since you connected: 2 on 1 day" in "\n".join(out)

@@ -4,7 +4,7 @@ You tell Claude Code the same things again and again: use pnpm, never push to ma
 
 You log nothing by hand. Everything is stored on your computer, and no rule is used until you approve it.
 
-**Status: preview, not a beta (v0.3.0b7).** It does what it says, but it does not yet find most of what you repeat. What it catches best is text you paste again in several sessions, such as a checklist or a prompt you reuse: that becomes a rule you can approve. Other demands you repeat in your own words it finds less often: on our tests, about one in three. In the one-time test on the public chat logs of 24 set-aside engineers, the rules of the version before v0.3.0b4 covered 7 of 23 instructions that they typed again later (30%); the bar for a beta is half. v0.3.0b4 added the rules of texts you paste in several sessions and all demands of a long message that you type again; neither it nor this version was put to that test again. On 6 made-up engineers that were also used for tuning, Claude Haiku answered 95% of questions about later situations the way the engineer would, and 68% without playbook. Nobody outside the project has used it. It works with Claude Code only. Next comes a week's trial by engineers outside the project, which is a second way to pass [the bar for a beta](docs/beta-bar.md#a-second-path-engineers-outside-the-project). What was measured: [does it help?](docs/does-it-help.md)
+**Status: preview, not a beta (v0.3.0b8).** It does what it says, but it does not yet find most of what you repeat. What it catches best is text you paste again in several sessions, such as a checklist or a prompt you reuse: that becomes a rule you can approve. Other demands you repeat in your own words it finds less often: on our tests, about one in three. In the one-time test on the public chat logs of 24 set-aside engineers, the rules of the version before v0.3.0b4 covered 7 of 23 instructions that they typed again later (30%); the bar for a beta is half. v0.3.0b4 added the rules of texts you paste in several sessions and all demands of a long message that you type again; neither it nor this version was put to that test again. On 6 made-up engineers that were also used for tuning, Claude Haiku answered 95% of questions about later situations the way the engineer would, and 68% without playbook. Nobody outside the project has used it. It works with Claude Code only. Next comes a week's trial by engineers outside the project, which is a second way to pass [the bar for a beta](docs/beta-bar.md#a-second-path-engineers-outside-the-project). What was measured: [does it help?](docs/does-it-help.md)
 
 ## Install (about 2 minutes)
 
@@ -13,14 +13,14 @@ You need [Claude Code](https://claude.com/claude-code), and Python 3.10 or newer
 With uv, on any system:
 
 ```
-uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b7/workflow_to_playbook-0.3.0b7-py3-none-any.whl
+uv tool install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b8/workflow_to_playbook-0.3.0b8-py3-none-any.whl
 ```
 
 Without uv, on Windows PowerShell:
 
 ```powershell
 python -m venv $HOME\playbook-env
-& $HOME\playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b7/workflow_to_playbook-0.3.0b7-py3-none-any.whl
+& $HOME\playbook-env\Scripts\python.exe -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b8/workflow_to_playbook-0.3.0b8-py3-none-any.whl
 Set-Alias playbook $HOME\playbook-env\Scripts\playbook.exe   # for this window; repeat it in a new one
 ```
 
@@ -28,7 +28,7 @@ Without uv, on macOS or Linux:
 
 ```bash
 python3 -m venv ~/playbook-env
-~/playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b7/workflow_to_playbook-0.3.0b7-py3-none-any.whl
+~/playbook-env/bin/python -m pip install https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b8/workflow_to_playbook-0.3.0b8-py3-none-any.whl
 alias playbook=~/playbook-env/bin/playbook   # for this window; add it to your shell profile to keep it
 ```
 
@@ -113,5 +113,5 @@ Playbook can also learn when you stop, restart or leave a machine learning run a
 - [How it works with Claude Code](docs/claude-code.md): files, hooks, pauses.
 - [Does it help?](docs/does-it-help.md) What was tested, on whom, and what is still open.
 - [Research write-up](docs/research.md), [results](docs/results.md), [roadmap](docs/ROADMAP.md), [open questions](docs/open-questions.md).
-- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b7/workflow_to_playbook-0.3.0b7-py3-none-any.whl"`.
+- The older research tools (screen recording, local vision model, pilot kit) need the `record` extra: `pip install "workflow-to-playbook[record] @ https://github.com/xiuruichen/workflow-to-playbook/releases/download/v0.3.0b8/workflow_to_playbook-0.3.0b8-py3-none-any.whl"`.
 - MIT license ([LICENSE](LICENSE)).
