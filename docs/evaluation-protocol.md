@@ -236,3 +236,17 @@ Every earlier test planted a rule over values printed as text. A rule of that ki
 - The end-to-end run compares readout names ignoring underscores, because this machine's OCR drops some spaces in labels.
 
 **Think-aloud plumbing check (written 2026-12-18, before the code and the run).** Speech is made locally with the Windows speech synthesiser: six short sentences, each placed inside a different one of six known 12-second decision windows. The real speech-to-text model (the multilingual `base` model, CPU, int8) transcribes the file, and words are assigned to windows by their midpoint. Pass: for at least 5 of 6 windows, the window's text contains that sentence's key word, and no key word appears in another window. This checks plumbing with a synthetic voice. It says nothing about a person's speech, a real microphone, or whether thinking aloud helps.
+
+### Amendment 13 (2026-12-18, before any code): cues written by someone who has not seen the features
+
+H22 planted a cue and listed the matching feature by the same hand, and H24 showed that an unlisted cue is missed. This amendment asks how often a fixed, general shape vocabulary covers cues written without knowledge of it.
+
+**Order of work.** (1) The vocabulary below is fixed here. (2) A curve generator is fixed and committed. (3) A different model (DeepSeek, on Experiential Labs) is given only a plain description of the curves, never the vocabulary or this file, and asked for twelve yes/no cues a person might act on, each as a Python function of the 100 heights. (4) Cues that hold on 30% to 70% of development curves are eligible; code and vocabulary are frozen; then up to eight eligible cues are drawn with a fixed random seed. No cue is edited or replaced after it is seen to succeed or fail.
+
+**Vocabulary (in addition to the four features of amendment 12), in plot units.** For each quarter of the curve: its slope, and the standard deviation around its 5-point median (8 features). The position (0 to 1) where the curve has made 25%, 50% and 75% of its total fall (3). The largest rise from any earlier low (1). The number of changes of direction of the 9-point median larger than 0.02 (1). The first and last smoothed heights (2). Fifteen features in all.
+
+**Domain.** As amendment 12, with the choice "stop if the cue holds, unless the batch size was just changed". 80 visits, `fit_auto`, chronological 70/30. Development seeds 700-719; test seeds 800-804, each cue on each seed.
+
+**Bar (H26).** A cue counts as recovered if its mean held-out agreement over the test seeds is at least 0.85. The bar is that at least half of the drawn cues are recovered. The text-only mean is reported for each.
+
+**Prediction, written before any code:** the bar will not be met; fewer than half will be recovered, because a depth-3 tree over 19 chart features and 56 training visits fits noise easily and many cues combine several properties.
