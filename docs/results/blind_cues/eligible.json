@@ -1,0 +1,44 @@
+{
+ "share_true_on_dev": {
+  "cue01": 0.892,
+  "cue02": 0.443,
+  "cue03": 0.847,
+  "cue04": 0.224,
+  "cue05": 0.629,
+  "cue06": 0.484,
+  "cue07": 0.149,
+  "cue08": 0.689,
+  "cue09": 0.714,
+  "cue10": 0.159,
+  "cue11": 0.506,
+  "cue12": 0.892
+ },
+ "eligible": [
+  "cue02",
+  "cue05",
+  "cue06",
+  "cue08",
+  "cue11"
+ ],
+ "drawn": [
+  "cue02",
+  "cue05",
+  "cue06",
+  "cue08",
+  "cue11"
+ ],
+ "docs": {
+  "cue01": "Finishes clearly below where it started.",
+  "cue02": "Falls more in the first half of the run than in the second.",
+  "cue03": "Has at least one sharp short-term drop.",
+  "cue04": "Goes nearly flat over the last quarter.",
+  "cue05": "Stalls for a stretch in the middle of the run.",
+  "cue06": "Bends or wiggles back and forth instead of one smooth trend.",
+  "cue07": "Has a broad hump higher than both its beginning and its end.",
+  "cue08": "Contains a sharp one-sample spike or kink.",
+  "cue09": "Is still dropping noticeably over the final quarter.",
+  "cue10": "Bounces back visibly after a late low point.",
+  "cue11": "Looks more spread out in the second half than the first.",
+  "cue12": "Ends near the bottom of its overall range."
+ }
+}
