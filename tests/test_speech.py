@@ -6,8 +6,9 @@ import wave
 import numpy as np
 import pytest
 
-from playbook import elicit, interview, speech
+from playbook import elicit, interview, pilot, speech
 from playbook.decisions import Decision, add_context, load_decisions, save_decisions
+from playbook.recorder import Recorder
 
 
 def dec(i, t0, outcome="none", said=""):
@@ -119,3 +120,51 @@ def test_a_broken_wav_is_a_clear_error(tmp_path):
     (tmp_path / "x.wav").write_bytes(b"junk")
     with pytest.raises(speech.SpeechError):
         speech._samples(tmp_path / "x.wav")
+
+
+def test_a_label_the_ocr_glued_together_still_counts_as_mentioned():
+    assert pilot._mentioned("changed_batchsize", "I wait after changing the batch size")
+    assert not pilot._mentioned("changed_batchsize", "I watch the epoch")
+
+
+@pytest.fixture
+def fake_mic(monkeypatch):
+    mics = []
+    real = speech.Mic
+
+    def make(session_dir, clock):
+        mics.append(real(session_dir, clock, stream_factory=lambda **kw: FakeStream(**kw)))
+        return mics[-1]
+
+    monkeypatch.setattr(speech, "Mic", make)
+    return mics
+
+
+def recorder_with_audio(settings, monkeypatch):
+    rec = Recorder(settings.model_copy(update={"capture_audio": True, "capture_ui_elements": False}))
+    monkeypatch.setattr(rec, "_start_listeners", lambda: None)
+    monkeypatch.setattr(rec, "_run_capture", lambda: rec._stop.wait(10))
+    return rec
+
+
+def test_a_failed_start_turns_the_microphone_off(settings, monkeypatch, fake_mic):
+    rec = recorder_with_audio(settings, monkeypatch)
+
+    def boom():
+        raise RuntimeError("no hooks")
+
+    monkeypatch.setattr(rec, "_start_listeners", boom)
+    with pytest.raises(RuntimeError):
+        rec.start()
+    assert fake_mic[0]._stream is None and fake_mic[0]._writer is None
+
+
+def test_the_stop_hotkey_turns_the_microphone_off_before_stop_is_called(settings, monkeypatch, fake_mic):
+    rec = recorder_with_audio(settings, monkeypatch)
+    rec.start()
+    rec.toggle_pause()
+    assert fake_mic[0].paused
+    rec.request_stop()
+    rec._thread.join(timeout=10)
+    assert fake_mic[0]._stream is None
+    rec.stop()

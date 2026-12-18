@@ -176,13 +176,13 @@ class Recorder:
         if self.s.capture_ui_elements:
             self._inspector = Inspector()
             self._inspector.warm_up()
-        if self.s.capture_audio:  # before anything else starts, so a missing microphone fails cleanly
-            from .speech import Mic
-
-            self._mic = Mic(self.session_dir, self._now)
-            self._mic.start()
-            self.on_status("Microphone on: what you say is recorded (Ctrl+Shift+P pauses it too).")
         try:
+            if self.s.capture_audio:  # before the hooks start, so a missing microphone fails cleanly
+                from .speech import Mic
+
+                self._mic = Mic(self.session_dir, self._now)
+                self._mic.start()
+                self.on_status("Microphone on: what you say is recorded (Ctrl+Shift+P pauses it too).")
             self._start_listeners()
             self.running = True
             self._thread = threading.Thread(target=self._capture_loop, name="capture", daemon=True)
@@ -192,6 +192,10 @@ class Recorder:
             self._close_mic()
             for lst in self._listeners:
                 lst.stop()
+            if self._inspector:
+                self._inspector.shutdown()
+            self._events_log.close()
+            self._events_log = None
             raise
         self.on_status(f"Recording to {self.session_dir}")
         return self.session_dir
@@ -291,9 +295,9 @@ class Recorder:
 
         ml = mouse.Listener(on_click=on_click, on_scroll=on_scroll)
         kl = keyboard.Listener(on_press=on_press, on_release=on_release)
-        ml.start()
-        kl.start()
-        self._listeners = [ml, kl]
+        for listener in (ml, kl):  # kept one by one, so a failure on the second still stops the first
+            listener.start()
+            self._listeners.append(listener)
 
     # ------------------------------------------------------------------ capture thread
     def _capture_loop(self) -> None:

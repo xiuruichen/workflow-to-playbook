@@ -5,7 +5,7 @@
 1. **Consent and ethics** for recording anyone other than the researcher. Until decided, the pilot guide assumes the participant is the researcher or someone who agrees in writing, and nothing leaves the computer.
 2. **Scope of the first paper:** the benchmark, the ask-the-expert loop, or both. The results so far (the loop helps little; compound rules need about 100 visits) read as a paper with negative and mixed findings unless the pilot goes well.
 3. **A human-labelled set for H7** (which steps a reviewer calls "reason not visible"). Until it exists, E6 (the classifier against planted ground truth) is the only check, and it is a proxy.
-4. **Think-aloud audio** (roadmap B8, the cheapest route to class O6) needs a local speech-to-text dependency and microphone capture. Not built; the pilot's typed reasons and interview cover the same ground at small scale.
+4. **Think-aloud audio** is built as plumbing (`record --audio`, `transcribe`; [tacit-knowledge.md](tacit-knowledge.md)). Open: whether it helps, which needs a person and a real microphone.
 5. **Theme and participant for the pilot** ([pilot-guide.md](pilot-guide.md)). Someone with real experience in the theme gives a real rule; otherwise the rule is improvised.
 
 ## Not done

@@ -150,7 +150,7 @@ H22 takes the text values from the generator, not from OCR; only the end-to-end 
 
 **What this shows and does not.** On this benchmark the tool found the one planted cue (a flat ending) that the scripted person acts on and leaves out of their stated rule, using a feature listed in advance. Spikes and noise were never planted as cues. The same author planted the cue and chose the features, the charts are clean single lines, and no person was involved. The one unlisted cue tried was missed (H24), so this is not evidence about knowledge a person *cannot* put into words.
 
-After the run: the script counted H23's seeds from the 70% fit, although the addendum says the all-80 report fit; both flags were true on all 10 seeds, so the result is the same. A review then led to changes that do not touch how the features are computed on these screens: `judge` asks a human when a chart value is missing, chart features are matched by whole words in the report, and `--chart` input is checked.
+After the run: the script counted H23's seeds from the 70% fit, although the addendum says the all-80 report fit; both flags were true on all 10 seeds, so the result is the same. A review then led to changes that do not touch how the features are computed on these screens: `judge` asks a human when a chart value is missing, chart features are matched by whole words in the report, and `--chart` input is checked. Later, label words the OCR glued together were matched too; this only adds matches, so H23 is unchanged.
 
 ## Think-aloud plumbing
 

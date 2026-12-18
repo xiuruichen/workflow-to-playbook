@@ -83,6 +83,10 @@ python -m playbook elicit
 
 # a pilot with a real person (offline page, report, interview)
 python -m playbook pilot make --theme run --cases 60
+
+# a chart on screen, and thinking aloud (pip install -r requirements-audio.txt)
+python -m playbook decisions --chart x1,y1,x2,y2
+python -m playbook record --audio && python -m playbook transcribe --download
 ```
 
 No GPU is needed; on a laptop CPU a playbook takes minutes per request, once (responses are cached). The decision tools need only the recording and the local OCR.

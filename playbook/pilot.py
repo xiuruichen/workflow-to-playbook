@@ -163,7 +163,8 @@ def _mentioned(feature: str, text: str) -> bool:
     if feature in _CHART_WORDS:
         return re.search(rf"\b(?:{_CHART_WORDS[feature]})\b", text, re.I) is not None
     words = [w for w in re.split(r"[=_/]", re.sub(r"^(changed|delta)_", "", feature)) if len(w) > 2]
-    return any(w in text.lower() for w in words)
+    joined = re.sub(r"\s+", "", text.lower())  # OCR can glue a label together: "batchsize" is what a person calls "batch size"
+    return any(w in text.lower() or (len(w) >= 6 and w in joined) for w in words)
 
 
 def report(decisions: list[Decision], raw: dict | None = None) -> str:

@@ -98,7 +98,7 @@ Evaluation: scenarios.py + evaluate.py (playbooks); dashboard.py, triage.py, ser
 - *Self-consistency* (analyse each segment twice and compare): a good uncertainty signal, but it doubles analysis time, the binding constraint on a laptop CPU.
 - *Fine-tuning a vision model*: no labelled data, and general models already handle arbitrary apps.
 - *Embeddings to compare recordings*: useful for clustering many recordings of one task (expert against novice, essential against habitual steps); needs many recordings first.
-- *Think-aloud audio* for the reasons that are off-screen: the highest-value addition for the decision layer, but it needs a speech-to-text dependency and microphone capture ([open-questions.md](open-questions.md)).
+- *Think-aloud audio* for the reasons that are off-screen is built as plumbing: local speech-to-text, words kept beside each decision, never used as a feature. Untried with a person.
 - *Cross-session memory and task models* from the literature: not built; pooling already supplies the cross-session context the experiments needed.
 
 ## Known limitations
