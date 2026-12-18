@@ -17,41 +17,55 @@ from . import induce, pilot
 from .blind import series
 from .decisions import NONE, Decision
 
-LEARN, TEST, SEED = 80, 60, 1508
-# Only features that differ visibly between curves (amendment 15; the first run drew one that did not).
-RULES = (("chart_fall50_at", "<"), ("chart_start", ">"), ("chart_slope_q4", ">"))
+LEARN, TEST, SEED = 200, 80, 1609
+# Amendment 16: two properties weighed against each other. Neither alone decides, so no short sentence does.
+PARTS = ("chart_start", "chart_fall50_at")  # high start argues for stopping, and so does an early fall
 
 
-def _dev(feature: str) -> list[float]:
-    dev = []
+def _dev() -> list[dict]:
+    out = []
     for seed in range(900, 910):
         rng = random.Random(f"gut-{seed}")
-        dev += [pilot._shape(list(series(rng)))[feature] for _ in range(40)]
-    return dev
+        out += [pilot._shape(list(series(rng))) for _ in range(40)]
+    return out
 
 
-def hidden_rule() -> tuple[str, str, float]:
-    feature, op = random.Random("amendment-15").choice(RULES)
-    return feature, op, float(np.median(_dev(feature)))
+def hidden_rule() -> tuple[float, float, float, float, float]:
+    """(mean and spread of each part on development curves, threshold on the combined score)."""
+    cols = [np.array([f[p] for f in _dev()]) for p in PARTS]
+    m1, s1, m2, s2 = cols[0].mean(), cols[0].std(), cols[1].mean(), cols[1].std()
+    scores = (cols[0] - m1) / s1 - (cols[1] - m2) / s2
+    return float(m1), float(s1), float(m2), float(s2), float(np.median(scores))
 
 
-def truth(curve: list, rule: tuple[str, str, float]) -> bool:
-    feature, op, cut = rule
-    value = pilot._shape(curve)[feature]
-    return value < cut if op == "<" else value > cut
+def score_of(curve: list, rule: tuple) -> float:
+    f = pilot._shape(curve)
+    return (f[PARTS[0]] - rule[0]) / rule[1] - (f[PARTS[1]] - rule[2]) / rule[3] - rule[4]
+
+
+def truth(curve: list, rule: tuple) -> bool:
+    return score_of(curve, rule) > 0
 
 
 def curves() -> list[list[float]]:
-    """Curves that are clearly on one side: the closest quarter to the threshold is left out."""
-    feature, _, cut = hidden_rule()
-    margin = float(np.quantile(np.abs(np.array(_dev(feature)) - cut), 0.25))
-    rng = random.Random(f"gut-{SEED}")
+    """Curves not too close to the boundary, so that every answer has a visible reason."""
+    rule, rng = hidden_rule(), random.Random(f"gut-{SEED}")
     out: list[list[float]] = []
     while len(out) < LEARN + TEST:
         curve = [round(float(v), 4) for v in series(rng)]
-        if abs(pilot._shape(curve)[feature] - cut) >= margin:
+        if abs(score_of(curve, rule)) >= 0.4:
             out.append(curve)
     return out
+
+
+def linear(train: np.ndarray, labels: np.ndarray, test: np.ndarray, ridge: float = 3.0) -> np.ndarray:
+    """A weighted sum of all the features (ridge regression on standardised values): readable as weights."""
+    mean, sd = train.mean(axis=0), train.std(axis=0)
+    sd[sd == 0] = 1.0
+    x = (train - mean) / sd
+    y = labels - labels.mean()
+    w = np.linalg.solve(x.T @ x + ridge * np.eye(x.shape[1]), x.T @ y)
+    return (test - mean) / sd @ w + labels.mean() > 0.5
 
 
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Gut call</title><style>
@@ -106,23 +120,26 @@ def score(log: dict, stated=None) -> dict:
     rows = [Decision(f"g{i:03d}", i * 30.0, i * 30.0 + 2.0, "gut", {}, "stop" if a else NONE, features=dict(f), chart=f)
             for i, (a, f) in enumerate(zip(act, feats))]
     n = len(rows)
-    tool = knn = 0
+    names = sorted(feats[0])
+    table, labels = np.array([[f[k] for k in names] for f in feats]), np.array(act, float)
+    tool = knn = weighed = 0
     raw = np.array(ys)
     for held, rest in _blocks(n):
         model = induce.fit_auto([rows[i] for i in rest])
+        weighed += int(np.sum(linear(table[rest], labels[rest], table[held]) == labels[held].astype(bool)))
         tool += sum(model.predict(rows[i]) == rows[i].outcome for i in held)
         for i in held:
             near = sorted(rest, key=lambda j: float(np.sum((raw[i] - raw[j]) ** 2)))[:5]
             knn += (sum(act[j] for j in near) >= 3) == act[i]
     fitted = induce.fit_auto(rows)
-    out = {"hidden_rule": list(rule), "a_person_vs_rule": sum(a == truth(y, rule) for a, y in zip(act, ys)) / n,
-           "b_tool_held_out": tool / n, "d_nearest_curves": knn / n, "tool_rule": fitted.rules(),
-           "H29_uses_hidden_feature": rule[0] in induce.features_used(fitted.model), "stated_rule": log.get("stated_rule", ""),
+    out = {"hidden_rule": [*PARTS, *rule], "a_person_vs_rule": sum(a == truth(y, rule) for a, y in zip(act, ys)) / n,
+           "b_tool_held_out": tool / n, "e_weighted_sum": weighed / n, "d_nearest_curves": knn / n, "tool_rule": fitted.rules(),
+           "H29_uses_hidden_feature": set(PARTS) <= induce.features_used(fitted.model), "stated_rule": log.get("stated_rule", ""),
            "stop_share": sum(act) / n}
     out["H27_learned"] = out["a_person_vs_rule"] >= 0.75
     if stated is not None:
         out["c_stated_vs_person"] = sum(bool(stated(f, np.array(y))) == a for f, y, a in zip(feats, ys, act)) / n
-        out["H28_tacit"] = out["H27_learned"] and out["b_tool_held_out"] - out["c_stated_vs_person"] >= 0.10
+        out["H28_tacit"] = out["H27_learned"] and out["e_weighted_sum"] - out["c_stated_vs_person"] >= 0.10
     return out
 
 

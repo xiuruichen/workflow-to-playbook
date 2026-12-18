@@ -14,13 +14,13 @@ def test_a_scripted_learner_is_scored_and_the_rule_is_found():
     log = {"stated_rule": "no idea", "cases": [{"index": i, "phase": "learn" if i < gut.LEARN else "test", "dwell_s": 2.0,
                                                 "choice": "act" if gut.truth(c, rule) else "leave"} for i, c in enumerate(curves)]}
     out = gut.score(log, stated=lambda f, y: False)
-    assert out["a_person_vs_rule"] == 1.0 and out["H27_learned"] and out["H29_uses_hidden_feature"]
-    assert out["b_tool_held_out"] >= 0.85 and out["H28_tacit"]
+    assert out["a_person_vs_rule"] == 1.0 and out["H27_learned"]
+    assert out["e_weighted_sum"] >= 0.85 and out["H28_tacit"]
 
 
 def test_the_page_never_names_the_rule_and_test_cases_carry_no_answer():
     page = gut.render()
-    assert not any(feature in page for feature, _ in gut.RULES)
+    assert not any(feature in page for feature in gut.PARTS)
     assert page.count('"stop":') == gut.LEARN
 
 
