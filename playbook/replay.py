@@ -59,6 +59,8 @@ def evaluate_rules(judgment: dict, features: dict[str, float], readouts: dict[st
             if cond == "always":
                 continue
             m = _COND.match(cond)
+            if m and m["f"].startswith("chart_") and m["f"] not in features:  # unknown is not "small": never guess from it
+                return {"outcome": ASK, "rule": None, "reason": f"{m['f']} comes from a chart and was not given"}
             value = features.get(m["f"], float("-inf")) if m else None
             if m is None or not ((value <= float(m["v"])) if m["op"] == "<=" else (value > float(m["v"]))):
                 ok = False

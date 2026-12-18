@@ -37,6 +37,14 @@ python -m playbook decisions [session] --dwell 3 --navigation "Next,Next run"
 
 Without these, the 8-second default finds about 38% of fast decisions and a "Next" click is read as the person acting (experiment E7 in [results.md](results.md)). Nothing infers which controls only navigate.
 
+**A chart on screen.** Say where one line chart is, in keyframe pixels, and its shape becomes four named features: plateau length, slope of the last stretch, number of spikes, and noise (`charts.py`):
+
+```bash
+python -m playbook decisions [session] --chart 422,122,1158,558
+```
+
+Limits: one coloured line on a plain background; the region is given by hand; no vision model reads the chart; `export --judgment` and `judge` do not read charts: a rule that uses a chart feature makes `judge` ask a human unless the value is passed in `--readouts`. Run `decisions --chart` before `induce`; a session logged without it has no chart features. Tested on synthetic charts only ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)).
+
 ## Fitting a rule
 
 ```bash
@@ -130,7 +138,7 @@ Tested with scripted and AI persons and under node; **not yet run with a human**
 
 ## Limits
 
-- Readouts must be text on screen (`Label: value`); charts and unlabelled numbers are not read.
+- Readouts must be text on screen (`Label: value`); unlabelled numbers are not read, and of a chart only the shape of one line in a region given by hand.
 - Local OCR can read `9,871` as `9.871` (repaired when the label's other readings are grouped or 1,000+) and drop the space in a label (`Batchsize`; merged only when names differ by underscores).
 - A pause is a rough proxy for attention.
 - Rules are depth-3 trees: one condition per regime, and about 100 observations for a rule with several. Rare factors (two examples in fifty) are missed.

@@ -1,0 +1,199 @@
+{
+ "H21": {
+  "right": 200,
+  "of": 200,
+  "met": true
+ },
+ "seeds": {
+  "500": {
+   "chart_40": 0.6666666666666666,
+   "text_40": 0.5,
+   "chart_80": 1.0,
+   "text_80": 0.625,
+   "used": [
+    "changed_batch_size",
+    "chart_slope_tail"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.4583333333333333,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "501": {
+   "chart_40": 1.0,
+   "text_40": 0.6666666666666666,
+   "chart_80": 0.9583333333333334,
+   "text_80": 0.5833333333333334,
+   "used": [
+    "changed_batch_size",
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.625,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "502": {
+   "chart_40": 0.75,
+   "text_40": 0.4166666666666667,
+   "chart_80": 1.0,
+   "text_80": 0.75,
+   "used": [
+    "changed_batch_size",
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.5,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "503": {
+   "chart_40": 1.0,
+   "text_40": 0.5833333333333334,
+   "chart_80": 0.9583333333333334,
+   "text_80": 0.5833333333333334,
+   "used": [
+    "changed_batch_size",
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.6666666666666666,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "504": {
+   "chart_40": 0.9166666666666666,
+   "text_40": 0.6666666666666666,
+   "chart_80": 0.875,
+   "text_80": 0.5833333333333334,
+   "used": [
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.5,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "505": {
+   "chart_40": 1.0,
+   "text_40": 0.4166666666666667,
+   "chart_80": 1.0,
+   "text_80": 0.6666666666666666,
+   "used": [
+    "changed_batch_size",
+    "chart_slope_tail"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.7083333333333334,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "506": {
+   "chart_40": 0.9166666666666666,
+   "text_40": 0.3333333333333333,
+   "chart_80": 0.875,
+   "text_80": 0.75,
+   "used": [
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.5833333333333334,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "507": {
+   "chart_40": 1.0,
+   "text_40": 0.5833333333333334,
+   "chart_80": 1.0,
+   "text_80": 0.5416666666666666,
+   "used": [
+    "changed_batch_size",
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.6666666666666666,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "508": {
+   "chart_40": 1.0,
+   "text_40": 0.75,
+   "chart_80": 1.0,
+   "text_80": 0.6666666666666666,
+   "used": [
+    "changed_batch_size",
+    "chart_plateau_len"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.625,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  },
+  "509": {
+   "chart_40": 1.0,
+   "text_40": 0.6666666666666666,
+   "chart_80": 1.0,
+   "text_80": 0.6666666666666666,
+   "used": [
+    "changed_batch_size",
+    "chart_slope_tail"
+   ],
+   "report_flags_chart": true,
+   "report_lists_epoch_unused": true,
+   "early_80": 0.5833333333333334,
+   "text_cell_used": [
+    "changed_batch_size",
+    "epoch"
+   ]
+  }
+ },
+ "H22": {
+  "chart_mean": 0.967,
+  "chart_worst": 0.875,
+  "text_mean": 0.642,
+  "seeds_using_plateau_feature": 10,
+  "chart_mean_40": 0.925,
+  "text_mean_40": 0.558,
+  "met": true
+ },
+ "H23": {
+  "said_against_did": 10,
+  "of": 10,
+  "met": true
+ },
+ "H24": {
+  "early_mean": 0.592,
+  "not_recovered_as_predicted": true
+ },
+ "H25": {
+  "seeds_with_chart_feature": 0,
+  "met": true
+ }
+}

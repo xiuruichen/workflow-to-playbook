@@ -57,6 +57,7 @@ Capture is the screen, input events, app and window titles, and (on Windows) the
 | Do rules about rates need help? | Yes: one-readout trees score 0.57–0.72, with ratio features 0.78–0.93; the default now tries ratios, a lookahead tree and a rule list by cross-validation and found the planted ratio on the smoke-test recording without any flag |
 | Does one round of questions help? | A little (+0.03 to +0.12 with a perfect expert). A local 4B model can run the interview: with a gated extraction it read 17 of 20 clear answers and recovered the full (small) structured gain on fresh seeds |
 | Does handing an agent the rules help? | As text, a 4B model mostly asks a human more often and helps clearly on one of three domains. As an executable tool (`python -m playbook judge`) it scores exactly what a mechanical reader of the rules scores, so the limit is now the rules fitted from 28 visits |
+| Can it use a cue the person does not say? | On synthetic charts with a scripted person: one planted cue (a flat ending) matched by a listed shape feature was found (0.97 against 0.64 with text only); one planted cue outside the list was missed |
 | Where does it break? | Compound rules at 40 visits (0.72 on the invoice domain, with or without the automatic choice), label noise, rare factors, a rule that drifts, fast continuous decisions (needs `--dwell` and `--navigation`) |
 
 Hypotheses and criteria were fixed before the runs, and results that were negative or contradicted a written prediction are reported as such: [docs/results.md](docs/results.md), [docs/evaluation-protocol.md](docs/evaluation-protocol.md).
@@ -107,7 +108,7 @@ No GPU is needed; on a laptop CPU a playbook takes minutes per request, once (re
 playbook/    the package: recorder, analyzer, decisions, induce, elicit, knowledge, pilot, benchmarks, archives
 app.py       the Streamlit UI
 scripts/     live tests (real window, real mouse), experiment runners
-tests/       about 230 tests; no model or key needed (a few need the local OCR; one needs node)
+tests/       about 270 tests; no model or key needed (a few need the local OCR; one needs node)
 docs/        the documentation above; docs/results/ holds every result file
 examples/    a generated playbook to open in a browser
 ```

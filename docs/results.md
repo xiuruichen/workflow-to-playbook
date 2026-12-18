@@ -132,6 +132,26 @@ Amendments 8-11 ([evaluation-protocol.md](evaluation-protocol.md#round-2-fixing-
 
 What did not work: the rule list as a learner (development: triage at 40 visits 0.69 against 0.65 for the tree, worse on the other cells); the ordering heuristics; the window choice. What is still open: triage-type rules at 40 visits (0.72), rare factors, drift, and everything with a real person.
 
+## A cue the person does not state (amendment 12, H21-H25)
+
+A synthetic dashboard where the planted choice depends on the shape of a loss curve, and the person's stated rule leaves the curve out. Text readouts are drawn independently of the curve. Code at tag `freeze-7`; test seeds 500-509; data in `results/chart_cues/`.
+
+| Bar | Result | Met |
+|---|---|---|
+| H21: plateau length read from pixels within 3 points on at least 95% of 200 screens | 200 of 200 | yes |
+| H22: held-out agreement at 80 visits, with chart features / text only | 0.97 (worst seed 0.88) / 0.64; a plateau feature used on 10 of 10 seeds. At 40 visits, no bar: 0.93 / 0.56 | yes |
+| H23: the report marks the chart feature "you did not mention it" and epoch as unused (word matching only: a check of the report's plumbing) | 10 of 10 seeds | yes |
+| H24: a cue outside the four features (early drop) is not recovered (below 0.75), as predicted | 0.59 | prediction held |
+| H25: no chart feature when the choice depends on text only (at most 2 of 10) | 0 of 10. The written prediction said this bar was the most likely to fail; it did not | yes |
+
+End to end on seed 500 (recorded-session format, real OCR, 80 visits): 80 of 80 outcomes and readouts read (label names compared ignoring underscores), held-out agreement 1.00, the fit used `chart_slope_tail`.
+
+H22 takes the text values from the generator, not from OCR; only the end-to-end run below reads them from screens.
+
+**What this shows and does not.** On this benchmark the tool found the one planted cue (a flat ending) that the scripted person acts on and leaves out of their stated rule, using a feature listed in advance. Spikes and noise were never planted as cues. The same author planted the cue and chose the features, the charts are clean single lines, and no person was involved. The one unlisted cue tried was missed (H24), so this is not evidence about knowledge a person *cannot* put into words.
+
+After the run: the script counted H23's seeds from the 70% fit, although the addendum says the all-80 report fit; both flags were true on all 10 seeds, so the result is the same. A review then led to changes that do not touch how the features are computed on these screens: `judge` asks a human when a chart value is missing, chart features are matched by whole words in the report, and `--chart` input is checked.
+
 ## Playbooks on four scripted scenarios
 
 Scenarios (`playbook.evaluate`, [playbooks.md](playbooks.md#evaluating-playbooks)) have one planted mistake each. The mistakes are caught by the deterministic checks, not the model.

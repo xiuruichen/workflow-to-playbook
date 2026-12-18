@@ -241,12 +241,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.dwell is not None:
             kw["dwell_min_s"] = args.dwell
         if args.chart:
-            region = tuple(int(v) for v in args.chart.split(","))
-            if len(region) != 4 or region[2] <= region[0] or region[3] <= region[1]:
-                print("--chart needs x1,y1,x2,y2 with x2 > x1 and y2 > y1.", file=sys.stderr)
+            parts = [v.strip() for v in args.chart.split(",")]
+            region = tuple(int(v) for v in parts) if len(parts) == 4 and all(v.isdecimal() for v in parts) else None
+            if region is None or region[2] - region[0] < 20 or region[3] - region[1] < 20:
+                print("--chart needs x1,y1,x2,y2 as whole pixels, at least 20 wide and 20 high.", file=sys.stderr)
                 return 1
             kw["chart_region"] = region
         found = build_decisions(session, **kw)
+        if args.chart and found and not any(d.chart for d in found):
+            print("No coloured line found in the --chart region: check the coordinates.", file=sys.stderr)
         save_decisions(found, session / "decisions.jsonl")
         for d in found:
             print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}{f'  chart {d.chart}' if d.chart else ''}  then: {d.outcome}")

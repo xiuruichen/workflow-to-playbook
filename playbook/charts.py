@@ -23,7 +23,7 @@ def trace(img: np.ndarray, region: tuple[int, int, int, int]) -> np.ndarray | No
     """The coloured line inside `region` as `POINTS` heights in 0..1, or None if there is no line to speak of."""
     x1, y1, x2, y2 = region
     crop = img[y1:y2, x1:x2]
-    if crop.size == 0:
+    if crop.shape[0] < 20 or crop.shape[1] < 20:
         return None
     mask = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[:, :, 1] >= MIN_SATURATION
     xs = np.flatnonzero(mask.any(axis=0))

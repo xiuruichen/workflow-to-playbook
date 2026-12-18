@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from playbook import charts, curve
+from playbook import charts, curve, pilot, replay
 from playbook.decisions import Decision, add_context, add_ratios, load_decisions, save_decisions
 
 
@@ -38,3 +38,16 @@ def test_chart_features_get_no_context_or_ratios_and_survive_the_log(tmp_path):
     assert not [k for k in rows[2].features if "chart_" in k and k != "chart_plateau_len"]
     save_decisions(rows, tmp_path / "d.jsonl")
     assert load_decisions(tmp_path / "d.jsonl")[1].chart == {"chart_plateau_len": 6.0}
+
+
+def test_a_chart_rule_without_the_chart_value_asks_a_human():
+    judgment = {"basis": {"observed_ranges": {}}, "rules": [{"when": ["chart_plateau_len <= 32"], "then": "none", "support": "1/1"},
+                                                           {"when": ["always"], "then": "stop", "support": "1/1"}]}
+    assert replay.evaluate_rules(judgment, {}, {})["outcome"] == replay.ASK
+    assert replay.evaluate_rules(judgment, {"chart_plateau_len": 50.0}, {})["outcome"] == "stop"
+
+
+def test_chart_features_are_matched_by_whole_words():
+    assert not pilot._mentioned("chart_plateau_len", "I check for silent failures")
+    assert not pilot._mentioned("chart_slope_tail", "I check every detail")
+    assert pilot._mentioned("chart_plateau_len", "I stop when the curve goes flat")

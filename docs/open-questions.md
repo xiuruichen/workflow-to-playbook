@@ -18,6 +18,6 @@
 
 - Local OCR can read `9,871` as `9.871`. The pool now repairs it when the label's other readings show thousands (comma-grouped, or 1,000 or more); if every reading of a label is misread there is no evidence and it stays wrong.
 - OCR can drop the space in a label (`Batchsize`). Names that differ only by underscores are merged (`decisions.unify_names`); other variants, two spellings on one screen, and category labels are not.
-- The decision log needs readouts as `Label: value` text; charts and unlabelled numbers are not read.
+- The decision log needs readouts as `Label: value` text; unlabelled numbers are not read, and of a chart only the shape of one line in a region given by hand.
 - A long recording of many checks needs `--dwell` and `--navigation`; nothing infers which controls only move to the next item (experiment E7).
 - `decisions.add_ratios` is switched on per call site (`--ratios`), not stored with the log.

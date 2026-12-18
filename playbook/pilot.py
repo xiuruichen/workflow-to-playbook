@@ -153,8 +153,15 @@ def load_log(path: Path) -> tuple[list[Decision], dict]:
     return add_context(out), raw
 
 
+# How a person might name a chart feature. Whole words: "check" is not "chart", "detail" is not "tail".
+_CHART_WORDS = {"chart_plateau_len": r"plateau\w*|flat\w*|level(?:led|s)? off", "chart_slope_tail": r"slope\w*|flat\w*|falling|decreasing|plateau\w*",
+                "chart_spikes": r"spik\w*|jumps?", "chart_noise": r"nois\w*|jitter\w*"}
+
+
 def _mentioned(feature: str, text: str) -> bool:
     """Does the person's own statement mention this feature (any word of its name)?"""
+    if feature in _CHART_WORDS:
+        return re.search(rf"\b(?:{_CHART_WORDS[feature]})\b", text, re.I) is not None
     words = [w for w in re.split(r"[=_/]", re.sub(r"^(changed|delta)_", "", feature)) if len(w) > 2]
     return any(w in text.lower() for w in words)
 

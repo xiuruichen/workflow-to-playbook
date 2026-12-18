@@ -22,7 +22,7 @@ So far the project has recovered planted rules over on-screen text: knowledge th
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
 | Observability classes | built, heuristic | checked only against planted ground truth |
-| Chart-shape cues | **planned, no code** | [evaluation-protocol.md](evaluation-protocol.md), amendment 12 (H21-H25) |
+| Chart-shape cues | built; synthetic only | 0.97 against 0.64 held-out when the choice turns on a curve's shape; the one cue tried outside the four features was missed ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)) |
 | Think-aloud audio | planned, no code | plumbing only until a person uses it |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with twelve amendments |
@@ -31,7 +31,7 @@ Nothing has been tested with a real expert. Everything so far used a scripted pe
 
 ## Next steps, in order
 
-1. **Chart-shape cues** (amendment 12): the new domain and leak gate, the pixel features, a freeze tag, then H21-H25 on seeds 500-509.
+1. **Cues nobody listed** (the H24 gap): compare a curve with the curves of earlier choices and show the person the closest pair that they decided differently, instead of relying on a fixed feature list. Needs its own pre-registration. Chart-shape features (amendment 12) are done.
 2. **Think-aloud audio:** local speech-to-text and microphone capture, stored and encrypted like the rest of a session.
 3. **Run the pilot with one real person** (about 45 minutes; [pilot-guide.md](pilot-guide.md)). Done when the four scoring questions in the guide are answered, including a no. This is the only step that can show the goal is met, and it decides what is worth building next.
 4. **A second stage with a real recorded task** (`record`, then `decisions --dwell 3 --navigation <words>`, `induce`, `elicit`, `replay`). Needs readouts that are text on screen.
@@ -73,7 +73,7 @@ The classes O1–O6 ([tacit-knowledge.md](tacit-knowledge.md#observability-class
 - Synthetic benchmarks show the plumbing works, not real-world accuracy.
 - Real people are inconsistent and drift; the noise studies show compound rules degrade quickly, and a disagreement with a poorly learned rule is weak evidence of a hidden reason.
 - A pause is a noisy proxy for attention.
-- Capture assumes `Label: value` text and needs `--dwell` and `--navigation` for long recordings.
+- Capture assumes `Label: value` text (plus one line chart per region given by hand) and needs `--dwell` and `--navigation` for long recordings.
 - A cross-session decision log is more sensitive than one recording; keep the egress guard and archive encryption, and add redaction.
 - Small local models follow exported rules worse than a mechanical reader does.
 - Seeds and criteria were fixed in advance, but some choices (the domains' base rates, which options to test) were made by the people who read the results; the protocol's amendments list them.

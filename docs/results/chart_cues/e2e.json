@@ -1,0 +1,11 @@
+{
+ "seed": 500,
+ "decisions": 80,
+ "outcomes_right": 80,
+ "readouts_right": 80,
+ "held_out": 1.0,
+ "used": [
+  "changed_batchsize",
+  "chart_slope_tail"
+ ]
+}
