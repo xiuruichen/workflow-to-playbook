@@ -184,7 +184,7 @@ So the person could say the cue once asked, and their words supplied a feature t
 
 ## A hidden rule learned by feel, run 1 (amendment 14)
 
-One participant (the owner), 80 learning and 60 test curves, median 0.8 s per answer. **H27 not met:** agreement with the hidden rule 0.48, which is chance, so H28 is not judged. The tool's held-out agreement with the participant was 0.53 and the nearest-curves vote 0.42; neither beats always answering "leave" (0.58). Its rule used the hidden feature (H29), which means nothing when the person had not learned it. Stated afterwards: "spiky means leave, wavy/sinusoidal means stop". Cause: the drawn rule turned on a difference too small to see (amendment 15). Code at commit `71c9580`.
+One participant (the owner), 80 learning and 60 test curves, median 0.8 s per answer. **H27 not met:** agreement with the hidden rule 0.48, which is chance, so H28 is not judged. The tool's held-out agreement with the participant was 0.53 and the nearest-curves vote 0.42; neither beats always answering "leave" (0.58). Its rule used the hidden feature (H29), which means nothing when the person had not learned it. Stated afterwards: "spiky means leave, wavy/sinusoidal means stop". Cause: the drawn rule turned on a difference too small to see (amendment 15). Code at commit `585312e`.
 
 ## A hidden rule learned by feel, run 2 (amendment 15)
 
