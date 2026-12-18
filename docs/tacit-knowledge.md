@@ -17,7 +17,7 @@ A playbook says what to do. Much expertise is *when*: looking at a chart for twe
              + what happened next)     tree)       the misfits)        in the agent skill) follow the rules?)
 ```
 
-**Status.** Checked on synthetic benchmarks with a scripted person, on an AI acting as the person (a [smoke test](smoke-test.md) with a real window and real clicks), and never with a human. Results: [results.md](results.md). Hypotheses, criteria and amendments: [evaluation-protocol.md](evaluation-protocol.md).
+**Status.** Checked on synthetic benchmarks with a scripted person, on an AI acting as the person (a [smoke test](smoke-test.md) with a real window and real clicks), and, with a human, only on toy tasks with the project owner. Results: [results.md](results.md). Hypotheses, criteria and amendments: [evaluation-protocol.md](evaluation-protocol.md).
 
 ## The decision log
 
@@ -133,7 +133,7 @@ It returns the outcome, the rule that fired, and whether to ask a human instead 
 - `report` gives the fitted rule, held-out accuracy, the choices it cannot explain, and the person's own statement set against the rule (which fitted features they did and did not mention, and which they mentioned that the fit ignored);
 - `elicit` interviews them about the misfits and refits.
 
-Tested with scripted and AI persons and under node; **not yet run with a human**. The success statement of the project: the person recognises the fitted rule as partly right and corrects it, and the corrected rule predicts later choices better than the first fit.
+Tested with scripted and AI persons and under node; **run with a human only by the project owner, on toy tasks**. The success statement of the project: the person recognises the fitted rule as partly right and corrects it, and the corrected rule predicts later choices better than the first fit.
 
 ## Benchmarks and test harnesses
 

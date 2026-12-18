@@ -22,6 +22,8 @@ from typing import Callable
 
 import numpy as np
 
+from .files import DataError
+
 RATE = 16000
 AUDIO = "audio.wav"
 CLOCK = "audio.json"  # where the audio sits on the session's clock
@@ -188,7 +190,10 @@ def attach(decisions: list, session_dir: Path) -> list:
     """Add the session's transcript, if there is one, to its decisions."""
     path = Path(session_dir) / TRANSCRIPT
     if path.is_file():
-        align(json.loads(path.read_text(encoding="utf-8"))["words"], decisions)
+        try:
+            align(json.loads(path.read_text(encoding="utf-8"))["words"], decisions)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise DataError(f"{path} cannot be read ({exc!r}). Run `python -m playbook transcribe` again, or delete the file.") from None
     return decisions
 
 

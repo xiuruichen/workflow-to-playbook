@@ -29,7 +29,7 @@ So far the project has recovered planted rules over on-screen text: knowledge th
 | Real-person pilot | run by the owner only, on toy tasks; no expert yet | the stated cue (bumps) was missing from the features; [results.md](results.md#first-run-with-a-person-2026-12-18-one-participant-not-blind) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with sixteen amendments |
 
-Nothing has been tested with a real expert. Everything so far used a scripted person, or an AI that wrote the rule it applied.
+Nothing has been tested with a real expert. Apart from toy runs by the project owner, everything so far used a scripted person, or an AI that wrote the rule it applied.
 
 ## Next steps, in order
 
