@@ -46,4 +46,4 @@ n = 1; the cases are synthetic; the page logs choices itself, so this does not t
 
 ## The curve theme
 
-`python -m playbook pilot make --theme curve --cases 60` shows a loss curve with each case, the only theme where the cue can be a shape. The report reads shape features from the plotted values and marks the ones the fitted rule uses that your stated rule does not mention (word matching, so check by eye). Think-aloud is not wired into this page: the log has no clock that a recording could be aligned to.
+`python -m playbook pilot make --theme curve --cases 60` shows a loss curve with each case, the only theme where the cue can be a shape. The report reads shape features from the plotted values and marks the ones the fitted rule uses that your stated rule does not mention (word matching, so check by eye). For the interview, run `pilot elicit` without `--llm`: it draws each unexplained curve beside the closest case you decided differently. Think-aloud is not wired into this page: the log has no clock that a recording could be aligned to.

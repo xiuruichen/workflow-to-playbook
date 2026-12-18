@@ -64,3 +64,23 @@ def test_the_curve_pilot_flags_a_shape_cue_the_person_did_not_mention(tmp_path):
     decisions, raw = pilot.load_log(tmp_path / "log.json")
     assert "The fit uses `chart_spikes`: **you did not mention it.**" in pilot.report(decisions, raw)
     assert pilot._mentioned("chart_fall50_at", "it dropped early") and not pilot._mentioned("chart_slope_q2", "look at the chart")
+
+
+def test_loose_words_do_not_count_as_naming_a_shape():
+    for feature, said in (("chart_max_rise", "it looks risky"), ("chart_slope_q4", "it looks risky"), ("chart_fall50_at", "I stop late epochs."),
+                          ("chart_end", "I spend time on it"), ("chart_start", "I start by looking")):
+        assert not pilot._mentioned(feature, said), feature
+
+
+def test_repeat_cases_keep_their_curve_and_the_interview_draws_it(tmp_path):
+    cases = pilot.make_cases("curve", 60, 601)
+    assert any(a["series"] == b["series"] for a, b in zip(cases, cases[1:]))
+    log = [{**c, "index": i, "dwell_s": 9.0, "choice": "act" if i % 7 == 0 else "leave"} for i, c in enumerate(cases)]
+    (tmp_path / "log.json").write_text(json.dumps({"meta": {"act": "Stop"}, "cases": log}))
+    decisions, _ = pilot.load_log(tmp_path / "log.json")
+    said: list[str] = []
+    pilot.ask_loop(decisions, tmp_path / "a.jsonl", ask=lambda _: "", say=said.append,
+                   curves={f"case{i:03d}": c["series"] for i, c in enumerate(cases)})
+    text = "\n".join(said)
+    assert "The curve of this case:" in text and "chart_rough" not in text
+    assert pilot._shape([0.1, 0.2]) == {} and pilot._shape([None] * 100) == {}

@@ -89,8 +89,11 @@ def make_cases(theme: str, n: int, seed: int) -> list[dict]:
         cases.append({"readouts": reads, "cats": cats})
     if spec.get("curve"):
         shapes = random.Random(f"pilot-shapes-{seed}")
-        for case in cases:
-            case["series"] = [round(float(v), 4) for v in blind.series(shapes)]
+        for k, case in enumerate(cases):
+            # "The same run with one value updated" keeps its curve: batch size tells a repeat from a new run.
+            same = k and case["readouts"]["Batch size"] == cases[k - 1]["readouts"]["Batch size"] and sum(
+                case["readouts"][f] != cases[k - 1]["readouts"][f] for f in ("Epoch", "GPU temp")) <= 1
+            case["series"] = cases[k - 1]["series"] if same else [round(float(v), 4) for v in blind.series(shapes)]
     return cases
 
 
@@ -150,6 +153,19 @@ def render_html(cases: list[dict], theme: str, seed: int) -> str:
     return page.replace("__CASES__", json.dumps(cases)).replace("__META__", json.dumps(meta))
 
 
+def _shape(series: list | None) -> dict[str, float]:
+    """Shape features of a logged curve; none for a missing or damaged one."""
+    if not series or len(series) < 20 or not all(isinstance(v, (int, float)) for v in series):
+        return {}
+    return charts.features(series) | blind.vocabulary(series)
+
+
+def plot(series: list, width: int = 60, height: int = 8) -> str:
+    """A curve as text, for the interview in a terminal."""
+    cols = [round(min(max(series[i * (len(series) - 1) // (width - 1)], 0.0), 1.0) * (height - 1)) for i in range(width)]
+    return "\n".join("  |" + "".join("*" if c == row else " " for c in cols) for row in range(height - 1, -1, -1)) + "\n  +" + "-" * width
+
+
 def load_log(path: Path) -> tuple[list[Decision], dict]:
     """The page's download -> decisions in the pipeline's form (one session per case, in order) and the raw log."""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -160,17 +176,19 @@ def load_log(path: Path) -> tuple[list[Decision], dict]:
         out.append(Decision(f"case{c['index']:03d}", t, t + float(c.get("dwell_s", 10.0)), "pilot",
                             {slug(k): float(v) for k, v in c["readouts"].items()}, act if c["choice"] == "act" else NONE,
                             cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()},
-                            chart=charts.features(c["series"]) | blind.vocabulary(c["series"]) if c.get("series") else {}))
+                            chart=_shape(c.get("series"))))
     return add_context(out), raw
 
 
 # How a person might name a chart feature. Whole words: "check" is not "chart", "detail" is not "tail".
 _CHART_WORDS = {"chart_plateau_len": r"plateau\w*|flat\w*|level(?:led|s)? off", "chart_slope_tail": r"slope\w*|flat\w*|falling|decreasing|plateau\w*",
                 "chart_spikes": r"spik\w*|jumps?", "chart_noise": r"nois\w*|jitter\w*",
-                # the general vocabulary (amendment 13), by name without its quarter or percentage
-                "chart_slope_q": r"slope\w*|flat\w*|falling|falls?|drop\w*|ris\w+|steep\w*", "chart_rough_q": r"rough\w*|nois\w*|jitter\w*|wobbl\w*|wiggl\w*",
-                "chart_fall": r"fall\w*|fell|drop\w*|early|late", "chart_max_rise": r"ris\w+|rose|bumps?|humps?|bounc\w*|goes up",
-                "chart_turns": r"wiggl\w*|wobbl\w*|oscillat\w*|up and down", "chart_start": r"start\w*|beginning", "chart_end": r"ends?|ending|final\w*"}
+                # the general vocabulary (amendment 13), by name without its quarter or percentage. A false "you mention
+                # it" hides the very cue the report is there to show, so these lean towards "not mentioned".
+                "chart_slope_q": r"slope\w*|flat\w*|falls?|falling|fell|drops?|dropped|dropping|rises?|rising|rose|steep\w*", "chart_rough_q": r"rough\w*|nois\w*|jitter\w*|wobbl\w*|wiggl\w*",
+                "chart_fall": r"falls?|falling|fell|drops?|dropped|dropping", "chart_max_rise": r"rises?|rising|rose|bumps?|humps?|bounc\w*|goes up",
+                "chart_turns": r"wiggl\w*|wobbl\w*|oscillat\w*|up and down", "chart_start": r"(?:starting|initial) (?:loss|point|height|value)|start of the (?:curve|loss)",
+                "chart_end": r"(?:final|ending) (?:loss|point|height|value)|end of the (?:curve|loss)"}
 
 
 def _mentioned(feature: str, text: str) -> bool:
@@ -212,7 +230,7 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
         out += ["For each: what the rule expected, what you did, and what was on screen. These are the places to explain why.", ""]
         for d, guess in odd:
             c = classify_decision(d, induce.path_features(tree, d), rule_gets_it_right=False)
-            shown = ", ".join([f"{k} = {v:g}" for k, v in d.readouts.items()] + [f"{k} = {v}" for k, v in d.cats.items()] + [f"{k} = {v:g}" for k, v in d.chart.items()])
+            shown = ", ".join([f"{k} = {v:g}" for k, v in d.readouts.items()] + [f"{k} = {v}" for k, v in d.cats.items()] + [f"{k} = {v:g}" for k, v in d.chart.items() if k in induce.features_used(tree)])
             where = d.session if len({x.session for x in decisions}) > 1 else f"at {d.t1:.0f}s"  # one long recording: say when
             heard = f' Said: "{d.said}".' if d.said else ""
             out.append(f"- {where}: you chose {d.outcome}; the rule expected {guess}. Saw: {shown}.{heard} [{c.observability}, tacit {c.tacit_score}/4]")
@@ -245,7 +263,8 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
     return "\n".join(out) + "\n"
 
 
-def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=None, strategy: str = "v0_open") -> dict:
+def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=None, strategy: str = "v0_open",
+             curves: dict[str, list] | None = None) -> dict:
     """The interview: one question per unexplained choice (as `python -m playbook elicit`, on the pilot log).
 
     The answers (verbatim, with an optional named condition and the other cases it held for) are saved to
@@ -276,6 +295,10 @@ def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=N
             if any(a.key == elicit.key(q.decision) for a in answers):
                 continue
             say(q.text())
+            if curves and q.decision.session in curves:
+                say("The curve of this case:\n" + plot(curves[q.decision.session]))
+                if q.similar and q.similar[0].session in curves:  # the closest case decided the other way
+                    say(f"A similar case where you did '{q.expected}':\n" + plot(curves[q.similar[0].session]))
             reason = ask("> ").strip()
             if not reason:
                 say("")

@@ -322,7 +322,8 @@ def main(argv: list[str] | None = None) -> int:
                     from .interview import local_chat
 
                     chat = local_chat(stack, settings)
-                result = pilot.ask_loop(decisions, args.path.with_name("pilot_answers.jsonl"), chat=chat, strategy=args.questions)
+                result = pilot.ask_loop(decisions, args.path.with_name("pilot_answers.jsonl"), chat=chat, strategy=args.questions,
+                                        curves={f"case{c['index']:03d}": c["series"] for c in raw["cases"] if c.get("series")})
             for label in ("before", "after"):
                 r = result[label]
                 print(f"\nRule {label} your answers ({r['accuracy']:.0%} of cases, {r['unexplained']} unexplained):")

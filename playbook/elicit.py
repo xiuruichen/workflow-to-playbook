@@ -45,10 +45,12 @@ class Question:
         """`with_speech=False` for anything sent to a model: recorded words are for the person's own screen only."""
         lines = [f"In {self.decision.session} (at {self.decision.t1:.0f}s) you did: {self.decision.outcome}.",
                  f"The rule fitted to your other decisions expected: {self.expected}.",
-                 f"On screen: {self.decision.features}"]
-        if self.differences:
+                 f"On screen: {dict((k, v) for k, v in self.decision.features.items() if not k.startswith('chart_'))}"
+                 + (" and a chart." if self.decision.chart else "")]
+        shown = [x for x in self.differences if not x[0].startswith("chart_")]  # the person reads the picture, not our numbers
+        if shown:
             lines.append(f"Compared with the {len(self.similar)} most similar decisions where you did '{self.expected}':")
-            lines += [f"  {f}: {a:g} here, typically {b:g} there" for f, a, b in self.differences]
+            lines += [f"  {f}: {a:g} here, typically {b:g} there" for f, a, b in shown]
         else:
             lines.append("Nothing on screen differs from the similar decisions where you did "
                          f"'{self.expected}'. What did you know that the screen does not show?")

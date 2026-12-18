@@ -25,7 +25,7 @@ So far the project has recovered planted rules over on-screen text: knowledge th
 | Chart-shape cues | built; synthetic only | 0.97 against 0.64 held-out when the choice turns on a curve's shape; the one cue tried outside the four features was missed; of five cues written blind to a wider list, two were recovered (H26) ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)) |
 | Think-aloud audio | built (plumbing) | words kept beside each decision, never used as a feature; synthetic voice only, no real microphone or person |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
-| Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with twelve amendments |
+| Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with thirteen amendments |
 
 Nothing has been tested with a real expert. Everything so far used a scripted person, or an AI that wrote the rule it applied.
 
