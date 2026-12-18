@@ -250,3 +250,17 @@ H22 planted a cue and listed the matching feature by the same hand, and H24 show
 **Bar (H26).** A cue counts as recovered if its mean held-out agreement over the test seeds is at least 0.85. The bar is that at least half of the drawn cues are recovered. The text-only mean is reported for each.
 
 **Prediction, written before any code:** the bar will not be met; fewer than half will be recovered, because a depth-3 tree over 19 chart features and 56 training visits fits noise easily and many cues combine several properties.
+
+### Amendment 14 (2026-12-18, before the code and the run): a rule the person learns by feel
+
+In the first run the participant invented a rule and could state it, so nothing tacit was possible. Here the rule is hidden and learned from feedback, the standard laboratory way to get knowledge a person uses but may not be able to state.
+
+**Task.** Curve only, no text. 80 learning cases with right/wrong shown for under a second, then 60 test cases with no feedback, then the person writes what they think the rule is. Curves from `blind.series`, pilot seed 1407; thresholds are medians over development curves of seeds 900-909. The hidden rule is drawn with `random.Random("amendment-14")` from: half of the fall happens early (`chart_fall50_at` below the threshold); the curve still ends high (`chart_end` above); the last quarter is rough (`chart_rough_q4` above); the last quarter falls slowly or not at all (`chart_slope_q4` above). The participant is not told which; they may have read this list. The feature set, including `chart_bumps` (added after run 1), is frozen.
+
+**Scoring, test-phase choices only.** (a) agreement of the person with the hidden rule; (b) held-out agreement of the tool's rule with the person, 5 blocks, each predicted from the other four (`fit_auto`); (c) agreement of the person's stated rule, turned into code by DeepSeek from the sentence and the feature definitions alone, without the choices; secondary (d) a 5-nearest-curves vote on the raw curves, same blocks, which needs no feature.
+
+- **H27, learned:** (a) at least 0.75. If not, H28 is not judged.
+- **H28, tacit:** (b) exceeds (c) by at least 0.10.
+- **H29:** the tool's rule fitted on all test choices uses the hidden rule's feature.
+
+**Predictions:** H27 is uncertain; H28 will not be met, because a one-feature rule is often worked out and stated; H29 holds if H27 does. One participant who knows the project: no general claim either way.
