@@ -308,7 +308,7 @@ def test_judge_gives_the_same_answer_as_the_mechanical_reader_and_asks_outside_t
     decider = replay.rules_decider(j)
     for i, d in enumerate(test):
         previous = ds[56 + i - 1].readouts  # the check before, as the decision log knows it
-        assert replay.judge(j, d.readouts, d.cats, previous)["outcome"] == decider(d)
+        assert replay.judge(j, d.readouts, d.cats, previous, policy="research")["outcome"] == decider(d)  # the strict default also asks when a rule is thin, unreviewed or unknown (tests/test_judge_strict.py)
     d = test[0]
     out = replay.judge(j, d.readouts)
     assert out["outcome"] in {r["then"] for r in j["rules"]} | {replay.ASK} and out["reason"]

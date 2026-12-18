@@ -33,12 +33,11 @@ from .consistency import (
     is_misread_number,
     is_near_miss,
 )
-from . import induce
-from .decisions import Decision, slug
-from .elicit import Answer, apply_answers
 from .generator import review_reasons
+from .judgment import THIN_SUPPORT, _judgment_md, build_judgment, render_agents_md  # noqa: F401  (they live in judgment.py, which needs no OpenCV; re-exported for older callers)
 from .knowledge import annotate_playbook
 from .models import InputVariable, Playbook, Step
+from .security import redact, redact_data
 
 MAX_NAME = 64  # Agent Skills frontmatter limits
 MAX_DESCRIPTION = 1024
@@ -111,42 +110,6 @@ def _copied_from(value: str, earlier: list[tuple[str, str]]) -> tuple[str, str] 
     return None
 
 
-THIN_SUPPORT = 5  # a rule backed by fewer decisions than this is a hint, not a habit
-
-
-def build_judgment(decisions: list[Decision], answers: list[Answer] | None = None, lookahead: bool | None = None) -> dict | None:
-    """What was learned about *when to do what*, from pooled decisions (see decisions.py, induce.py).
-
-    The rules are a fitted hypothesis about one person's habits, so each carries its support, the
-    value ranges seen, and the cases it could not explain. The person's own words are kept.
-    """
-    if len(decisions) < 6:
-        return None
-    answers = answers or []
-    apply_answers(decisions, answers)
-    tree = induce.fit(decisions, lookahead=lookahead)
-    odd = induce.disagreements(decisions, lookahead=lookahead)
-    used = {p for f in induce.features_used(tree) if not f.startswith(("changed_", "delta_")) for p in f.split("/")}
-    names = sorted({f for d in decisions for f in d.readouts} & used)  # a value the rules ignore can drift freely
-    train, test = induce.holdout_accuracy(decisions, lookahead=lookahead)
-    tagged = {slug(a.fact): len({a.key, *a.also}) for a in answers if a.fact}
-    return {
-        "basis": {
-            "decisions": len(decisions), "sessions": len({d.session for d in decisions}),
-            "fits_observed_decisions": round(induce.accuracy(tree, decisions), 3),
-            "accuracy_on_later_decisions": round(test, 3) if len(decisions) >= 10 else None,
-            "observed_ranges": {n: [min(d.readouts[n] for d in decisions if n in d.readouts),
-                                    max(d.readouts[n] for d in decisions if n in d.readouts)] for n in names},
-        },
-        "rules": [{"when": list(conds) or ["always"], "then": leaf.label, "support": f"{leaf.correct}/{leaf.n}",
-                   "thin_evidence": leaf.n < THIN_SUPPORT} for conds, leaf in induce.leaves(tree)],
-        "stated_by_person": [{"fact": a.fact, "reason": a.reason, "decisions_tagged": tagged.get(slug(a.fact), 0),
-                              "asked_at": a.asked_at} for a in answers if a.fact or a.reason],
-        "unexplained": [{"session": d.session, "at_s": round(d.t1, 1), "did": d.outcome, "rule_expected": guess,
-                         "saw": d.readouts} for d, guess in odd],
-    }
-
-
 def build_skill(pb: Playbook, judgment: dict | None = None) -> dict:
     pb.refresh_flags()
     annotate_playbook(pb)
@@ -188,7 +151,7 @@ def build_skill(pb: Playbook, judgment: dict | None = None) -> dict:
     for st in steps:  # a step needs the step whose value it types
         st["depends_on"] = [st["value_from"]["step"]] if st["value_from"] else []
     return {
-        "name": skill_name(pb.title),
+        "name": skill_name(redact(pb.title)),  # a slug of a title holding a secret would carry it past redact()
         "title": pb.title,
         "description": _description(pb, gated),
         "goal": pb.goal,
@@ -263,47 +226,6 @@ def _do(st: dict, number: dict[str, int]) -> str:
     return " ".join(parts)
 
 
-def _judgment_md(j: dict) -> list[str]:
-    b = j["basis"]
-    out = ["## Judgment calls", "",
-           (f"When to act, learned from {b['decisions']} of this person's decisions across {b['sessions']} recording(s), "
-            f"including the times they chose to do nothing. The rules below fit {b['fits_observed_decisions']:.0%} of those "
-            "decisions. They are a hypothesis about one person's habits, not a policy."),
-           "To apply them exactly, do not compare thresholds yourself: run `python -m playbook judge --rules skill.json "
-           "--readouts '{\"name\": value, ...}'` (add `--cats` for words on screen and `--previous` for the readouts at the previous "
-           "check). It returns the outcome, the rule that fired, and whether to ask a human instead.", ""]
-    changed = sorted({c.split()[0] for r in j["rules"] for c in r["when"] if c.startswith("changed_")})
-    if changed:
-        out += ["In the rules, `changed_x` means: the value of x differs from what it was at the previous check "
-                "(1 = changed, 0 = not). It is not shown on the current screen; compare with the earlier check "
-                "or ask.", ""]
-    words = sorted({c.split()[0] for r in j["rules"] for c in r["when"] if "=" in c.split()[0]})
-    if words:
-        out += [f"`label=word > 0.5` means the screen shows that word for that label (here: {', '.join(f'`{w}`' for w in words)}); "
-                "`label=word <= 0.5` means it shows a different word or none.", ""]
-    if any("/" in c.split()[0] for r in j["rules"] for c in r["when"]):
-        out += ["`a/b` in a condition is the on-screen value of a divided by the on-screen value of b (a rate), not a label on the screen.", ""]
-    stated = {slug(s["fact"]) for s in j["stated_by_person"] if s["fact"]}
-    for r in j["rules"]:
-        thin = " (few examples: treat as a hint)" if r["thin_evidence"] else ""
-        then = "leave it alone (take no action)" if r["then"] == "none" else r["then"]
-        hidden = sorted(f for f in stated if any(c.startswith(f + " ") for c in r["when"]))
-        ask = f" Not visible on screen: ask whether {', '.join(hidden)} applies." if hidden else ""
-        out.append(f"- If {' and '.join(f'`{c}`' for c in r['when'])}: **{then}** (seen {r['support']}){thin}.{ask}")
-    out.append("")
-    if j["stated_by_person"]:
-        out += ["What the person said about their own reasons:", ""]
-        out += [f"- {s['fact'] or 'Reason'}: \"{s['reason']}\"" for s in j["stated_by_person"]] + [""]
-    ranges = ", ".join(f"{n} {lo:g}–{hi:g}" for n, (lo, hi) in b["observed_ranges"].items())
-    out += ["**Ask a human first** when:", "",
-            f"- a value is outside what was observed ({ranges}), or the situation involves something not listed above;",
-            "- the rule that applies has few examples, or it would take an action that is hard to undo;"]
-    if j["unexplained"]:
-        out.append(f"- the situation resembles one of the {len(j['unexplained'])} decision(s) the rules could not explain: "
-                   + "; ".join(f"{u['session']} (did {u['did']}, rules expected {u['rule_expected']})" for u in j["unexplained"][:5]))
-    return out + [""]
-
-
 def render_skill_md(pb: Playbook, skill: dict | None = None) -> str:
     sk = skill or build_skill(pb)
     # JSON strings are valid YAML scalars, so the frontmatter needs no YAML library.
@@ -349,8 +271,9 @@ def render_skill_md(pb: Playbook, skill: dict | None = None) -> str:
 
 def skill_files(pb: Playbook, judgment: dict | None = None) -> dict[str, str]:
     """{filename: text}, e.g. for a download, without touching the disk."""
-    sk = build_skill(pb, judgment)
-    return {"SKILL.md": render_skill_md(pb, sk), "skill.json": json.dumps(sk, indent=2, ensure_ascii=False) + "\n"}
+    sk = redact_data(build_skill(pb, judgment))  # the strings and keys, before json.dumps: redacting serialised JSON can eat a closing quote and break the file
+    return {"SKILL.md": redact(render_skill_md(pb, sk)),
+            "skill.json": json.dumps(sk, indent=2, ensure_ascii=False) + "\n"}
 
 
 def write_skill(pb: Playbook, out_dir: Path, judgment: dict | None = None) -> Path:

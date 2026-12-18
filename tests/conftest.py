@@ -3,14 +3,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from playbook import prompts  # noqa: E402
 from playbook.config import Settings  # noqa: E402
-from playbook.keyframes import save_jpeg  # noqa: E402
 from playbook.models import Event, Keyframe, Manifest  # noqa: E402
 
 
@@ -40,6 +37,8 @@ class FakeClient:
         self.models = SimpleNamespace(list=lambda: [])
 
     def _create(self, **kw):
+        from playbook import prompts  # heavy imports stay inside the helpers, so the core tests run without the record extra
+
         self.requests.append(kw)
         # Pass 1 uses PASS1_SYSTEM or its local-model variant, which share the opening line.
         is_pass1 = kw["messages"][0]["content"].startswith(prompts.PASS1_SYSTEM.split("\n")[0])
@@ -58,6 +57,10 @@ def make_session(tmp_path: Path):
     """Build a session directory with 4 distinct keyframes at t=0,2,4,6."""
 
     def _make(source="live", events=None):
+        import numpy as np
+
+        from playbook.keyframes import save_jpeg
+
         d = tmp_path / f"session-{source}"
         (d / "keyframes").mkdir(parents=True)
         kfs = []

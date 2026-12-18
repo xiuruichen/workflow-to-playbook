@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 
 from .decisions import NONE, Decision, add_ratio_pairs, ratio_pairs
-from .rulelist import RuleList, fit_rulelist  # noqa: F401  (a rule list is accepted wherever a tree is)
+from .rulelist import RuleList, cut_text, fit_rulelist  # noqa: F401  (a rule list is accepted wherever a tree is)
 
 MAX_DEPTH = 3
 MIN_LEAF = 2
@@ -40,6 +40,7 @@ class Node:
     threshold: float | None = None
     low: "Node | None" = None  # feature <= threshold
     high: "Node | None" = None
+    cut: str = ""  # the threshold as text, with enough digits (see rulelist.cut_text)
 
     @property
     def leaf(self) -> bool:
@@ -131,6 +132,7 @@ def _build(rows: list[Decision], depth: int, max_depth: int, min_leaf: int, look
     lo_rows = [d for d in rows if d.features.get(f, float("-inf")) <= thr]
     hi_rows = [d for d in rows if d.features.get(f, float("-inf")) > thr]
     node.feature, node.threshold = f, thr
+    node.cut = cut_text(thr, max(d.features.get(f, float("-inf")) for d in lo_rows), min(d.features.get(f, float("-inf")) for d in hi_rows))
     node.low = _build(lo_rows, depth + 1, max_depth, min_leaf, lookahead)
     node.high = _build(hi_rows, depth + 1, max_depth, min_leaf, lookahead)
     return node
@@ -157,8 +159,8 @@ def leaves(tree: Node, conds: tuple[str, ...] = ()) -> list[tuple[tuple[str, ...
         return tree.leaves()
     if tree.leaf:
         return [(conds, tree)]
-    return (leaves(tree.low, (*conds, f"{tree.feature} <= {tree.threshold:g}"))
-            + leaves(tree.high, (*conds, f"{tree.feature} > {tree.threshold:g}")))
+    return (leaves(tree.low, (*conds, f"{tree.feature} <= {tree.cut or format(tree.threshold, 'g')}"))
+            + leaves(tree.high, (*conds, f"{tree.feature} > {tree.cut or format(tree.threshold, 'g')}")))
 
 
 def predict(tree: Node, d: Decision) -> str:
@@ -199,8 +201,8 @@ def rules(tree: Node, prefix: str = "") -> list[str]:
     if tree.leaf:
         return [f"{prefix or 'always'} -> {tree.label} ({tree.correct}/{tree.n})"]
     glue = f"{prefix} and " if prefix else ""
-    return (rules(tree.low, f"{glue}{tree.feature} <= {tree.threshold:g}")
-            + rules(tree.high, f"{glue}{tree.feature} > {tree.threshold:g}"))
+    return (rules(tree.low, f"{glue}{tree.feature} <= {tree.cut or format(tree.threshold, 'g')}")
+            + rules(tree.high, f"{glue}{tree.feature} > {tree.cut or format(tree.threshold, 'g')}"))
 
 
 def disagreements(decisions: list[Decision], max_depth: int = MAX_DEPTH, min_leaf: int = MIN_LEAF,
@@ -353,6 +355,12 @@ def _copies(decisions: list[Decision]) -> list[Decision]:
     return [replace(d, features=dict(d.features)) for d in decisions]
 
 
+def _without_ratios(decisions: list[Decision]) -> list[Decision]:
+    """Copies without quotient features. `fit_auto` adds the ratios itself; ones the caller added before would make the plain tree not plain, and
+    would have been chosen with the decisions to be predicted in view."""
+    return [replace(d, features={k: v for k, v in d.features.items() if "/" not in k}) for d in decisions]
+
+
 def _fit_kind(decisions: list[Decision], kind: str):
     if kind == "rulelist":
         return fit_rulelist(decisions)
@@ -408,7 +416,8 @@ class Auto:
 def fit_auto(decisions: list[Decision], margin: float = AUTO_MARGIN, menu=AUTO_MENU) -> Auto:
     """Fit the plain tree unless a more elaborate variant (ratio features, a lookahead tree, a rule list) predicts clearly
     better under blocked cross-validation on the same decisions (by `margin`). Nothing is tuned on the data to be predicted,
-    and with fewer than ten decisions only the plain tree is fitted."""
+    and with fewer than ten decisions only the plain tree is fitted. Ratio features already on the decisions are ignored."""
+    decisions = _without_ratios(decisions)
     cv = {(r, k): _cv_accuracy(decisions, r == "ratios", k) for r, k in menu}
     base = cv[menu[0]]
     best = max(menu, key=lambda m: (cv[m], -menu.index(m)))
@@ -419,3 +428,18 @@ def fit_auto(decisions: list[Decision], margin: float = AUTO_MARGIN, menu=AUTO_M
     if ratios:
         add_ratio_pairs(train, pairs)
     return Auto(_fit_kind(train, kind), ratios, kind, pairs, {f"{r}/{k}": round(v, 3) for (r, k), v in cv.items()})
+
+
+def disagreements_auto(decisions: list[Decision], auto: Auto) -> list[tuple[Decision, str]]:
+    """Leave-one-out disagreements with the same kind of model `fit_auto` chose (ratio features, lookahead or rule list), not always the plain
+    tree: a decision is unexplained only if the model that produced the rules, fitted on the others, would not predict it."""
+    out = []
+    for i, d in enumerate(decisions):
+        rest = decisions[:i] + decisions[i + 1:]
+        if not rest:
+            continue
+        model = _fit_kind(auto.prepare(rest), auto.kind)
+        guess = predict(model, auto.prepare([d])[0])
+        if guess != d.outcome:
+            out.append((d, guess))
+    return out

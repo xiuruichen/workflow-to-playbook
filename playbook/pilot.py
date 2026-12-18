@@ -27,8 +27,9 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import blind, charts, elicit, induce, speech
+from . import elicit, induce  # charts, blind and speech need numpy and OpenCV: imported where used
 from .decisions import NONE, Decision, add_context, slug
+from .files import DataError
 from .knowledge import classify_decision
 
 THEMES = {
@@ -88,6 +89,8 @@ def make_cases(theme: str, n: int, seed: int) -> list[dict]:
             cats = dict(prev["cats"])
         cases.append({"readouts": reads, "cats": cats})
     if spec.get("curve"):
+        from . import blind
+
         shapes = random.Random(f"pilot-shapes-{seed}")
         for k, case in enumerate(cases):
             # "The same run with one value updated" keeps its curve: batch size tells a repeat from a new run.
@@ -177,6 +180,8 @@ def _shape(series: list | None) -> dict[str, float]:
     """Shape features of a logged curve; none for a missing or damaged one."""
     if not series or len(series) < 20 or not all(isinstance(v, (int, float)) for v in series):
         return {}
+    from . import blind, charts
+
     return charts.features(series) | blind.vocabulary(series) | {"chart_bumps": float(bumps(series))}
 
 
@@ -188,15 +193,23 @@ def plot(series: list, width: int = 60, height: int = 8) -> str:
 
 def load_log(path: Path) -> tuple[list[Decision], dict]:
     """The page's download -> decisions in the pipeline's form (one session per case, in order) and the raw log."""
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    act = raw.get("meta", {}).get("act", "act")
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        act, cases = raw.get("meta", {}).get("act", "act"), raw["cases"]
+    except (ValueError, KeyError, AttributeError) as exc:
+        raise DataError(f"{path} is not a log the pilot page downloaded ({type(exc).__name__}: {exc}). Download it from the page again.") from None
     out = []
-    for c in raw["cases"]:
-        t = float(c["index"]) * 30.0
-        out.append(Decision(f"case{c['index']:03d}", t, t + float(c.get("dwell_s", 10.0)), "pilot",
-                            {slug(k): float(v) for k, v in c["readouts"].items()}, act if c["choice"] == "act" else NONE,
-                            cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()},
-                            chart=_shape(c.get("series"))))
+    for n, c in enumerate(cases, 1):
+        try:
+            t = float(c["index"]) * 30.0
+            out.append(Decision(f"case{c['index']:03d}", t, t + float(c.get("dwell_s", 10.0)), "pilot",
+                                {slug(k): float(v) for k, v in c["readouts"].items()}, act if c["choice"] == "act" else NONE,
+                                cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()},
+                                chart=_shape(c.get("series"))))
+        except KeyError as exc:
+            raise DataError(f"{path}: case {n} has no {exc.args[0]!r}, so the log is incomplete. Download it from the page again.") from None
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise DataError(f"{path}: case {n} cannot be read ({exc}). Download the log from the page again.") from None
     return add_context(out), raw
 
 
@@ -272,6 +285,8 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
         out += ["", "Judge for yourself: is the fitted rule partly right? What would you correct?"]
     else:
         out.append("No statement was written; add one to compare.")
+    from . import speech
+
     heard = speech.said_against_fit(decisions, induce.features_used(tree), stated)
     if heard:
         out += ["", "## What you said while deciding", ""] + heard
@@ -283,7 +298,7 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
     return "\n".join(out) + "\n"
 
 
-def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=None, strategy: str = "v0_open",
+def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=None, strategy: str = "v0_open", misfits=None,
              curves: dict[str, list] | None = None) -> dict:
     """The interview: one question per unexplained choice (as `python -m playbook elicit`, on the pilot log).
 
@@ -308,7 +323,7 @@ def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=N
         except (EOFError, KeyboardInterrupt):
             say("\nStopped; answers so far are saved.")
         return interview.effect(decisions, saved)
-    questions = elicit.build_questions(decisions)
+    questions = elicit.build_questions(decisions, misfits=misfits)
     say(f"{len(decisions)} cases; the rule cannot explain {len(questions)}. Press Enter to skip a question.\n")
     try:
         for q in questions:
@@ -323,7 +338,7 @@ def ask_loop(decisions: list[Decision], store: Path, ask=None, say=print, chat=N
             if not reason:
                 say("")
                 continue
-            fact = ask("Name the condition in a few words (optional): ").strip() or None
+            fact = elicit.ask_fact(ask, say, decisions)
             also: list[str] = []
             if fact:
                 cands = elicit.tag_candidates(q, questions)

@@ -167,7 +167,7 @@ def elicitation(built: Built, seed: int, accuracy: float = 1.0, wrong_fact: bool
     answers = simulated_expert(questions, built.hidden, random.Random(f"expert-{seed}"), accuracy, wrong_fact)
     if guard:
         answers, _ = elicit.vet(train, answers)
-    elicit.apply_answers(train, answers)
+    elicit.apply_last(train, answers)
     facts = {a.fact for a in answers if a.fact}
     for d in test:
         for fact in facts:

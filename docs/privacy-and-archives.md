@@ -1,4 +1,6 @@
-# Privacy, security and archives
+# Privacy, security and archives of the recording tools
+
+This page is about screen recordings. What playbook stores from Claude Code sessions is different: plain text files that are **not** encrypted, in one folder, which the tool never sends anywhere but whose approved rules and looked-up decisions Claude sees. See [how it works with Claude Code](claude-code.md#what-is-stored).
 
 ## What the software guarantees
 
@@ -14,7 +16,7 @@
 - If the project folder used to be in OneDrive, OneDrive keeps deleted files in its recycle bin and version history; empty those after `migrate`.
 - Back up the archive key (`python -m playbook key --export`).
 - **If you opt in to Gemini** (`PROVIDER=gemini`, `ALLOW_CLOUD=true`), screenshots are sent to Google, and on the free tier Google may use submitted data to improve its products.
-- In every mode, do not record passwords, personal data or confidential documents you do not need to. **Ctrl+Shift+P** pauses (paused time is blanked in the video and no keyframes or events are captured). `MASK_TYPED_TEXT=true` keeps typed text and field values out of the logs and prompts. Window titles and UI element names (which can contain document names or email subjects) are recorded too; `CAPTURE_WINDOW_TITLES=false` and `CAPTURE_UI_ELEMENTS=false` turn that off.
+- In every mode, do not record passwords, personal data or confidential documents you do not need to. **Ctrl+Shift+P** pauses (paused time is blanked in the video and no keyframes or events are captured). Text typed into a field that is recognised as a password field (Windows only) is masked; a password typed at a terminal prompt is not recognised. `MASK_TYPED_TEXT=true` keeps typed text and field values out of the logs and prompts. Window titles and UI element names (which can contain document names or email subjects) are recorded too; `CAPTURE_WINDOW_TITLES=false` and `CAPTURE_UI_ELEMENTS=false` turn that off.
 - The decision log stores the numbers and words that were on screen at each pause, and the pilot log stores what a person typed. Treat both as sensitive.
 
 ## Archives

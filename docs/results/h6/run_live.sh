@@ -1,6 +1,6 @@
 #!/bin/bash
 # H6: real recorder, real mouse. Sequential. Logs the exact window in which the mouse is taken over.
-cd "C:/Users/chenf/OneDrive/Desktop/tacit knowledge"
+cd "C:/Users/<user>/OneDrive/Desktop/tacit knowledge"
 for spec in "live_triage_test.py 40 1 triage" "live_dashboard_test.py 40 1 dashboard"; do
   set -- $spec
   echo "$(date '+%F %T') START $4 seed $3" >> docs/results/h6/windows.log

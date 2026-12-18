@@ -14,7 +14,7 @@ Design aim, from the literature we adapt ([related-work.md](related-work.md)): t
 
 For each choice the fitted rule cannot explain:
 1. **A question** is written by a local model from what was on screen and what happened (never the fitted rule). If it is not short, not a question, or contains a digit, a plain template is used instead.
-2. **The answer** (free text, kept verbatim) is read by the model into a short **condition** (at most five words) or none.
+2. **The answer** (free text, kept verbatim) is read by the model into a short **condition** (a phrase of at most eight words from the answer) or none.
 3. **A follow-up** asks which other offered cases the condition also held for; the numbers are read by code.
 4. The condition becomes a 0/1 feature, the rule is refitted, and the **measured effect** (how many choices are newly explained) is recorded next to the model's own 0-1 rating of the answer.
 5. It stops when nothing is left to explain, after 8 questions, or after a few answers in a row that explained nothing.

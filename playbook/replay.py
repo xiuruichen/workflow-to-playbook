@@ -21,17 +21,14 @@ set, not correctness.
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter
 from typing import Callable
 
 from .decisions import NONE, Decision, slug
 from .elicit import apply_answers
-from .skill import build_judgment
+from .judgment import _COND, ASK, build_judgment, evaluate_rules, judge, situation_features  # noqa: F401  (they live in judgment.py, which needs no OpenCV; re-exported for older callers)
 
-ASK = "ask a human"
 Decider = Callable[[Decision], str]
-_COND = re.compile(r"^(?P<f>\S+) (?P<op><=|>) (?P<v>-?[\d.e+-]+)$")
 
 
 def split(decisions: list[Decision], train_fraction: float = 0.7) -> tuple[list[Decision], list[Decision]]:
@@ -42,56 +39,6 @@ def split(decisions: list[Decision], train_fraction: float = 0.7) -> tuple[list[
 def majority_decider(train: list[Decision]) -> Decider:
     label = Counter(d.outcome for d in train).most_common(1)[0][0]
     return lambda d: label
-
-
-def evaluate_rules(judgment: dict, features: dict[str, float], readouts: dict[str, float]) -> dict:
-    """Apply the exported rules to one situation, in order: the first that matches wins. The one place this logic lives:
-    the mechanical reader below, `python -m playbook judge` and the agent arm of the H5 tests all call it.
-
-    Returns {"outcome": a label, or "ask a human", "rule": the rule that fired (or None), "reason": why}. It asks a human
-    when a value is outside the range seen (the rules were never fitted there) or no rule matches."""
-    for n, (lo, hi) in judgment["basis"]["observed_ranges"].items():
-        if n in readouts and not (lo <= readouts[n] <= hi):
-            return {"outcome": ASK, "rule": None, "reason": f"{n} = {readouts[n]:g} is outside the range seen ({lo:g} to {hi:g})"}
-    for rule in judgment["rules"]:
-        ok = True
-        for cond in rule["when"]:
-            if cond == "always":
-                continue
-            m = _COND.match(cond)
-            if m and m["f"].startswith("chart_") and m["f"] not in features:  # unknown is not "small": never guess from it
-                return {"outcome": ASK, "rule": None, "reason": f"{m['f']} comes from a chart and was not given"}
-            value = features.get(m["f"], float("-inf")) if m else None
-            if m is None or not ((value <= float(m["v"])) if m["op"] == "<=" else (value > float(m["v"]))):
-                ok = False
-                break
-        if ok:
-            return {"outcome": rule["then"], "rule": " and ".join(rule["when"]), "reason": f"matches: {' and '.join(rule['when'])} (seen {rule['support']})"}
-    return {"outcome": ASK, "rule": None, "reason": "no rule matches"}
-
-
-def situation_features(judgment: dict, readouts: dict[str, float], cats: dict[str, str] | None = None, previous: dict[str, float] | None = None) -> dict[str, float]:
-    """The features the rules talk about, from what is on screen now (and, for changed_x / delta_x, at the previous check):
-    readouts, `label=word` as 0/1, `a/b` as the quotient. Only the features the rules mention are computed beyond the readouts."""
-    feats = dict(readouts)
-    for n, v in readouts.items():
-        if previous and n in previous:
-            feats[f"changed_{n}"], feats[f"delta_{n}"] = float(v != previous[n]), v - previous[n]
-    wanted = {m["f"] for rule in judgment["rules"] for c in rule["when"] if (m := _COND.match(c))}
-    for f in wanted:
-        if "=" in f:
-            label, word = f.split("=", 1)
-            feats[f] = float((cats or {}).get(label) == word)
-        elif "/" in f:
-            a, b = f.split("/", 1)
-            if a in readouts and readouts.get(b, 0) > 0:
-                feats[f] = readouts[a] / readouts[b]
-    return feats
-
-
-def judge(judgment: dict, readouts: dict[str, float], cats: dict[str, str] | None = None, previous: dict[str, float] | None = None) -> dict:
-    """What the exported rules say about a situation. `judgment` is the "judgment" part of a skill.json."""
-    return evaluate_rules(judgment, situation_features(judgment, readouts, cats, previous), readouts)
 
 
 def rules_decider(judgment: dict) -> Decider:
@@ -177,6 +124,6 @@ def run(decisions: list[Decision], answers=None, chat=None, procedure_md: str = 
 
 
 def _judgment_text(judgment: dict) -> str:
-    from .skill import _judgment_md
+    from .judgment import _judgment_md
 
     return "\n".join(_judgment_md(judgment))

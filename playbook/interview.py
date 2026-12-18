@@ -9,7 +9,7 @@ and Zuin et al. (2025), where an agent questions people iteratively and criticis
 What is deliberately NOT left to the model, because it can be checked in code:
 * a question must be short and may not contain a digit (so it cannot state a threshold); otherwise a plain template is used;
 * the model is never given the fitted rule, only what was on screen and what happened;
-* a condition must be at most five words, and vague answers must yield none;
+* a condition must be a phrase of at most eight words from the answer (five in the first version, "v0"), and vague answers must yield none;
 * which other cases a condition held for is read from the person's reply by code, and only offered cases count;
 * the model's self-rating of an answer is recorded next to the measured effect and never overrides it.
 
@@ -168,23 +168,12 @@ def critique(question: str, answer: str, chat: Chat | None) -> float | None:
         return None
 
 
-def apply_union(decisions: list[Decision], answers: list[elicit.Answer]) -> list[Decision]:
-    """Add each named condition as a 0/1 feature. Answers naming the same condition are one claim tagged piece by
-    piece, so their tagged cases are united (`elicit.apply_answers` lets the last answer overwrite the others)."""
-    tagged: dict[str, set[str]] = {}
-    for a in answers:
-        if a.fact:
-            tagged.setdefault(slug(a.fact), set()).update({a.key, *a.also})
-    for name, keys in tagged.items():
-        for d in decisions:
-            d.features[name] = 1.0 if elicit.key(d) in keys else 0.0
-    return decisions
+apply_union = elicit.apply_answers  # answers naming the same condition are united (they once were only here)
 
 
 def unexplained(decisions: list[Decision], answers: list[elicit.Answer]) -> int:
     """How many decisions the rule still cannot explain (leave-one-out) once the answers are applied, on copies."""
-    copy = [Decision(**{**d.__dict__, "features": dict(d.features)}) for d in decisions]
-    apply_union(copy, answers)
+    copy = apply_union(elicit.copies(decisions), answers)
     return len(induce.disagreements(copy))
 
 
@@ -226,15 +215,7 @@ def evaluate_answer(turn: Turn, rubric: dict | None = None) -> dict:
     return out
 
 
-def effect(decisions: list[Decision], answers: list[elicit.Answer]) -> dict:
-    """What the answers changed, as `elicit.effect` reports it, but with answers naming one condition united."""
-    def snapshot(ds):
-        tree = induce.fit(ds)
-        return {"rule": induce.rules(tree), "accuracy": induce.accuracy(tree, ds), "unexplained": len(induce.disagreements(ds))}
-
-    before = snapshot(decisions)
-    apply_union(decisions, answers)
-    return {"before": before, "after": snapshot(decisions), "facts": sorted({slug(a.fact) for a in answers if a.fact})}
+effect = elicit.effect
 
 
 def local_chat(stack, settings) -> Chat:

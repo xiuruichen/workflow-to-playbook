@@ -18,6 +18,7 @@ from __future__ import annotations
 import ctypes
 import math
 import queue
+import re
 import sys
 import threading
 import time
@@ -118,6 +119,7 @@ SPECIAL_ENDS_BURST = {"enter", "tab", "esc"}
 # Presses of these keys in quick succession collapse into one event ("pressed down ×6").
 REPEATABLE_KEYS = {"up", "down", "left", "right", "page_up", "page_down", "home", "end", "delete", "backspace", "tab"}
 REPEAT_WINDOW_S = 1.0
+_PASSWORD_NAME = re.compile(r"pass(word|wd|code|phrase)", re.I)  # fields whose typed text is masked, besides controls that say they hold a password
 FOCUS_SETTLE_S = 0.5  # a newly focused window must stay focused this long (skips Alt+Tab cycling)
 IGNORED_KEYS = {"caps_lock", "num_lock", "scroll_lock"}  # state toggles, not actions
 MODIFIERS = {"ctrl", "ctrl_l", "ctrl_r", "alt", "alt_l", "alt_r", "alt_gr", "cmd", "cmd_l", "cmd_r", "shift", "shift_l", "shift_r"}
@@ -624,15 +626,13 @@ class Recorder:
         if not self._burst:
             return
         text = "".join(self._burst)
-        if self.s.mask_typed_text:
-            text = "•" * len(text)
         self._burst = []
         start = _resolve(self._burst_element)
         end = _resolve(self._inspector.focused()) if self._inspector else None
         field_el = end or start
         value = (end or start).value if (end or start) else None
-        if self.s.mask_typed_text or (field_el and "password" in field_el.name.lower()):
-            value = None  # never record field contents when typing is masked or looks like a password
+        if self.s.mask_typed_text or any(el and (el.password or _PASSWORD_NAME.search(el.name)) for el in (start, end)):
+            text, value = "•" * len(text), None  # neither the keys nor the field's contents (the video still shows what the screen showed)
         self._add_event(
             Event(t=round(self._burst_t, 2), kind="type", text=text, element=field_el.label() if field_el else None,
                   element_value=value),

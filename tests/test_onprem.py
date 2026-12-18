@@ -138,11 +138,14 @@ def test_clicked_element_and_typed_field_are_recorded(rec):
     assert typed.element == 'Edit "To"' and typed.element_value == "jon.doe@example.com"
 
 
-def test_password_field_values_are_never_recorded(rec):
-    pw = Element("Edit", "Password", value="hunter2")
+@pytest.mark.parametrize("name", ["Password", "Passphrase", "Enter passcode"])
+def test_password_field_values_are_never_recorded(rec, name):
+    pw = Element("Edit", name, value="hunter2")
     feed(rec, [_Raw(1.0 + i * 0.05, "key", key=c, element=pw if i == 0 else None) for i, c in enumerate("hunter2")]
          + [_Raw(2.0, "key", key="enter")], now=2.1)
-    assert rec.events[0].element_value is None
+    typed = rec.events[0]
+    assert typed.element_value is None and typed.text == "•" * 7
+    assert "hunter2" not in typed.describe()  # what the model is told
 
 
 # ---------------------------------------------------------------------- OCR

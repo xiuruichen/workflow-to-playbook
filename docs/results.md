@@ -1,6 +1,6 @@
 # Results
 
-Everything below was produced with a scripted person, an AI acting as the person, or synthetic recordings. **No real expert has been tested.** Hypotheses H1–H7, criteria and seeds were written before the runs ([evaluation-protocol.md](evaluation-protocol.md), with seven dated amendments); every number links to a file in [`results/`](results/README.md), which also gives the command that reproduces it. Predictions that turned out wrong are said so.
+Everything below was produced with a scripted person, an AI acting as the person, or synthetic recordings. **No real expert has been tested.** Hypotheses H1–H7, criteria and seeds were written before the runs ([evaluation-protocol.md](evaluation-protocol.md), with eleven dated amendments); every number links to a file in [`results/`](results/README.md), which also gives the command that reproduces it. Predictions that turned out wrong are said so.
 
 ## The decision work at a glance
 
@@ -189,6 +189,12 @@ One participant (the owner), 80 learning and 60 test curves, median 0.8 s per an
 ## A hidden rule learned by feel, run 2 (amendment 15)
 
 Same participant, visible rule: stop if the curve starts above 0.506 of the plot height. 80 learning and 60 test curves, median 0.6 s per answer. Agreement with the hidden rule 1.00 (**H27 met**). The tool's held-out agreement with the participant 1.00 and it split on `chart_start` (**H29 met**); nearest-curves vote 0.98. Stated afterwards: "if the graph at any point reaches above 50% mark of the height of the box, STOP; otherwise, LEAVE", which is the hidden rule in other words. **H28 not met**, as predicted: there is no gap between what was done and what was said. DeepSeek returned nothing when asked to code the sentence, so it was coded as `y.max() > 0.5` (deviation). The tool recovered a rule learned from feedback; the rule was explicit by the end, so this is not tacit knowledge.
+
+## A hidden rule weighing two properties, run 3 (amendment 16)
+
+Same participant: stop when a combination of high start and early fall is above its median. 200 learning and 80 test curves. Agreement with the hidden rule 0.91 (**H27 met**). Held-out agreement with the participant: weighted sum 0.96, tree 0.94, nearest curves 0.90. Stated afterwards: "at any point reaching above 50% mark stop; otherwise leave", coded as `y.max() > 0.5`, agreement 0.93. **H28 not met** (gap 0.04, bar 0.10). **H29 not met:** the tree used the start only.
+
+**The design did not force the two properties to be combined.** The participant's one-property rule agrees with the hidden rule on 71 of 80 test curves (0.89), so a short sentence was nearly enough. No check of the best single property was made before the run; it should have been. Of the 6 test choices where the stated rule differs from what the participant did, 4 follow the hidden rule, which is too few to mean anything.
 
 ## Think-aloud plumbing
 

@@ -198,8 +198,7 @@ def test_low_power_keeps_full_consolidation_for_cloud_models(settings, make_sess
 
 def test_consolidation_that_overflows_the_context_retries_text_only(settings, make_session):
     """Live finding: on a small context window the steps plus two screenshots were 58 tokens too many."""
-    from types import SimpleNamespace
-
+    import httpx2
     import openai
 
     lean = {"title": "Look up a city population", "steps": [
@@ -210,7 +209,8 @@ def test_consolidation_that_overflows_the_context_retries_text_only(settings, ma
     def create(**kw):
         content = kw["messages"][-1]["content"]
         if isinstance(content, list) and content[0]["text"].startswith("Recording length") and len(content) > 1:
-            resp = SimpleNamespace(status_code=400, headers={}, request=None)
+            # A real response: openai 3.63+ reads response.request.headers, .history and .next_request when it builds the error.
+            resp = httpx2.Response(400, request=httpx2.Request("POST", "http://localhost:8080/v1/chat/completions"))
             raise openai.BadRequestError("request (8250 tokens) exceeds the available context size (8192 tokens)", response=resp, body=None)
         return real(**kw)
 

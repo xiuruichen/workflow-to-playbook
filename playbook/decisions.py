@@ -21,12 +21,14 @@ import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-from . import charts, speech
+from .files import DataError, write_text
 from .frames import DWELL_MIN_S, compile_frames
 from .models import Event, Manifest
-from .ocr import SessionOCR
+
+if TYPE_CHECKING:  # ocr.py needs OpenCV and numpy; only reading a recording does, not judging
+    from .ocr import SessionOCR
 
 NONE = "none"
 READOUT = re.compile(r"([A-Za-z][A-Za-z ./_%-]{1,30}?)\s*[:=]\s*(-?\d[\d,]*(?:\.\d+)?)")
@@ -129,7 +131,10 @@ def build_decisions(session_dir: Path, ocr: SessionOCR | None = None, labeler: L
     """
     session_dir = Path(session_dir)
     m = Manifest.load(session_dir)
-    ocr = ocr if ocr is not None else SessionOCR(session_dir)
+    if ocr is None:
+        from .ocr import SessionOCR
+
+        ocr = SessionOCR(session_dir)
     by_id = {k.id: k for k in m.keyframes}
     out: list[Decision] = []
     for fr in compile_frames(m, dwell_min_s):
@@ -150,10 +155,16 @@ def build_decisions(session_dir: Path, ocr: SessionOCR | None = None, labeler: L
         lines = [b.text for b in ocr.boxes(seen.path)]
         readouts, raw = parse_readouts_raw(lines)
         cats = {k: v for k, v in parse_categories(lines).items() if k not in readouts}
-        chart = charts.read(ocr._image(seen.path), chart_region) if chart_region else {}
+        chart = {}
+        if chart_region:
+            from . import charts
+
+            chart = charts.read(ocr._image(seen.path), chart_region)
         out.append(Decision(m.session_id, round(fr.t0, 3), round(fr.t1, 3), fr.window, readouts, outcome, seen.path, cats=cats,
                             raw=raw, chart=chart))
     ocr.save()
+    from . import speech
+
     return speech.attach(out, session_dir)
 
 
@@ -265,7 +276,7 @@ def add_ratio_pairs(decisions: list[Decision], pairs: list[tuple[str, str]]) -> 
 
 
 def save_decisions(decisions: list[Decision], path: Path) -> None:
-    path.write_text("".join(json.dumps(d.to_dict(), ensure_ascii=False) + "\n" for d in decisions), encoding="utf-8")
+    write_text(path, "".join(json.dumps(d.to_dict(), ensure_ascii=False) + "\n" for d in decisions))
 
 
 def load_decisions(path: Path) -> list[Decision]:
@@ -315,6 +326,9 @@ def pool(session_dirs: list[Path], **kw) -> list[Decision]:
     for s in sorted(session_dirs, key=lambda p: Path(p).stem):
         if has_saved(s):
             d = _load_saved(s)
+        elif Path(s).suffix == ".pbx":
+            raise DataError(f"{Path(s).name} is an archive without saved decisions, or it cannot be opened with the key on this computer. "
+                            f"Run `playbook restore {Path(s).stem}`, then `playbook decisions {Path(s).stem}`.")
         else:
             d = build_decisions(Path(s), **kw)
             save_decisions(d, Path(s) / "decisions.jsonl")

@@ -84,7 +84,7 @@ def evaluator_decider(chat, skill_md: str, options: list[str], judgment: dict, p
         words = {k: str(v).lower() for k, v in got.items() if k in cats}
         stats["readouts_total"] += len(set(d.readouts) & set(nums))  # only the readouts the rules need
         stats["readouts_right"] += sum(readouts.get(k) == v for k, v in d.readouts.items() if k in nums)
-        tool = replay.judge(judgment, readouts, words, previous.get(id(d)))
+        tool = replay.judge(judgment, readouts, words, previous.get(id(d)), policy="research")  # the convention the published numbers used
         msgs = [{"role": "system", "content": "You act for a person using the skill below. The judge tool has applied the skill's rules to the screen; "
                  "follow its answer exactly, and choose to ask a human whenever it says so.\n\n" + skill_md},
                 {"role": "user", "content": f"{screen}\nThe judge tool returned: {json.dumps(tool)}\nOptions: {', '.join(choices)}. ('{NONE}' means take no action.) Reply as JSON: {{\"choice\": ...}}"}]

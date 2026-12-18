@@ -9,3 +9,6 @@ sample*.mp4
 labels.csv
 *.pbx
 *.pbx.tmp
+*.egg-info/
+build/
+dist/

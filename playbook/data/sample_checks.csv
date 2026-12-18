@@ -1,0 +1,101 @@
+run,time,action,spikes,batch_size,loss,simulated
+sample-01,1000,Stop run,3,128,3.55,yes
+sample-01,1100,Stop run,3,128,3.37,yes
+sample-01,1200,Stop run,2,128,3.31,yes
+sample-01,1300,Stop run,3,128,3.2,yes
+sample-01,1400,none,0,256,3.08,yes
+sample-01,1500,none,2,128,3.07,yes
+sample-01,1600,Stop run,3,128,2.89,yes
+sample-01,1700,Stop run,2,128,2.76,yes
+sample-01,1800,none,1,128,2.72,yes
+sample-01,1900,Stop run,2,128,2.64,yes
+sample-02,2000,none,1,256,3.17,yes
+sample-02,2100,none,1,256,3.1,yes
+sample-02,2200,none,2,512,2.92,yes
+sample-02,2300,none,1,512,2.76,yes
+sample-02,2400,Stop run,3,512,2.57,yes
+sample-02,2500,none,1,1024,2.38,yes
+sample-02,2600,none,1,512,2.37,yes
+sample-02,2700,none,1,256,2.14,yes
+sample-02,2800,none,0,256,1.86,yes
+sample-02,2900,none,1,512,1.83,yes
+sample-03,3000,Stop run,2,256,3.21,yes
+sample-03,3100,none,0,256,3.1,yes
+sample-03,3200,none,1,256,2.84,yes
+sample-03,3300,Stop run,3,256,2.81,yes
+sample-03,3400,Stop run,2,256,2.62,yes
+sample-03,3500,none,1,256,2.55,yes
+sample-03,3600,none,1,256,2.25,yes
+sample-03,3700,Stop run,2,256,2.21,yes
+sample-03,3800,Stop run,2,256,1.93,yes
+sample-03,3900,none,3,256,1.76,yes
+sample-04,4000,none,1,256,3.11,yes
+sample-04,4100,none,1,256,3.02,yes
+sample-04,4200,none,2,256,2.91,yes
+sample-04,4300,none,1,256,2.69,yes
+sample-04,4400,none,0,256,2.62,yes
+sample-04,4500,none,1,256,2.58,yes
+sample-04,4600,Stop run,3,256,2.45,yes
+sample-04,4700,Stop run,3,256,2.26,yes
+sample-04,4800,none,0,512,2.1,yes
+sample-04,4900,none,0,512,2.04,yes
+sample-05,5000,none,1,512,2.9,yes
+sample-05,5100,none,1,512,2.64,yes
+sample-05,5200,none,0,512,2.47,yes
+sample-05,5300,none,2,1024,2.22,yes
+sample-05,5400,Stop run,2,1024,1.93,yes
+sample-05,5500,Stop run,2,1024,1.7,yes
+sample-05,5600,Stop run,3,1024,1.44,yes
+sample-05,5700,none,0,1024,1.4,yes
+sample-05,5800,none,0,1024,1.25,yes
+sample-05,5900,none,1,1024,1.23,yes
+sample-06,6000,none,1,512,3.1,yes
+sample-06,6100,none,1,512,2.92,yes
+sample-06,6200,Stop run,2,512,2.77,yes
+sample-06,6300,none,0,256,2.53,yes
+sample-06,6400,none,3,256,2.29,yes
+sample-06,6500,none,0,256,2.03,yes
+sample-06,6600,none,1,256,1.87,yes
+sample-06,6700,none,0,256,1.87,yes
+sample-06,6800,none,3,512,1.58,yes
+sample-06,6900,none,1,512,1.48,yes
+sample-07,7000,none,0,512,3.3,yes
+sample-07,7100,none,0,512,3.26,yes
+sample-07,7200,none,0,512,3.09,yes
+sample-07,7300,Stop run,2,512,2.93,yes
+sample-07,7400,Stop run,2,512,2.91,yes
+sample-07,7500,Stop run,1,512,2.63,yes
+sample-07,7600,none,3,1024,2.45,yes
+sample-07,7700,none,3,512,2.35,yes
+sample-07,7800,Stop run,2,512,2.32,yes
+sample-07,7900,none,1,512,2.06,yes
+sample-08,8000,none,0,128,3.56,yes
+sample-08,8100,none,0,256,3.33,yes
+sample-08,8200,none,0,128,3.28,yes
+sample-08,8300,none,3,256,3.08,yes
+sample-08,8400,none,0,256,2.84,yes
+sample-08,8500,none,0,256,2.62,yes
+sample-08,8600,none,1,256,2.6,yes
+sample-08,8700,none,0,256,2.53,yes
+sample-08,8800,none,1,256,2.31,yes
+sample-08,8900,none,1,256,2.2,yes
+sample-09,9000,Stop run,3,512,2.96,yes
+sample-09,9100,none,1,512,2.79,yes
+sample-09,9200,none,1,512,2.74,yes
+sample-09,9300,none,2,1024,2.59,yes
+sample-09,9400,none,0,1024,2.34,yes
+sample-09,9500,none,3,512,2.06,yes
+sample-09,9600,Stop run,3,512,1.85,yes
+sample-09,9700,Stop run,3,512,1.56,yes
+sample-09,9800,none,0,512,1.32,yes
+sample-09,9900,none,1,1024,1.06,yes
+sample-10,10000,Stop run,3,512,3.46,yes
+sample-10,10100,Stop run,2,512,3.31,yes
+sample-10,10200,Stop run,3,512,3.09,yes
+sample-10,10300,none,2,1024,2.88,yes
+sample-10,10400,none,0,1024,2.81,yes
+sample-10,10500,none,3,512,2.55,yes
+sample-10,10600,none,1,512,2.45,yes
+sample-10,10700,none,0,1024,2.2,yes
+sample-10,10800,none,0,1024,2.0,yes
+sample-10,10900,none,0,1024,1.86,yes

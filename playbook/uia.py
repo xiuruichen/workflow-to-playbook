@@ -33,6 +33,7 @@ class Element:
     control: str  # e.g. "Button", "Edit", "MenuItem"
     name: str
     value: str | None = None
+    password: bool = False  # the control says it holds a password, whatever its name is
 
     def label(self) -> str:
         name = self.name.replace('"', "'")[:80]
@@ -66,14 +67,18 @@ class Inspector:
         name = (el.CurrentName or "").strip()
         value = None
         try:
+            secret = bool(el.CurrentIsPassword)
+        except Exception:
+            secret = False
+        try:
             pattern = el.GetCurrentPattern(_VALUE_PATTERN_ID)
             if pattern:
                 value = pattern.QueryInterface(self._mod.IUIAutomationValuePattern).CurrentValue
         except Exception:
             value = None
-        if not name and not value and control in _GENERIC:
+        if not name and not value and not secret and control in _GENERIC:
             return None  # too generic to help
-        return Element(control, name[:120], str(value)[:300] if value else None)
+        return Element(control, name[:120], str(value)[:300] if value and not secret else None, secret)
 
     def _submit(self, fn) -> Future | None:
         if not self.enabled:
