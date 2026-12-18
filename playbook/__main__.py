@@ -106,7 +106,9 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument("--runtime", choices=["auto", "ollama", "llama"],
                     help="local server: llama (llama.cpp, faster on a CPU), ollama, or auto (default: LOCAL_RUNTIME)")
     sub.add_parser("run", help="record, then analyze and write the playbook")
-    sub.add_parser("record", help="record a session only")
+    rc = sub.add_parser("record", help="record a session only")
+    for sp in (sub.choices["run"], rc):
+        sp.add_argument("--audio", action="store_true", help="think aloud: also record the microphone, to be transcribed on this machine")
     imp = sub.add_parser("import", help="create a playbook from an existing video file")
     imp.add_argument("video", type=Path)
     imp.add_argument("--no-analyze", action="store_true", help="only extract keyframes")
@@ -118,6 +120,10 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument("--out", type=Path, help="output folder (default: <session>/skill)")
     ex.add_argument("--judgment", nargs="*", metavar="SESSION",
                     help="also say when to act, learned from the decisions of these sessions (none listed: every session with decisions)")
+    tr = sub.add_parser("transcribe", help="turn a session's recorded speech into words, on this machine, and add them to its decisions")
+    tr.add_argument("session", nargs="?", default="latest", help="session id, path, or 'latest'")
+    tr.add_argument("--model", default="base", help="faster-whisper model: tiny, base (default), small, medium, or a folder")
+    tr.add_argument("--download", action="store_true", help="allow fetching the model once from Hugging Face (no audio is sent)")
     sub.add_parser("list", help="list recorded sessions")
     cp = sub.add_parser("compact", help="compress + encrypt sessions into .pbx archives")
     cp.add_argument("session", nargs="?", help="session id or path")
@@ -194,7 +200,15 @@ def main(argv: list[str] | None = None) -> int:
                 if why := preflight(settings):
                     print(why, file=sys.stderr)
                     return 1
-        session = record_session(settings)
+        if args.audio:
+            settings = settings.model_copy(update={"capture_audio": True})
+        from .speech import SpeechError
+
+        try:
+            session = record_session(settings)
+        except SpeechError as exc:
+            print(exc, file=sys.stderr)
+            return 1
         print(f"Session saved: {session}")
         return _analyze_and_render(session) if args.cmd == "run" else 0
     if args.cmd == "import":
@@ -233,6 +247,21 @@ def main(argv: list[str] | None = None) -> int:
         if open_steps := [s for s in pb.review_steps if s.review != "wrong"]:
             print(f"  {len(open_steps)} step(s) still need human review; the skill asks a human to confirm them first.")
         return 0
+    if args.cmd == "transcribe":
+        from .decisions import load_decisions, save_decisions
+        from .speech import SpeechError, attach, transcribe
+
+        session = resolve_session(args.session, settings)
+        try:
+            words = transcribe(session, args.model, args.download)
+        except SpeechError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        log = session / "decisions.jsonl"
+        if log.is_file():
+            save_decisions(attach(load_decisions(log), session), log)
+        print(f"{len(words)} word(s) written to {session / 'transcript.json'}" + ("; decisions updated." if log.is_file() else "."))
+        return 0
     if args.cmd == "decisions":
         from .decisions import build_decisions, save_decisions
 
@@ -252,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
             print("No coloured line found in the --chart region: check the coordinates.", file=sys.stderr)
         save_decisions(found, session / "decisions.jsonl")
         for d in found:
-            print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}{f'  chart {d.chart}' if d.chart else ''}  then: {d.outcome}")
+            print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}{f'  chart {d.chart}' if d.chart else ''}  then: {d.outcome}" + (f'  said: "{d.said}"' if d.said else ""))
         print(f"{len(found)} decision(s) written to {session / 'decisions.jsonl'}")
         return 0
     if args.cmd == "judge":
@@ -344,7 +373,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(odd)} decision(s) the rule can't explain. Ask the person why:")
         for d, guess in odd:
             c = classify_decision(d, induce.path_features(tree, d), rule_gets_it_right=False)
-            print(f"  {d.session} @ {d.t1:.0f}s  did: {d.outcome}; rule expected: {guess}; saw {d.readouts}  [{c.observability}, tacit {c.tacit_score}/4]")
+            print(f"  {d.session} @ {d.t1:.0f}s  did: {d.outcome}; rule expected: {guess}; saw {d.readouts}{f'  chart {d.chart}' if d.chart else ''}  [{c.observability}, tacit {c.tacit_score}/4]")
+            if d.said:
+                print(f'      said: "{d.said}"')
+        from .speech import said_against_fit
+
+        for line in said_against_fit(decisions, induce.features_used(tree)):
+            print(line)
         return 0
     if args.cmd == "elicit":
         from . import elicit

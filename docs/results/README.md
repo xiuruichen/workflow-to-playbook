@@ -22,6 +22,7 @@ All commands run from the project root with the project's `.venv`. Seeds and com
 | Round 2: executable judgment for the agent (H19) | `fix_agent.md`, `fix_agent/results.jsonl` | `python scripts/run_fix_agent.py`, then `--summarize` | 11-15 | tag `freeze-6b` |
 | Round 2: thousands separators (H20) | `fix_capture.md`, `fix_capture_seed100.md` | `python scripts/run_fix_capture.py [seed count]` | 11 (post hoc: 100) | tag `freeze-6a` |
 | A cue the person does not state (amendment 12, H21-H25) | `chart_cues/dev.json`, `test.json`, `e2e.json` | `python scripts/run_chart_cues.py dev`, `test`, `e2e` | dev 600-619; test 500-509; e2e 500 | tag `freeze-7` |
+| Think-aloud plumbing check (amendment 12) | `chart_cues/speech_check.json` | `python scripts/check_speech.py --download` (Windows) | none (fixed sentences) | branch `chart-cues` |
 | Triage capture on a development seed | `dev/triage_capture_seed100.json` | `python -m playbook.dashboard --domain triage --visits 40 --seed 100` | 100 | development only |
 
 Development seeds (0 and 100-119) were used to build and tune; no claim rests on them. `docs/evaluation-protocol.md` holds the hypotheses, criteria, amendments and the list of deviations.

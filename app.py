@@ -161,7 +161,11 @@ with tab_capture:
             if rec is None:
                 if st.button("⏺ Start recording", type="primary"):
                     rec = Recorder(settings)
-                    rec.start()
+                    try:
+                        rec.start()
+                    except RuntimeError as exc:  # includes a missing microphone or speech dependency
+                        st.error(str(exc))
+                        return
                     ss.rec = rec
                     st.rerun(scope="fragment")
                 return

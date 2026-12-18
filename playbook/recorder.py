@@ -156,6 +156,7 @@ class Recorder:
         self._raw: queue.Queue[_Raw] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._listeners: list = []
+        self._mic = None  # think-aloud, only when capture_audio is on
         self._t0 = 0.0
         self._mods: set[str] = set()
         self._press: _Raw | None = None
@@ -175,15 +176,29 @@ class Recorder:
         if self.s.capture_ui_elements:
             self._inspector = Inspector()
             self._inspector.warm_up()
-        self._start_listeners()
-        self.running = True
-        self._thread = threading.Thread(target=self._capture_loop, name="capture", daemon=True)
-        self._thread.start()
+        if self.s.capture_audio:  # before anything else starts, so a missing microphone fails cleanly
+            from .speech import Mic
+
+            self._mic = Mic(self.session_dir, self._now)
+            self._mic.start()
+            self.on_status("Microphone on: what you say is recorded (Ctrl+Shift+P pauses it too).")
+        try:
+            self._start_listeners()
+            self.running = True
+            self._thread = threading.Thread(target=self._capture_loop, name="capture", daemon=True)
+            self._thread.start()
+        except BaseException:  # never leave the microphone or the input hooks running behind a failed start
+            self.running = False
+            self._close_mic()
+            for lst in self._listeners:
+                lst.stop()
+            raise
         self.on_status(f"Recording to {self.session_dir}")
         return self.session_dir
 
     def stop(self) -> Path:
         self._stop.set()
+        self._close_mic()
         if self._thread:
             self._thread.join(timeout=30)
         if self._inspector:
@@ -211,6 +226,8 @@ class Recorder:
 
     def toggle_pause(self) -> None:
         self.paused = not self.paused
+        if self._mic:
+            self._mic.paused = self.paused
         self.on_status("Paused" if self.paused else "Resumed")
 
     def wait(self) -> None:
@@ -285,6 +302,17 @@ class Recorder:
         except Exception as exc:  # surface errors to stop()
             self.error = f"Recording failed: {exc!r}"
             self._stop.set()
+        finally:
+            self._close_mic()  # the stop hotkey or a failure ends the sound too, not only stop()
+
+    def _close_mic(self) -> None:
+        mic = self._mic
+        if mic is None:
+            return
+        try:
+            mic.stop()
+        except Exception as exc:  # e.g. the device was unplugged; the screen recording is still saved
+            self.on_status(f"Microphone did not close cleanly: {exc}")
 
     def _reset_capture_state(self) -> None:
         self._ring: deque[tuple[float, np.ndarray]] = deque(maxlen=int(self.s.capture_fps * 3) + 2)
@@ -649,6 +677,9 @@ def import_video(video: Path, settings: Settings | None = None, progress: Callab
         events=[],
     ).save(session_dir)
     (session_dir / "events.jsonl").write_text("", encoding="utf-8")
+    from .speech import AUDIO, extract_audio
+
+    extract_audio(dest, session_dir / AUDIO)  # narrated recordings can be transcribed; silent ones have none
     return session_dir
 
 

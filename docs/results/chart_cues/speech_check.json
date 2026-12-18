@@ -1,0 +1,14 @@
+{
+ "model": "base",
+ "windows_right": 6,
+ "of": 6,
+ "met": true,
+ "heard": [
+  "the loss curve has gone completely flat.",
+  "this batch size was just changed.",
+  "the temperature looks too high.",
+  "i will stop this run now.",
+  "there is a strange spike in the middle. let",
+  "me leave it alone and wait."
+ ]
+}

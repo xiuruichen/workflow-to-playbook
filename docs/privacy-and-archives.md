@@ -49,3 +49,11 @@ Measured on a real 3-minute session (70 keyframes):
 | **total** | **17.8 MB** | **4.5 MB (4.0× smaller)**; 26 s to pack, 4.7 s to restore |
 
 Restored keyframes are PNG while a session is in use (exact pixels, larger than the original JPEGs). Archived videos are AV1, which current browsers play; `ARCHIVE_VIDEO=original` avoids re-encoding for older players.
+
+## Recorded speech (think-aloud)
+
+- The microphone is off unless you start with `record --audio`. A voice identifies a person: ask before recording anyone else.
+- `audio.wav` and `transcript.json` stay in the session folder and are encrypted with the rest of it when the session is archived. Transcript words are also copied into `decisions.jsonl`.
+- Pausing (Ctrl+Shift+P) records silence.
+- Transcription runs on this machine. The speech model is fetched from Hugging Face only by `transcribe --download`; no audio is sent.
+- Importing a video extracts its sound track to `audio.wav`, if it has one.

@@ -107,3 +107,12 @@ The first reproduces the [example playbook](../examples/city-population-lookup/p
 - Live capture beats imported video, because clicks and typed text are known exactly.
 - One task per recording, 1–10 minutes. For the decision tools, see the note on long recordings of many checks in [tacit-knowledge.md](tacit-knowledge.md).
 - Do not record passwords or confidential documents you don't need to; pause with Ctrl+Shift+P, and use `MASK_TYPED_TEXT=true` to keep typed text out of the logs.
+
+## Think-aloud (optional)
+
+```bash
+pip install -r requirements-audio.txt
+python -m playbook record --audio
+```
+
+Nobody has tested a real microphone with it yet.

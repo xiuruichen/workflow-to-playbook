@@ -152,6 +152,10 @@ H22 takes the text values from the generator, not from OCR; only the end-to-end 
 
 After the run: the script counted H23's seeds from the 70% fit, although the addendum says the all-80 report fit; both flags were true on all 10 seeds, so the result is the same. A review then led to changes that do not touch how the features are computed on these screens: `judge` asks a human when a chart value is missing, chart features are matched by whole words in the report, and `--chart` input is checked.
 
+## Think-aloud plumbing
+
+A plumbing check, written down before it ran (amendment 12): six sentences from the Windows speech synthesiser, one in each of six 12-second decision windows, transcribed by the `base` model on the CPU and assigned to windows. Result: the key word landed in its own window and no other for 6 of 6 (bar: 5). One word, the first of the sixth sentence ("let"), was given an early time and landed in the window before. `scripts/check_speech.py`, data in `results/chart_cues/speech_check.json`. This says nothing about a person's speech, a real microphone, or whether thinking aloud helps.
+
 ## Playbooks on four scripted scenarios
 
 Scenarios (`playbook.evaluate`, [playbooks.md](playbooks.md#evaluating-playbooks)) have one planted mistake each. The mistakes are caught by the deterministic checks, not the model.

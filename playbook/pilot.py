@@ -27,7 +27,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import elicit, induce
+from . import elicit, induce, speech
 from .decisions import NONE, Decision, add_context, slug
 from .knowledge import classify_decision
 
@@ -197,7 +197,8 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
             c = classify_decision(d, induce.path_features(tree, d), rule_gets_it_right=False)
             shown = ", ".join([f"{k} = {v:g}" for k, v in d.readouts.items()] + [f"{k} = {v}" for k, v in d.cats.items()] + [f"{k} = {v:g}" for k, v in d.chart.items()])
             where = d.session if len({x.session for x in decisions}) > 1 else f"at {d.t1:.0f}s"  # one long recording: say when
-            out.append(f"- {where}: you chose {d.outcome}; the rule expected {guess}. Saw: {shown}. [{c.observability}, tacit {c.tacit_score}/4]")
+            heard = f' Said: "{d.said}".' if d.said else ""
+            out.append(f"- {where}: you chose {d.outcome}; the rule expected {guess}. Saw: {shown}.{heard} [{c.observability}, tacit {c.tacit_score}/4]")
         common = induce.shared_conditions([d for d, _ in odd], prepared)
         if common:
             out += ["", "What these choices have in common (a hint at a factor too rare for the rule to learn; check it with the person):", ""]
@@ -216,6 +217,9 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
         out += ["", "Judge for yourself: is the fitted rule partly right? What would you correct?"]
     else:
         out.append("No statement was written; add one to compare.")
+    heard = speech.said_against_fit(decisions, induce.features_used(tree), stated)
+    if heard:
+        out += ["", "## What you said while deciding", ""] + heard
     reasons = [(d.session, c.get("reason")) for d, c in zip(decisions, raw.get("cases", [])) if c.get("reason")]
     if reasons:
         out += ["", "## Reasons you wrote while deciding", ""] + [f"- {s}: {r}" for s, r in reasons]

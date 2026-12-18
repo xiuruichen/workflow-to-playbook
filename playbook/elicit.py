@@ -41,7 +41,8 @@ class Question:
     similar: list[Decision]  # nearest decisions where the person did what the rule expected
     differences: list[tuple[str, float, float]]  # (feature, this value, median over `similar`)
 
-    def text(self) -> str:
+    def text(self, with_speech: bool = True) -> str:
+        """`with_speech=False` for anything sent to a model: recorded words are for the person's own screen only."""
         lines = [f"In {self.decision.session} (at {self.decision.t1:.0f}s) you did: {self.decision.outcome}.",
                  f"The rule fitted to your other decisions expected: {self.expected}.",
                  f"On screen: {self.decision.features}"]
@@ -51,6 +52,8 @@ class Question:
         else:
             lines.append("Nothing on screen differs from the similar decisions where you did "
                          f"'{self.expected}'. What did you know that the screen does not show?")
+        if with_speech and self.decision.said:
+            lines.append(f"At that moment you said: \"{self.decision.said}\"")
         lines.append("Why did you do this one differently?")
         return "\n".join(lines)
 

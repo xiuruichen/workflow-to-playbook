@@ -85,6 +85,7 @@ class Settings(BaseSettings):
     capture_window_titles: bool = True  # record the focused app/window title with each event (Windows)
     capture_ui_elements: bool = True  # record the UI element clicked / typed into (Windows UI Automation)
     monitor: int = 1  # mss monitor index (1 = primary)
+    capture_audio: bool = False  # think-aloud: also record the microphone (see speech.py)
 
     # --- Storage ---
     data_dir: Path = Field(default_factory=default_data_dir)

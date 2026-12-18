@@ -29,6 +29,7 @@ Every setting has a default; `.env` (copy `.env.example`) is optional. Environme
 | `CAPTURE_FPS` | `5` | recording frame rate |
 | `HEARTBEAT_S` | `10` | idle keyframe interval |
 | `CHANGE_THRESHOLD` | `0.02` | fraction of changed pixels that counts as a visual change |
+| `CAPTURE_AUDIO` | `false` | also record the microphone (think-aloud); `record --audio` sets it for one run |
 | `MONITOR` | `1` | which monitor to record (1 = primary) |
 | `MASK_TYPED_TEXT` | `false` | replace typed text with • (privacy) |
 

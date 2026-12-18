@@ -45,6 +45,17 @@ python -m playbook decisions [session] --chart 422,122,1158,558
 
 Limits: one coloured line on a plain background; the region is given by hand; no vision model reads the chart; `export --judgment` and `judge` do not read charts: a rule that uses a chart feature makes `judge` ask a human unless the value is passed in `--readouts`. Run `decisions --chart` before `induce`; a session logged without it has no chart features. Tested on synthetic charts only ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)).
 
+**Think-aloud.** `record --audio` turns the microphone on while a session records; it is off otherwise, and a pause records silence. `transcribe` turns the audio into words on this machine; `--download` fetches the speech model the first time. A word is kept with the pause its middle falls in, or with the latest pause that ended at most 2 seconds earlier. Words are evidence to read, never a feature of the rule, because people say what they are about to do. `induce` shows what was said at each choice the rule cannot explain, and for each feature the rule uses whether it was ever mentioned (words are matched literally). An imported video with sound can be transcribed the same way.
+
+```bash
+python -m playbook record --audio
+python -m playbook transcribe [session] --download   # --download the first time only
+python -m playbook decisions [session]
+python -m playbook induce
+```
+
+Checked only with a Windows synthetic voice ([results.md](results.md#think-aloud-plumbing)); never with a real microphone or person.
+
 ## Fitting a rule
 
 ```bash

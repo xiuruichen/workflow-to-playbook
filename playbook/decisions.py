@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import charts
+from . import charts, speech
 from .frames import DWELL_MIN_S, compile_frames
 from .models import Event, Manifest
 from .ocr import SessionOCR
@@ -50,6 +50,7 @@ class Decision:
     cats: dict[str, str] = field(default_factory=dict)  # words on screen: {"vendor": "new"}; become 0/1 features
     raw: dict[str, str] = field(default_factory=dict)  # each readout as OCR wrote it, to repair misread separators
     chart: dict[str, float] = field(default_factory=dict)  # named features of a chart on screen (see charts.py)
+    said: str = ""  # what was said during the pause (speech.py): evidence to read, never a feature
 
     @property
     def dwell_s(self) -> float:
@@ -153,7 +154,7 @@ def build_decisions(session_dir: Path, ocr: SessionOCR | None = None, labeler: L
         out.append(Decision(m.session_id, round(fr.t0, 3), round(fr.t1, 3), fr.window, readouts, outcome, seen.path, cats=cats,
                             raw=raw, chart=chart))
     ocr.save()
-    return out
+    return speech.attach(out, session_dir)
 
 
 _THOUSANDS_AS_DECIMAL = re.compile(r"^[1-9]\d{0,2}\.\d{3}$")  # "9.871": three decimals after a one to three digit integer

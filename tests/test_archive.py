@@ -221,3 +221,13 @@ def test_decision_log_survives_archiving_and_is_read_without_restoring(settings,
     (d,) = pool([res.archive])
     assert (d.session, d.readouts, d.outcome) == (session.name, {"spikes": 2.0}, "none")
     assert not session.exists(), "reading the log must not restore the session"
+
+
+def test_recorded_speech_is_encrypted_and_comes_back_identical(settings, session, key):
+    (session / "audio.wav").write_bytes(b"RIFF" + bytes(range(256)) * 400)
+    (session / "transcript.json").write_text('{"words": [{"t0": 0, "t1": 1, "w": "confidential-remark"}]}', encoding="utf-8")
+    before = snapshot(session)
+    res = archive.compact(session, settings, key, video="original")
+    assert b"confidential-remark" not in res.archive.read_bytes() and not session.exists()
+    after = snapshot(archive.restore(res.archive, settings=settings, key=key))
+    assert after["audio.wav"] == before["audio.wav"] and after["transcript.json"] == before["transcript.json"]

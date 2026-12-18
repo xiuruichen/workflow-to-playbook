@@ -83,7 +83,7 @@ def fallback_question(q: elicit.Question) -> str:
 def make_question(q: elicit.Question, chat: Chat | None, strategy: str = DEFAULT_STRATEGY) -> tuple[str, bool]:
     """(question, written_by_model). The model's question is used only if it is short, a question and has no digit."""
     if strategy == "template":  # the fixed question of elicit.py, as a baseline for comparing question wording
-        return q.text(), False
+        return q.text(with_speech=False), False
     if chat is None:
         return fallback_question(q), False
     out = _call(chat, QUESTION_SYSTEM + " " + STRATEGIES[strategy]["instruction"], describe(q), QUESTION_FORMAT)

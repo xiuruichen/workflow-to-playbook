@@ -23,7 +23,7 @@ So far the project has recovered planted rules over on-screen text: knowledge th
 | Agent export with judgment | built; rules callable as a tool (`judge`) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
 | Observability classes | built, heuristic | checked only against planted ground truth |
 | Chart-shape cues | built; synthetic only | 0.97 against 0.64 held-out when the choice turns on a curve's shape; the one cue tried outside the four features was missed ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)) |
-| Think-aloud audio | planned, no code | plumbing only until a person uses it |
+| Think-aloud audio | built (plumbing) | words kept beside each decision, never used as a feature; synthetic voice only, no real microphone or person |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with twelve amendments |
 
@@ -32,7 +32,7 @@ Nothing has been tested with a real expert. Everything so far used a scripted pe
 ## Next steps, in order
 
 1. **Cues nobody listed** (the H24 gap): compare a curve with the curves of earlier choices and show the person the closest pair that they decided differently, instead of relying on a fixed feature list. Needs its own pre-registration. Chart-shape features (amendment 12) are done.
-2. **Think-aloud audio:** local speech-to-text and microphone capture, stored and encrypted like the rest of a session.
+2. **Try think-aloud with a real microphone and a person** (with the pilot below). Plumbing is built.
 3. **Run the pilot with one real person** (about 45 minutes; [pilot-guide.md](pilot-guide.md)). Done when the four scoring questions in the guide are answered, including a no. This is the only step that can show the goal is met, and it decides what is worth building next.
 4. **A second stage with a real recorded task** (`record`, then `decisions --dwell 3 --navigation <words>`, `induce`, `elicit`, `replay`). Needs readouts that are text on screen.
 5. **A human-labelled set for H7**: which steps a reviewer calls "reason not visible", to check the observability classes against people rather than planted truth.
