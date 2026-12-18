@@ -17,17 +17,22 @@ from . import induce, pilot
 from .blind import series
 from .decisions import NONE, Decision
 
-LEARN, TEST, SEED = 80, 60, 1407
-RULES = (("chart_fall50_at", "<"), ("chart_end", ">"), ("chart_rough_q4", ">"), ("chart_slope_q4", ">"))
+LEARN, TEST, SEED = 80, 60, 1508
+# Only features that differ visibly between curves (amendment 15; the first run drew one that did not).
+RULES = (("chart_fall50_at", "<"), ("chart_start", ">"), ("chart_slope_q4", ">"))
 
 
-def hidden_rule() -> tuple[str, str, float]:
-    feature, op = random.Random("amendment-14").choice(RULES)
+def _dev(feature: str) -> list[float]:
     dev = []
     for seed in range(900, 910):
         rng = random.Random(f"gut-{seed}")
         dev += [pilot._shape(list(series(rng)))[feature] for _ in range(40)]
-    return feature, op, float(np.median(dev))
+    return dev
+
+
+def hidden_rule() -> tuple[str, str, float]:
+    feature, op = random.Random("amendment-15").choice(RULES)
+    return feature, op, float(np.median(_dev(feature)))
 
 
 def truth(curve: list, rule: tuple[str, str, float]) -> bool:
@@ -37,8 +42,16 @@ def truth(curve: list, rule: tuple[str, str, float]) -> bool:
 
 
 def curves() -> list[list[float]]:
+    """Curves that are clearly on one side: the closest quarter to the threshold is left out."""
+    feature, _, cut = hidden_rule()
+    margin = float(np.quantile(np.abs(np.array(_dev(feature)) - cut), 0.25))
     rng = random.Random(f"gut-{SEED}")
-    return [[round(float(v), 4) for v in series(rng)] for _ in range(LEARN + TEST)]
+    out: list[list[float]] = []
+    while len(out) < LEARN + TEST:
+        curve = [round(float(v), 4) for v in series(rng)]
+        if abs(pilot._shape(curve)[feature] - cut) >= margin:
+            out.append(curve)
+    return out
 
 
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Gut call</title><style>

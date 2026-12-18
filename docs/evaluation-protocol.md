@@ -264,3 +264,7 @@ In the first run the participant invented a rule and could state it, so nothing 
 - **H29:** the tool's rule fitted on all test choices uses the hidden rule's feature.
 
 **Predictions:** H27 is uncertain; H28 will not be met, because a one-feature rule is often worked out and stated; H29 holds if H27 does. One participant who knows the project: no general claim either way.
+
+### Amendment 15 (2026-12-18, after run 1 of amendment 14 and before its rerun): a rule that can be seen
+
+Run 1 drew "the curve ends above 0.081 of the plot height". Most curves end at the generator's floor of 0.08, so the classes differed by less than a line width: the design was at fault and H27 failed. Changes: the candidates are `chart_fall50_at` below, `chart_start` above and `chart_slope_q4` above their development medians; the draw uses `random.Random("amendment-15")`; the quarter of curves closest to the threshold is left out; pilot seed 1508. Bars H27-H29 are unchanged. The same participant repeats the task, now knowing the format.
