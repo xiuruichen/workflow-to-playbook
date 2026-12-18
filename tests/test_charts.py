@@ -84,3 +84,12 @@ def test_repeat_cases_keep_their_curve_and_the_interview_draws_it(tmp_path):
     text = "\n".join(said)
     assert "The curve of this case:" in text and "chart_rough" not in text
     assert pilot._shape([0.1, 0.2]) == {} and pilot._shape([None] * 100) == {}
+
+
+def test_bumps_of_any_width_are_counted():
+    y = np.full(100, 0.3)
+    y[20] += 0.1
+    y[50:70] += 0.1 * np.sin(np.linspace(0, np.pi, 20))
+    y[80] += 0.02
+    assert pilot.bumps(list(y)) == 2
+    assert pilot._mentioned("chart_bumps", "less than 2 bumps of any sort")

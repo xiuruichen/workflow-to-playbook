@@ -170,6 +170,18 @@ A different model (DeepSeek) wrote twelve yes/no shape cues from a plain descrip
 
 `results/blind_cues/prompt.txt` is the request and `raw_reply.txt` the answer as received. A first request returned nothing and was sent again with "Keep your thinking short" added; no output was discarded. Text values come from the generator and chart features from rendered screens, as in H22.
 
+## First run with a person (2026-12-18, one participant, not blind)
+
+The project owner did 45 cases of `pilot make --theme curve`. They knew the tool looks for shape cues, so this shows the loop working with a person and supports no general claim. The log is not in the repository.
+
+- Stated rule after the cases: stop when there are fewer than two spikes. Asked what a spike is: any bump, a local maximum of any width.
+- The first fit used noise and roughness and no spike count: the features counted only one-sample spikes. It agreed with 11 of the last 14 choices.
+- **Post hoc:** counting bumps that stand at least 0.05 of the plot height, the stated rule alone agrees with 38 of 45 choices (12 of the last 14). The threshold was picked after seeing the data (0.04 gives 37; 0.015 to 0.03 give 28 to 33).
+- With that count added as `chart_bumps`, the refitted rule splits on it first. It still predicts 11 of the last 14, and its other splits on noise and roughness are probably chance.
+- The same curve got the same choice all 5 times it repeated.
+
+So the person could say the cue once asked, and their words supplied a feature the fixed list lacked. That is a result for asking, not evidence about knowledge a person cannot put into words.
+
 ## Think-aloud plumbing
 
 A plumbing check, written down before it ran (amendment 12): six sentences from the Windows speech synthesiser, one in each of six 12-second decision windows, transcribed by the `base` model on the CPU and assigned to windows. Result: the key word landed in its own window and no other for 6 of 6 (bar: 5). One word, the first of the sixth sentence ("let"), was given an early time and landed in the window before. `scripts/check_speech.py`, data in `results/chart_cues/speech_check.json`. This says nothing about a person's speech, a real microphone, or whether thinking aloud helps.

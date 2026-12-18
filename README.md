@@ -4,7 +4,7 @@
 
 **Record an expert at work and recover not only *what* they did, but *when* they act, when they deliberately don't, and *why*:** step-by-step playbooks, readable decision rules, and an interview about what the rules cannot explain. Runs on your own machine; nothing is uploaded.
 
-> **Status: a research prototype.** Every result so far comes from scripted people, synthetic recordings, and an AI acting as the person (including one end-to-end test on a real window with real clicks). It has **not yet been tried with a human expert**; that pilot is built and ready ([docs/pilot-guide.md](docs/pilot-guide.md)). Repository `workflow-to-playbook`, Python package `playbook`: the playbook generator was the first layer, and the project has grown beyond it.
+> **Status: a research prototype.** Every result so far comes from scripted people, synthetic recordings, and an AI acting as the person (including one end-to-end test on a real window with real clicks). It has been tried **once, by its owner, on a toy task** ([results](docs/results.md#first-run-with-a-person-2026-12-18-one-participant-not-blind)), and **not yet with a human expert**; that pilot is built and ready ([docs/pilot-guide.md](docs/pilot-guide.md)). Repository `workflow-to-playbook`, Python package `playbook`: the playbook generator was the first layer, and the project has grown beyond it.
 
 ## The problem
 

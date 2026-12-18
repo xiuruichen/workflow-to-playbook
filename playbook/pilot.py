@@ -153,11 +153,31 @@ def render_html(cases: list[dict], theme: str, seed: int) -> str:
     return page.replace("__CASES__", json.dumps(cases)).replace("__META__", json.dumps(meta))
 
 
+BUMP = 0.05  # how far above its surroundings a local maximum must stand to be seen, in plot heights
+
+
+def bumps(series: list, prominence: float = BUMP) -> int:
+    """Local maxima of any width that stand out: a person's "bump", sharp or broad (added after the first pilot)."""
+    n = 0
+    for i in range(1, len(series) - 1):
+        if not series[i - 1] < series[i] >= series[i + 1]:
+            continue
+        lows = []
+        for step in (-1, 1):
+            j, low = i, series[i]
+            while 0 <= j + step < len(series) and series[j + step] <= series[i]:
+                j += step
+                low = min(low, series[j])
+            lows.append(low)
+        n += series[i] - max(lows) > prominence
+    return n
+
+
 def _shape(series: list | None) -> dict[str, float]:
     """Shape features of a logged curve; none for a missing or damaged one."""
     if not series or len(series) < 20 or not all(isinstance(v, (int, float)) for v in series):
         return {}
-    return charts.features(series) | blind.vocabulary(series)
+    return charts.features(series) | blind.vocabulary(series) | {"chart_bumps": float(bumps(series))}
 
 
 def plot(series: list, width: int = 60, height: int = 8) -> str:
@@ -182,7 +202,7 @@ def load_log(path: Path) -> tuple[list[Decision], dict]:
 
 # How a person might name a chart feature. Whole words: "check" is not "chart", "detail" is not "tail".
 _CHART_WORDS = {"chart_plateau_len": r"plateau\w*|flat\w*|level(?:led|s)? off", "chart_slope_tail": r"slope\w*|flat\w*|falling|decreasing|plateau\w*",
-                "chart_spikes": r"spik\w*|jumps?", "chart_noise": r"nois\w*|jitter\w*",
+                "chart_spikes": r"spik\w*|jumps?", "chart_bumps": r"bumps?|peaks?|maxim\w*|humps?|spik\w*", "chart_noise": r"nois\w*|jitter\w*",
                 # the general vocabulary (amendment 13), by name without its quarter or percentage. A false "you mention
                 # it" hides the very cue the report is there to show, so these lean towards "not mentioned".
                 "chart_slope_q": r"slope\w*|flat\w*|falls?|falling|fell|drops?|dropped|dropping|rises?|rising|rose|steep\w*", "chart_rough_q": r"rough\w*|nois\w*|jitter\w*|wobbl\w*|wiggl\w*",
