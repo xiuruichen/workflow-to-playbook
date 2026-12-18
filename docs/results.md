@@ -186,6 +186,10 @@ So the person could say the cue once asked, and their words supplied a feature t
 
 One participant (the owner), 80 learning and 60 test curves, median 0.8 s per answer. **H27 not met:** agreement with the hidden rule 0.48, which is chance, so H28 is not judged. The tool's held-out agreement with the participant was 0.53 and the nearest-curves vote 0.42; neither beats always answering "leave" (0.58). Its rule used the hidden feature (H29), which means nothing when the person had not learned it. Stated afterwards: "spiky means leave, wavy/sinusoidal means stop". Cause: the drawn rule turned on a difference too small to see (amendment 15). Code at commit `71c9580`.
 
+## A hidden rule learned by feel, run 2 (amendment 15)
+
+Same participant, visible rule: stop if the curve starts above 0.506 of the plot height. 80 learning and 60 test curves, median 0.6 s per answer. Agreement with the hidden rule 1.00 (**H27 met**). The tool's held-out agreement with the participant 1.00 and it split on `chart_start` (**H29 met**); nearest-curves vote 0.98. Stated afterwards: "if the graph at any point reaches above 50% mark of the height of the box, STOP; otherwise, LEAVE", which is the hidden rule in other words. **H28 not met**, as predicted: there is no gap between what was done and what was said. DeepSeek returned nothing when asked to code the sentence, so it was coded as `y.max() > 0.5` (deviation). The tool recovered a rule learned from feedback; the rule was explicit by the end, so this is not tacit knowledge.
+
 ## Think-aloud plumbing
 
 A plumbing check, written down before it ran (amendment 12): six sentences from the Windows speech synthesiser, one in each of six 12-second decision windows, transcribed by the `base` model on the CPU and assigned to windows. Result: the key word landed in its own window and no other for 6 of 6 (bar: 5). One word, the first of the sixth sentence ("let"), was given an early time and landed in the window before. `scripts/check_speech.py`, data in `results/chart_cues/speech_check.json`. This says nothing about a person's speech, a real microphone, or whether thinking aloud helps.
