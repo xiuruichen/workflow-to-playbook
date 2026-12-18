@@ -166,6 +166,10 @@ A different model (DeepSeek) wrote twelve yes/no shape cues from a plain descrip
 
 **H26 is not met: 2 of 5 (bar: half), as predicted.** A fixed list of features covers some cues nobody listed and misses others; "stalls in the middle" gains almost nothing over text. Five cues from one model on synthetic curves is a small sample. The first test run was stopped by the machine for low memory and restarted with unchanged code.
 
+**Exploratory, after H26, on development seeds 700-719 only.** All fifteen features vary (none constant or missing). For the three missed cues, the best single feature correlates with the cue at |r| 0.33 (stalls in the middle), 0.52 (wiggles; the best is the spike count, and `chart_turns` is not among the top three) and 0.58 (more spread out later). The first two look like gaps in the vocabulary: nothing measures a local stall, and `chart_turns` (0.02 threshold on a 9-point median) barely responds to small wobbles. The two recovered cues had 0.68 and 0.81.
+
+`results/blind_cues/prompt.txt` is the request and `raw_reply.txt` the answer as received. A first request returned nothing and was sent again with "Keep your thinking short" added; no output was discarded. Text values come from the generator and chart features from rendered screens, as in H22.
+
 ## Think-aloud plumbing
 
 A plumbing check, written down before it ran (amendment 12): six sentences from the Windows speech synthesiser, one in each of six 12-second decision windows, transcribed by the `base` model on the CPU and assigned to windows. Result: the key word landed in its own window and no other for 6 of 6 (bar: 5). One word, the first of the sixth sentence ("let"), was given an early time and landed in the window before. `scripts/check_speech.py`, data in `results/chart_cues/speech_check.json`. This says nothing about a person's speech, a real microphone, or whether thinking aloud helps.

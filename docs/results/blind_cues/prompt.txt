@@ -1,0 +1,5 @@
+An ML engineer watches a training loss curve and decides whether to stop the run. The curve is given as y: a numpy array of 100 heights between 0 and 1, left to right in time. Curves are made of a few stretches that fall (slowly or fast), stay flat, or sometimes rise; some wobble periodically, some have one smooth bump, all have a little noise, and a few have one or two single-sample spikes.
+
+Write twelve different yes/no visual cues that an experienced person might act on by eye, without ever writing them down. Make them varied and realistic; several may combine two properties of the shape. Each must be true for a fair share of curves (roughly 30% to 70%). Keep your thinking short.
+
+Output only one Python code block with exactly twelve functions named cue01 to cue12. Each takes y and returns a bool, has a one-line docstring saying the cue in plain words, and uses only np (numpy, already imported). No imports, no other statements.

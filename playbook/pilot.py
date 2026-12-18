@@ -27,7 +27,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import elicit, induce, speech
+from . import blind, charts, elicit, induce, speech
 from .decisions import NONE, Decision, add_context, slug
 from .knowledge import classify_decision
 
@@ -44,6 +44,10 @@ THEMES = {
                "fields": [("Hours open", "range", 1, 72), ("Severity", "choice", [1, 2, 3, 4, 5], None),
                           ("Earlier contacts", "range", 0, 6)],
                "cats": [("Tier", ["standard", "gold"])]},
+    # The only theme with a picture: the cue may be in the curve's shape, which the person need not put into words.
+    "curve": {"title": "Loss curve check", "item": "run", "act": "Stop the run", "leave": "Leave it running", "curve": True,
+              "fields": [("Epoch", "range", 10, 50), ("Batch size", "double", 256, 0.3), ("GPU temp", "range", 60, 85)],
+              "cats": []},
 }
 REPEAT = 0.3  # chance that the next case is the previous item again with one value updated
 
@@ -83,6 +87,10 @@ def make_cases(theme: str, n: int, seed: int) -> list[dict]:
             reads[name] = rng.choices(a, weights=b)[0] if kind == "choice" and b else (rng.choice(a) if kind == "choice" else rng.randrange(a, b + 1))
             cats = dict(prev["cats"])
         cases.append({"readouts": reads, "cats": cats})
+    if spec.get("curve"):
+        shapes = random.Random(f"pilot-shapes-{seed}")
+        for case in cases:
+            case["series"] = [round(float(v), 4) for v in blind.series(shapes)]
     return cases
 
 
@@ -116,9 +124,11 @@ const $=id=>document.getElementById(id);
 function show(){const c=CASES[i];$("count").textContent=(i+1)+" of "+CASES.length;
  $("rows").innerHTML=Object.entries(c.readouts).map(([k,v])=>'<div class="row">'+k+': '+v+'</div>').join("")+
   Object.entries(c.cats).map(([k,v])=>'<div class="row">'+k+': '+v[0].toUpperCase()+v.slice(1)+'</div>').join("");
+ if(c.series){const pts=c.series.map((v,x)=>(x*6+3)+","+(303-v*300).toFixed(1)).join(" ");
+  $("rows").insertAdjacentHTML("beforeend",'<svg viewBox="0 0 600 306" width="100%" role="img" aria-label="loss curve" style="border:1px solid var(--line)"><polyline fill="none" stroke="var(--act)" stroke-width="2" points="'+pts+'"/></svg>');}
  $("why").value="";shown=performance.now();}
 function choose(a){if($("case").hidden)return;const c=CASES[i];
- log.push({index:i,readouts:c.readouts,cats:c.cats,choice:a?"act":"leave",dwell_s:(performance.now()-shown)/1000,reason:$("why").value.trim()});
+ log.push({index:i,readouts:c.readouts,cats:c.cats,series:c.series,choice:a?"act":"leave",dwell_s:(performance.now()-shown)/1000,reason:$("why").value.trim()});
  i++;if(i>=CASES.length){$("case").hidden=true;$("end").hidden=false;}else show();}
 $("start").onclick=()=>{$("intro").hidden=true;$("case").hidden=false;show();};
 $("act").onclick=()=>choose(true);$("leave").onclick=()=>choose(false);
@@ -149,19 +159,25 @@ def load_log(path: Path) -> tuple[list[Decision], dict]:
         t = float(c["index"]) * 30.0
         out.append(Decision(f"case{c['index']:03d}", t, t + float(c.get("dwell_s", 10.0)), "pilot",
                             {slug(k): float(v) for k, v in c["readouts"].items()}, act if c["choice"] == "act" else NONE,
-                            cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()}))
+                            cats={slug(k): str(v).lower() for k, v in c.get("cats", {}).items()},
+                            chart=charts.features(c["series"]) | blind.vocabulary(c["series"]) if c.get("series") else {}))
     return add_context(out), raw
 
 
 # How a person might name a chart feature. Whole words: "check" is not "chart", "detail" is not "tail".
 _CHART_WORDS = {"chart_plateau_len": r"plateau\w*|flat\w*|level(?:led|s)? off", "chart_slope_tail": r"slope\w*|flat\w*|falling|decreasing|plateau\w*",
-                "chart_spikes": r"spik\w*|jumps?", "chart_noise": r"nois\w*|jitter\w*"}
+                "chart_spikes": r"spik\w*|jumps?", "chart_noise": r"nois\w*|jitter\w*",
+                # the general vocabulary (amendment 13), by name without its quarter or percentage
+                "chart_slope_q": r"slope\w*|flat\w*|falling|falls?|drop\w*|ris\w+|steep\w*", "chart_rough_q": r"rough\w*|nois\w*|jitter\w*|wobbl\w*|wiggl\w*",
+                "chart_fall": r"fall\w*|fell|drop\w*|early|late", "chart_max_rise": r"ris\w+|rose|bumps?|humps?|bounc\w*|goes up",
+                "chart_turns": r"wiggl\w*|wobbl\w*|oscillat\w*|up and down", "chart_start": r"start\w*|beginning", "chart_end": r"ends?|ending|final\w*"}
 
 
 def _mentioned(feature: str, text: str) -> bool:
     """Does the person's own statement mention this feature (any word of its name)?"""
-    if feature in _CHART_WORDS:
-        return re.search(rf"\b(?:{_CHART_WORDS[feature]})\b", text, re.I) is not None
+    if feature.startswith("chart_"):
+        words = _CHART_WORDS.get(re.sub(r"(_q)\d$|(_fall)\d+_at$", lambda m: m.group(1) or m.group(2), feature))
+        return bool(words) and re.search(rf"\b(?:{words})\b", text, re.I) is not None
     words = [w for w in re.split(r"[=_/]", re.sub(r"^(changed|delta)_", "", feature)) if len(w) > 2]
     joined = re.sub(r"\s+", "", text.lower())  # OCR can glue a label together: "batchsize" is what a person calls "batch size"
     return any(w in text.lower() or (len(w) >= 6 and w in joined) for w in words)

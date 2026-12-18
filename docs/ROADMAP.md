@@ -22,7 +22,7 @@ So far the project has recovered planted rules over on-screen text: knowledge th
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
 | Observability classes | built, heuristic | checked only against planted ground truth |
-| Chart-shape cues | built; synthetic only | 0.97 against 0.64 held-out when the choice turns on a curve's shape; the one cue tried outside the four features was missed ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)) |
+| Chart-shape cues | built; synthetic only | 0.97 against 0.64 held-out when the choice turns on a curve's shape; the one cue tried outside the four features was missed; of five cues written blind to a wider list, two were recovered (H26) ([results.md](results.md#a-cue-the-person-does-not-state-amendment-12-h21-h25)) |
 | Think-aloud audio | built (plumbing) | words kept beside each decision, never used as a feature; synthetic voice only, no real microphone or person |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
 | Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with twelve amendments |

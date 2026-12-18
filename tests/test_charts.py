@@ -1,5 +1,7 @@
 """Chart features (amendment 12), on development seeds only."""
 
+import json
+
 import numpy as np
 import pytest
 
@@ -51,3 +53,14 @@ def test_chart_features_are_matched_by_whole_words():
     assert not pilot._mentioned("chart_plateau_len", "I check for silent failures")
     assert not pilot._mentioned("chart_slope_tail", "I check every detail")
     assert pilot._mentioned("chart_plateau_len", "I stop when the curve goes flat")
+
+
+def test_the_curve_pilot_flags_a_shape_cue_the_person_did_not_mention(tmp_path):
+    cases = pilot.make_cases("curve", 60, 600)
+    assert "c.series" in pilot.render_html(cases, "curve", 600)
+    log = [{**c, "index": i, "dwell_s": 9.0, "choice": "act" if charts.features(c["series"])["chart_spikes"] else "leave"}
+           for i, c in enumerate(cases)]
+    (tmp_path / "log.json").write_text(json.dumps({"meta": {"act": "Stop"}, "stated_rule": "I stop late epochs.", "cases": log}))
+    decisions, raw = pilot.load_log(tmp_path / "log.json")
+    assert "The fit uses `chart_spikes`: **you did not mention it.**" in pilot.report(decisions, raw)
+    assert pilot._mentioned("chart_fall50_at", "it dropped early") and not pilot._mentioned("chart_slope_q2", "look at the chart")

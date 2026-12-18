@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     pl = sub.add_parser("pilot", help="a pilot with a real person: make the case page, then turn their log into a report")
     pl.add_argument("action", choices=["make", "report", "elicit"], help="make: write the offline page; report: read the downloaded log; elicit: answer the questions about the choices the rule cannot explain")
     pl.add_argument("path", nargs="?", type=Path, help="report: the pilot_log.json the page downloaded")
-    pl.add_argument("--theme", choices=["run", "invoice", "ticket"], default="run")
+    pl.add_argument("--theme", choices=["run", "invoice", "ticket", "curve"], default="run")
     pl.add_argument("--cases", type=int, default=60)
     pl.add_argument("--seed", type=int, default=7)
     pl.add_argument("--llm", action="store_true", help="elicit: a local model writes the questions and reads your answers")

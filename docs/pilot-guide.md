@@ -43,3 +43,7 @@ Report all four, including a no. Held-out accuracy in the report uses the first 
 ## Limits
 
 n = 1; the cases are synthetic; the page logs choices itself, so this does not test screen capture or OCR on a human unless the screen was recorded as well; a person told to "decide" may make up a rule; the rule they state afterwards may differ from what they did, which is exactly what the comparison looks at. A second stage with the person's real task (a recorded session of work they actually do, with `record`, `decisions`, `induce`, `elicit`, `replay`) is the next step if this one works, and it needs on-screen readouts to be text (see the README), and for a long recording of many checks `python -m playbook decisions --dwell 3 --navigation <the words on the 'next item' controls>` (the defaults assume one check per recording; see E7 in results.md).
+
+## The curve theme
+
+`python -m playbook pilot make --theme curve --cases 60` shows a loss curve with each case, the only theme where the cue can be a shape. The report reads shape features from the plotted values and marks the ones the fitted rule uses that your stated rule does not mention (word matching, so check by eye). Think-aloud is not wired into this page: the log has no clock that a recording could be aligned to.

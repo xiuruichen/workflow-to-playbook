@@ -113,7 +113,7 @@ No GPU is needed; on a laptop CPU a playbook takes minutes per request, once (re
 playbook/    the package: recorder, analyzer, decisions, induce, elicit, knowledge, pilot, benchmarks, archives
 app.py       the Streamlit UI
 scripts/     live tests (real window, real mouse), experiment runners
-tests/       about 270 tests; no model or key needed (a few need the local OCR; one needs node)
+tests/       about 290 tests; no model or key needed (a few need the local OCR; one needs node)
 docs/        the documentation above; docs/results/ holds every result file
 examples/    a generated playbook to open in a browser
 ```
