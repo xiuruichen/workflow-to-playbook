@@ -1,6 +1,6 @@
 # Tacit knowledge from screen recordings
 
-> This is the research write-up. To try the tool on your own training runs, start with the [README](../README.md).
+> This is the research write-up. To try the tool on your own training runs, start with the [Claude Code tool page](claude-code-tool.md).
 
 [![tests](https://github.com/xiuruichen/workflow-to-playbook/actions/workflows/tests.yml/badge.svg)](https://github.com/xiuruichen/workflow-to-playbook/actions/workflows/tests.yml)
 

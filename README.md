@@ -36,7 +36,7 @@ The person runs had one participant, the project owner, who knows the project. T
 
 ## What is not new, and what would be
 
-Inferring a judge's policy from their choices is old (Brunswik's lens model, policy capturing, "bootstrapping" expert judges), as are laboratory rules that are learned but poorly verbalised, and interview methods for eliciting expertise. See [related work](docs/related-work.md).
+Inferring a judge's policy from their choices is old (Brunswik's lens model, policy capturing, "bootstrapping" expert judges), so is comparing it with the judge's own account (self-insight studies), as are laboratory rules that are learned but poorly verbalised, and interview methods for eliciting expertise. See [related work](docs/related-work.md).
 
 The open question this project aims at: doing it from **ordinary screen work**, with non-actions as evidence, from the raw picture and not only from features someone listed, and scored against the expert's own account. That is a goal. It is not yet a contribution.
 

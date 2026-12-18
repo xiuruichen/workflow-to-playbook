@@ -107,7 +107,7 @@ def _order_help(p: argparse.ArgumentParser, sub) -> None:
     by_name = {a.dest: a for a in sub._choices_actions}
     research = [(name, by_name[name].help or "") for name in sub.choices if name not in (*BETA_ORDER, "hook") and name in by_name]
     sub._choices_actions = [by_name[n] for n in BETA_ORDER if n in by_name]
-    p.epilog = ("research tools (need the record extra, see the README; each has --help):\n"
+    p.epilog = ("research tools (need the record extra, see the project README; each has --help):\n"
                 + "\n".join(f"  {name:<12} {text.replace(chr(37) * 2, chr(37))}" for name, text in research))
 
 

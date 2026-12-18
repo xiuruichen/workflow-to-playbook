@@ -29,7 +29,7 @@ playbook judge --run sample-05 spikes=3 batch_size=512
 ## Connect Claude Code, then ask it one question
 
 ```
-playbook connect            # installs the plugin with the judge tool (see the README); or, without reading any session: playbook mcp --install
+playbook connect            # installs the plugin with the judge tool (see [the Claude Code tool page](claude-code-tool.md)); or, without reading any session: playbook mcp --install
 playbook agents-md          # optional, in your project folder: adds to CLAUDE.md (or AGENTS.md if only that exists) the instruction to call the judge tool; the rest is left alone
 ```
 

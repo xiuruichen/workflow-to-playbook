@@ -169,7 +169,7 @@ def doctor(say, claude_version_fn=None, run_hook=None) -> int:
         if code != 0 or err.strip() or (out or b"").strip():
             last = (err.decode("utf-8", "replace").strip().splitlines() or [""])[-1][:200]
             line(False, "pre-action hook", f"exit {code}" + (f", wrote an error: {last}" if err.strip() else ", wrote unexpected output" if (out or b"").strip() else ""),
-                 "Run `playbook connect` again; if that does not help, install playbook again as the README says")
+                 "Run `playbook connect` again; if that does not help, install playbook again as docs/claude-code-tool.md in the repository says")
         else:
             line(ms <= SLOW_MS or None, "pre-action hook", f"{ms:.0f} ms", "Slow: antivirus or a slow disk may be scanning Python; Claude Code waits for this before each action")
     except (OSError, subprocess.TimeoutExpired) as exc:

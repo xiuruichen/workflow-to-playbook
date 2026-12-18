@@ -1,6 +1,6 @@
 # Getting started with the recording tools
 
-This page is about the older research tools: screen recording and playbooks from a local vision model. To use playbook with Claude Code you need none of it; follow the [README](../README.md).
+This page is about the older research tools: screen recording and playbooks from a local vision model. To use playbook with Claude Code you need none of it; follow the [Claude Code tool page](claude-code-tool.md).
 
 Python 3.10+ on Windows, macOS or Linux. Everything runs on your machine; nothing is uploaded unless you opt in to a cloud model ([privacy-and-archives.md](privacy-and-archives.md)).
 

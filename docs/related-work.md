@@ -8,6 +8,17 @@ The full BibTeX is in [`references.bib`](references.bib). Each entry's `note` sa
 - **Zuin et al. (2025)** and **Brennig (2025)** use LLM-driven interviews to draw out tacit knowledge and add it to organisational records. The `elicit` and `pilot elicit` interviews do the same at the scale of one person's decisions, and ask only about the cases a fitted rule cannot explain. With `--llm` a local model writes the questions, reads free-text answers into conditions and decides when to stop (`playbook/interview.py`), adapted from the two papers' abstracts: Brennig's targeted queries whose answers are incorporated into the record, and Zuin et al.'s iterative questioning with self-critique. Differences: the gap here is a specific choice a fitted rule cannot explain, the interviewer is a 4B local model, and an answer counts only if it becomes a feature that improves prediction. Their interview mechanics beyond the abstracts are unknown, so this is an adaptation, not a replication.
 - **Ng and Russell (2000), inverse reinforcement learning** frame recovering the rule behind observed behaviour. The decision tree is a deliberately simple, readable stand-in: the person has to be able to dispute it.
 
+## Judgment analysis, self-insight and implicit learning
+
+The central comparison here, a model of a person's choices against the person's own account, has a long history. Citations were checked against bibliographic records, not the full texts.
+
+- **Goldberg (1970)**, "Man versus model of man", Psychological Bulletin 73:422-432: a model fitted to a judge's own judgments can predict better than the judge.
+- **Karelaia and Hogarth (2008)**, Psychological Bulletin 134:404-426: meta-analysis of lens model studies of linear judgment.
+- **Reilly and Doherty (1989)**, Organizational Behavior and Human Decision Processes 44:123-131: assessing judges' self-insight into their own judgment policies.
+- **Nisbett and Wilson (1977)**, Psychological Review 84:231-259: verbal reports on one's own mental processes can be unreliable.
+- **Berry and Broadbent (1984)**, Quarterly Journal of Experimental Psychology 36A:209-231: task performance and verbalizable knowledge can come apart.
+- **Ashby et al. (1998)**, Psychological Review 105:442-481: separate verbal and implicit systems in category learning; information-integration rules are the kind used in run 3.
+
 ## Recordings to written procedures
 
 - **Wornow et al. (2024), WONDERBREAD** is a benchmark of business-process documentation, knowledge-transfer and improvement tasks. They report that models document workflows with good step recall but judge poorly whether a workflow was completed correctly. The scoring in `evaluate.py` (step recall, and flag precision/recall/F1 for judgment) borrows that split between listing and judging.

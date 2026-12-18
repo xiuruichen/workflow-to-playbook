@@ -6,7 +6,7 @@ playbook is a preview. Its own tests say it covers about one in three of the ins
 
 ## Day 1: set up
 
-1. Install it, as the [README](../README.md#install-about-2-minutes) says.
+1. Install it, as the [Claude Code tool page](claude-code-tool.md#install-about-2-minutes) says.
 2. Run `playbook connect`. It lists your projects and asks before it reads anything. Leave out any project you do not want read, there or with `--exclude NAME`.
 3. Restart Claude Code. In Claude Code, type `/playbook:learn`. Claude reads your earlier remarks and proposes rules. This uses your normal Claude Code allowance.
 4. Run `playbook review` in a terminal. Read each proposal. Approve what you would want Claude to follow from now on, edit what is nearly right, reject the rest. Rejecting is useful: it is how the tool learns what is not a rule for you.
