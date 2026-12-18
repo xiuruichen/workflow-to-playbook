@@ -31,7 +31,7 @@ Nothing has been tested with a real expert. Everything so far used a scripted pe
 
 ## Next steps, in order
 
-1. **Cues nobody listed** (the H24 gap): compare a curve with the curves of earlier choices and show the person the closest pair that they decided differently, instead of relying on a fixed feature list. Needs its own pre-registration. Chart-shape features (amendment 12) are done.
+1. **Cues no feature list covers** (H26: 2 of 5 blind cues recovered): show the person the two most similar curves they decided differently and ask what differs, instead of adding more features. It needs a person to answer, so it goes with the pilot below. Chart-shape features (amendments 12, 13) are done.
 2. **Try think-aloud with a real microphone and a person** (with the pilot below). Plumbing is built.
 3. **Run the pilot with one real person** (about 45 minutes; [pilot-guide.md](pilot-guide.md)). Done when the four scoring questions in the guide are answered, including a no. This is the only step that can show the goal is met, and it decides what is worth building next.
 4. **A second stage with a real recorded task** (`record`, then `decisions --dwell 3 --navigation <words>`, `induce`, `elicit`, `replay`). Needs readouts that are text on screen.

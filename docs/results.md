@@ -152,6 +152,20 @@ H22 takes the text values from the generator, not from OCR; only the end-to-end 
 
 After the run: the script counted H23's seeds from the 70% fit, although the addendum says the all-80 report fit; both flags were true on all 10 seeds, so the result is the same. A review then led to changes that do not touch how the features are computed on these screens: `judge` asks a human when a chart value is missing, chart features are matched by whole words in the report, and `--chart` input is checked. Later, label words the OCR glued together were matched too; this only adds matches, so H23 is unchanged.
 
+## Cues written without sight of the features (amendment 13, H26)
+
+A different model (DeepSeek) wrote twelve yes/no shape cues from a plain description of the curves, without seeing the feature list. Five held on 30% to 70% of development curves and all five were tested (seven were too common or too rare). Features: a general vocabulary of fifteen, plus the four of amendment 12. Code at tag `freeze-8`, test seeds 800-804, data in `results/blind_cues/`.
+
+| Cue, as written | Held-out, with shape features | Text only | Recovered (0.85) |
+|---|---|---|---|
+| Falls more in the first half than in the second | 0.87 | 0.62 | yes |
+| Contains a sharp one-sample spike or kink | 0.92 | 0.70 | yes |
+| Stalls for a stretch in the middle | 0.73 | 0.70 | no |
+| Wiggles back and forth instead of one trend | 0.71 | 0.62 | no |
+| More spread out in the second half than the first | 0.78 | 0.58 | no |
+
+**H26 is not met: 2 of 5 (bar: half), as predicted.** A fixed list of features covers some cues nobody listed and misses others; "stalls in the middle" gains almost nothing over text. Five cues from one model on synthetic curves is a small sample. The first test run was stopped by the machine for low memory and restarted with unchanged code.
+
 ## Think-aloud plumbing
 
 A plumbing check, written down before it ran (amendment 12): six sentences from the Windows speech synthesiser, one in each of six 12-second decision windows, transcribed by the `base` model on the CPU and assigned to windows. Result: the key word landed in its own window and no other for 6 of 6 (bar: 5). One word, the first of the sixth sentence ("let"), was given an early time and landed in the window before. `scripts/check_speech.py`, data in `results/chart_cues/speech_check.json`. This says nothing about a person's speech, a real microphone, or whether thinking aloud helps.
