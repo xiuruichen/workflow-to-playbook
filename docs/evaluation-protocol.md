@@ -203,3 +203,28 @@ Amendments 8-11 were written together on 2026-11-08, before any code of the fixe
 **Change under test.** The raw token is kept with each readout and separators are repaired per label at pool level; label variants are merged more generally.
 
 **Bar (H20).** On triage screens drawn with the amount as `7,200` style, 40 visits (seed 11), through real OCR, 40 of 40 amounts are read exactly after the fix; the baseline count is reported. If the model cannot meet H8 the fallback (the fixed template and a typed condition) stays the default and the finding is the finding. Out of scope for the bars, and left open for the team member who is thinking through what to ask and how to judge answers: the final question wording, a rubric for answer quality, and what counts as success with a real expert.
+
+### Amendment 12 (2026-12-18, before any code): a visual cue that the person does not state
+
+Every earlier test planted a rule over values printed as text. A rule of that kind could have been written down, so recovering it shows that the tool finds undocumented knowledge, not unspoken knowledge. This amendment moves one step further: the planted choice depends on the **shape of a chart**, and the person's own statement of the rule leaves the chart out. It is still synthetic, the cue is still planted, and nothing here shows that the tool recovers knowledge a real person *cannot* state.
+
+**Domain (new module, its rules fixed in its docstring before results).** A training dashboard with a loss curve and three text readouts: epoch, batch size, GPU temperature. The text is drawn independently of the curve's shape; no loss value is printed.
+- Planted rule: stop the run if the curve ends in a plateau, unless the batch size was just changed.
+- Stated rule (what the person says): "I stop runs that are past their epoch budget. I leave a run alone right after changing the batch size."
+
+**Feature library (fixed here, computed from keyframe pixels by plain code, in units of the plot's size).** `chart_plateau_len` (trailing points within 3% of plot height), `chart_slope_tail` (slope over the last 15 points), `chart_spikes` (points more than 5% from their 5-point median), `chart_noise` (standard deviation of the residuals from that median). No vision model is used. If plain extraction fails H21, a model may be tried, and that result is labelled exploratory. No ratio is formed with a `chart_*` feature. The same author chose the library and the planted cue.
+
+**Leak gate (development seeds, 80 visits each, 70/30 split, before the freeze).** The text-only fit (`fit_auto`, with ratio and cross-session features) has mean held-out agreement of at most 0.75, and no text, `changed_*` or `delta_*` feature correlates with the plateau by |r| of 0.2 or more over the pooled development visits. The generator is changed until the gate holds; the gate is not loosened.
+
+**Seeds.** Development: 600-619. Test: 500-509, not used before for anything.
+
+**Bars (each reported whether met or not).**
+- **H21, extraction:** on 200 rendered screens (20 per test seed), `chart_plateau_len` read from pixels is within 3 points of the value computed from the plotted series on at least 95%.
+- **H22, recovery:** at 80 visits, chronological 70/30 split, features read from rendered screens and text values taken from the generator: the arm with chart features has mean held-out agreement of at least 0.85 and a worst seed of at least 0.75, beats the text-only arm by at least 0.15 on the mean, and its fitted rule uses `chart_plateau_len` on at least 8 of 10 seeds. 40 visits are reported without a bar. One seed (500) is also run end to end (recorded-session format, real OCR, extractor) and reported.
+- **H23, said against did:** on the seeds where the pilot report's fit (on all 80 visits) uses `chart_plateau_len`, its comparison marks it "you did not mention it" and lists epoch as mentioned but unused, on at least 8 in 10 of them. The comparison matches words only, so this checks the report's plumbing, not understanding.
+- **H24, a cue outside the library:** the same domain with the choice set by how early the curve's main drop happens (stop, unless the batch size was just changed, if half of the total fall happens in the first quarter of the curve). Every curve then keeps falling steadily over its last 15 points, by more than the plateau tolerance, so `chart_plateau_len` cannot encode the drop time. Prediction: not recovered (mean held-out agreement below 0.75).
+- **H25, no false cue:** the same screens with the choice "stop if epoch is over 30, unless the batch size was just changed". A `chart_*` feature appears in the fitted rule on at most 2 of 10 seeds.
+
+**Predictions, written before any code:** H21, H22 and H24's prediction hold. H25 is the most likely to fail, because four noisy extra features give a small tree chances to split on noise.
+
+**Think-aloud audio** is planned as plumbing only (local speech-to-text and microphone capture). It has no bar, because it cannot be tested without a person.

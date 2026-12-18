@@ -8,7 +8,11 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 
 **Constraint:** everything runs on a light-load laptop, so deterministic code comes first and the small local model is used only where nothing else works.
 
-## Where we are (2026-11-08)
+## Change of direction (2026-12-18)
+
+So far the project has recovered planted rules over on-screen text: knowledge that was undocumented, not knowledge that was unspoken. The owner chose to go after cues a person does not put into words, starting with chart shapes and then think-aloud audio. The real-person pilot is postponed for lack of time, not dropped. The success statement above still needs a real person, and every result until then is synthetic.
+
+## Where we are (2026-12-18)
 
 | Workstream | State | Evidence |
 |---|---|---|
@@ -18,29 +22,31 @@ Recover **tacit knowledge** from observed computer work: not only what an expert
 | Elicitation (why) | built, scripted experts only | one round helps a little (+0.03 to +0.12) with a perfect expert; the 4B-driven interview now reads 17 of 20 clear answers and recovers the full (small) gain on fresh seeds; which misfit to ask first is unsolved |
 | Agent export with judgment | built; rules callable as a tool (`judge`) | the 4B model with the tool scores what a mechanical reader of the rules scores; the rules fitted from 28 visits are the ceiling |
 | Observability classes | built, heuristic | checked only against planted ground truth |
+| Chart-shape cues | **planned, no code** | [evaluation-protocol.md](evaluation-protocol.md), amendment 12 (H21-H25) |
+| Think-aloud audio | planned, no code | plumbing only until a person uses it |
 | Real-person pilot | **kit ready, not run** | [pilot-guide.md](pilot-guide.md) |
-| Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with seven amendments |
+| Evaluation | pre-registered, synthetic only | [evaluation-protocol.md](evaluation-protocol.md) with twelve amendments |
 
 Nothing has been tested with a real expert. Everything so far used a scripted person, or an AI that wrote the rule it applied.
 
 ## Next steps, in order
 
-1. **Run the pilot with one real person** (about 45 minutes; [pilot-guide.md](pilot-guide.md)). Done when the four scoring questions in the guide are answered, including a no. This is the only step that can show the goal is met, and it decides what is worth building next.
-2. **A second stage with a real recorded task** (`record`, then `decisions --dwell 3 --navigation <words>`, `induce`, `elicit`, `replay`). Needs readouts that are text on screen.
-3. **A human-labelled set for H7**: which steps a reviewer calls "reason not visible", to check the observability classes against people rather than planted truth.
-4. **Design the interview questions and the scoring of answers with the team member working on them** ([interview-guide.md](interview-guide.md)), now that extraction works (17 of 20 clear answers); the open problem is *which* misfit to ask about, where nothing tried beat time order.
-5. **Triage-type rules at 40 visits** (0.72 held-out, with or without automatic selection): the remaining failure of the induction fixes. Untried: structure from the person's own stated rule, and asking about thresholds.
-6. **Re-score the four scripted scenarios** with the step-recall and flag-F1 metrics (needs a model run).
-7. **A hint about rare factors** that is not dominated by chance ratio conditions (the H18 failure).
-8. Only then: think-aloud audio for the reasons that are off-screen; cross-session memory and task models.
+1. **Chart-shape cues** (amendment 12): the new domain and leak gate, the pixel features, a freeze tag, then H21-H25 on seeds 500-509.
+2. **Think-aloud audio:** local speech-to-text and microphone capture, stored and encrypted like the rest of a session.
+3. **Run the pilot with one real person** (about 45 minutes; [pilot-guide.md](pilot-guide.md)). Done when the four scoring questions in the guide are answered, including a no. This is the only step that can show the goal is met, and it decides what is worth building next.
+4. **A second stage with a real recorded task** (`record`, then `decisions --dwell 3 --navigation <words>`, `induce`, `elicit`, `replay`). Needs readouts that are text on screen.
+5. **A human-labelled set for H7**: which steps a reviewer calls "reason not visible", to check the observability classes against people rather than planted truth.
+6. **Design the interview questions and the scoring of answers with the team member working on them** ([interview-guide.md](interview-guide.md)), now that extraction works (17 of 20 clear answers); the open problem is *which* misfit to ask about, where nothing tried beat time order.
+7. **Triage-type rules at 40 visits** (0.72 held-out, with or without automatic selection): the remaining failure of the induction fixes. Untried: structure from the person's own stated rule, and asking about thresholds.
+8. **Re-score the four scripted scenarios** with the step-recall and flag-F1 metrics (needs a model run).
+9. **A hint about rare factors** that is not dominated by chance ratio conditions (the H18 failure).
+10. Cross-session memory and task models.
 
 ## Not built, on purpose
 
 - **Cross-session memory** (Wang 2025): pooling decisions already supplies the cross-session context the experiments needed.
 - **Task models** (Jiang 2026): no evidence yet that interleaved tasks are the bottleneck.
-- **Think-aloud audio:** the highest-value addition for the off-screen "why", but it needs a speech-to-text dependency and microphone capture; the pilot's typed reasons cover it at small scale.
 - **Training or fine-tuning a vision model:** no labelled data; general models already read arbitrary UIs.
-- **Chart reading:** readouts must be text on screen.
 
 ## What each paper contributes to the code
 
