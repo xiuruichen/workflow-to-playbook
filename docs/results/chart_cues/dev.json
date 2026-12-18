@@ -1,0 +1,23 @@
+{
+ "plateau": {
+  "text_only_mean": 0.615,
+  "max_r_text": 0.04,
+  "r_chart": {
+   "chart_noise": 0.25,
+   "chart_plateau_len": 0.965,
+   "chart_slope_tail": 0.987,
+   "chart_spikes": 0.004
+  }
+ },
+ "early": {
+  "text_only_mean": 0.629,
+  "max_r_text": 0.059,
+  "r_chart": {
+   "chart_noise": 0.03,
+   "chart_plateau_len": 0.04,
+   "chart_slope_tail": 0.044,
+   "chart_spikes": 0.032
+  }
+ },
+ "gate_passed": true
+}

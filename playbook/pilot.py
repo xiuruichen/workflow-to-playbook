@@ -188,7 +188,7 @@ def report(decisions: list[Decision], raw: dict | None = None) -> str:
         out += ["For each: what the rule expected, what you did, and what was on screen. These are the places to explain why.", ""]
         for d, guess in odd:
             c = classify_decision(d, induce.path_features(tree, d), rule_gets_it_right=False)
-            shown = ", ".join([f"{k} = {v:g}" for k, v in d.readouts.items()] + [f"{k} = {v}" for k, v in d.cats.items()])
+            shown = ", ".join([f"{k} = {v:g}" for k, v in d.readouts.items()] + [f"{k} = {v}" for k, v in d.cats.items()] + [f"{k} = {v:g}" for k, v in d.chart.items()])
             where = d.session if len({x.session for x in decisions}) > 1 else f"at {d.t1:.0f}s"  # one long recording: say when
             out.append(f"- {where}: you chose {d.outcome}; the rule expected {guess}. Saw: {shown}. [{c.observability}, tacit {c.tacit_score}/4]")
         common = induce.shared_conditions([d for d, _ in odd], prepared)

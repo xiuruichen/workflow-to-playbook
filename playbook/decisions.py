@@ -5,8 +5,8 @@ action the person took, or "none" when they took no action. "None" is the intere
 for tacit knowledge: leaving things alone leaves no click, only time spent looking.
 
 What was on screen is read as labelled numbers ("Spikes: 2", "Batch size: 512") from local
-OCR of the keyframe at the end of the dwell. Reading a number off a chart image is not
-attempted. This is a stated limitation: the method needs the readouts to be text.
+OCR of the keyframe at the end of the dwell. No number is read off a chart; if the caller says
+where one line chart is, its shape is added as named features (see charts.py).
 
 Pooling decisions from many sessions adds cross-session context: for each readout the
 previous decision's value is known, so "the batch size was just changed" becomes a feature
@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import charts
 from .frames import DWELL_MIN_S, compile_frames
 from .models import Event, Manifest
 from .ocr import SessionOCR
@@ -48,6 +49,7 @@ class Decision:
     features: dict[str, float] = field(default_factory=dict)  # readouts plus cross-session context
     cats: dict[str, str] = field(default_factory=dict)  # words on screen: {"vendor": "new"}; become 0/1 features
     raw: dict[str, str] = field(default_factory=dict)  # each readout as OCR wrote it, to repair misread separators
+    chart: dict[str, float] = field(default_factory=dict)  # named features of a chart on screen (see charts.py)
 
     @property
     def dwell_s(self) -> float:
@@ -116,7 +118,8 @@ def default_labeler(ev: Event, ocr: SessionOCR | None, keyframe: str | None) -> 
 
 
 def build_decisions(session_dir: Path, ocr: SessionOCR | None = None, labeler: Labeler = default_labeler,
-                    dwell_min_s: float = DWELL_MIN_S, navigation: tuple[str, ...] = ()) -> list[Decision]:
+                    dwell_min_s: float = DWELL_MIN_S, navigation: tuple[str, ...] = (),
+                    chart_region: tuple[int, int, int, int] | None = None) -> list[Decision]:
     """Decision points of one session, in time order. Needs OCR for the screen readouts.
 
     `navigation` lists words on controls that only move on to the next item ("Next run"): clicking one after a
@@ -146,7 +149,9 @@ def build_decisions(session_dir: Path, ocr: SessionOCR | None = None, labeler: L
         lines = [b.text for b in ocr.boxes(seen.path)]
         readouts, raw = parse_readouts_raw(lines)
         cats = {k: v for k, v in parse_categories(lines).items() if k not in readouts}
-        out.append(Decision(m.session_id, round(fr.t0, 3), round(fr.t1, 3), fr.window, readouts, outcome, seen.path, cats=cats, raw=raw))
+        chart = charts.read(ocr._image(seen.path), chart_region) if chart_region else {}
+        out.append(Decision(m.session_id, round(fr.t0, 3), round(fr.t1, 3), fr.window, readouts, outcome, seen.path, cats=cats,
+                            raw=raw, chart=chart))
     ocr.save()
     return out
 
@@ -217,7 +222,7 @@ def add_context(decisions: list[Decision]) -> list[Decision]:
     kept = _recurring_categories(decisions)
     prev: dict[str, float] = {}
     for d in decisions:
-        feats = dict(d.readouts)
+        feats = dict(d.readouts) | d.chart  # no changed_, delta_ or ratio features are derived from a chart
         for label, word in d.cats.items():
             if label in kept:  # one 0/1 feature per word, e.g. vendor=new
                 feats.update({f"{label}={w}": float(w == word) for w in kept[label]})

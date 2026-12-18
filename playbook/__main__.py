@@ -139,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     dc.add_argument("session", nargs="?", default="latest", help="session id, path, or 'latest'")
     dc.add_argument("--navigation", default="", help="comma-separated words on controls that only move to the next item (e.g. 'Next run,Next'); clicking one is not an action")
     dc.add_argument("--dwell", type=float, default=None, help="shortest pause (seconds) that counts as a look; default 8")
+    dc.add_argument("--chart", default="", help="x1,y1,x2,y2 of one line chart in keyframe pixels: its shape becomes features (plateau, slope, spikes, noise)")
     ind = sub.add_parser("induce", help="fit a readable rule to the decisions of several sessions and list the ones it can't explain")
     ind.add_argument("sessions", nargs="*", help="session ids or paths (default: every session with decisions)")
     ind.add_argument("--ratios", action="store_true", help="always add ratios of readouts (errors/requests) as features (the default already tries them and keeps them when they clearly help)")
@@ -239,10 +240,16 @@ def main(argv: list[str] | None = None) -> int:
         kw = {"navigation": tuple(w.strip() for w in args.navigation.split(",") if w.strip())}
         if args.dwell is not None:
             kw["dwell_min_s"] = args.dwell
+        if args.chart:
+            region = tuple(int(v) for v in args.chart.split(","))
+            if len(region) != 4 or region[2] <= region[0] or region[3] <= region[1]:
+                print("--chart needs x1,y1,x2,y2 with x2 > x1 and y2 > y1.", file=sys.stderr)
+                return 1
+            kw["chart_region"] = region
         found = build_decisions(session, **kw)
         save_decisions(found, session / "decisions.jsonl")
         for d in found:
-            print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}  then: {d.outcome}")
+            print(f"{d.t0:7.1f}s  paused {d.dwell_s:5.1f}s  saw {d.readouts or 'no labelled numbers'}{f'  chart {d.chart}' if d.chart else ''}  then: {d.outcome}")
         print(f"{len(found)} decision(s) written to {session / 'decisions.jsonl'}")
         return 0
     if args.cmd == "judge":

@@ -228,3 +228,9 @@ Every earlier test planted a rule over values printed as text. A rule of that ki
 **Predictions, written before any code:** H21, H22 and H24's prediction hold. H25 is the most likely to fail, because four noisy extra features give a small tree chances to split on noise.
 
 **Think-aloud audio** is planned as plumbing only (local speech-to-text and microphone capture). It has no bar, because it cannot be tested without a person.
+
+**Addendum to amendment 12, written on 2026-12-18 after the code and the development runs and before the freeze and any test seed.**
+- Exact definitions, as coded in `playbook/charts.py` (100 samples of the line): the plateau is the longest trailing window of the 5-point median with a range of at most 0.03; the slope is fitted on the last 15 samples of that median; `chart_spikes` counts runs of far samples, not single samples; `chart_noise` leaves the far samples out.
+- "The fitted rule uses a plateau feature" (H22) and "no false cue" (H25) refer to the rule fitted on the earliest 70%, the fit that is scored. H23 refers to the pilot report, which fits all 80 visits.
+- Leak gate on development seeds 600-619: passed. Text-only held-out agreement 0.615 (plateau) and 0.629 (early); largest text |r| with the cue 0.04 and 0.059; largest chart |r| with the early drop 0.044. The generator was not changed after the gate ran.
+- The end-to-end run compares readout names ignoring underscores, because this machine's OCR drops some spaces in labels.

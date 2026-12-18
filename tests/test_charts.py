@@ -1,0 +1,40 @@
+"""Chart features (amendment 12), on development seeds only."""
+
+import numpy as np
+import pytest
+
+from playbook import charts, curve
+from playbook.decisions import Decision, add_context, add_ratios, load_decisions, save_decisions
+
+
+def test_features_of_known_series():
+    flat_end = np.concatenate([np.linspace(0.9, 0.3, 60), np.full(40, 0.3)])
+    falling = np.linspace(0.9, 0.1, 100)
+    assert charts.features(flat_end)["chart_plateau_len"] >= 40
+    assert charts.features(falling)["chart_plateau_len"] < 10
+    spiky = falling.copy()
+    spiky[[20, 50]] += 0.1
+    assert charts.features(spiky)["chart_spikes"] == 2
+
+
+@pytest.mark.parametrize("seed", [600, 601])
+def test_pixels_agree_with_the_plotted_series(seed):
+    for v in curve.make_visits(6, seed):
+        got, want = charts.read(curve.screen(v), curve.REGION), charts.features(v.series)
+        assert abs(got["chart_plateau_len"] - want["chart_plateau_len"]) <= 3
+        assert abs(got["chart_slope_tail"] - want["chart_slope_tail"]) < 0.001
+
+
+def test_no_line_gives_no_features():
+    assert charts.read(np.full((200, 300, 3), 255, np.uint8), (0, 0, 300, 200)) == {}
+    assert charts.read(np.full((200, 300, 3), 255, np.uint8), (500, 500, 600, 600)) == {}
+
+
+def test_chart_features_get_no_context_or_ratios_and_survive_the_log(tmp_path):
+    rows = [Decision(f"v{i}", i, i + 10, None, {"epoch": 10.0 + i, "temp": 70.0}, "none", chart={"chart_plateau_len": 5.0 + i})
+            for i in range(3)]
+    add_ratios(add_context(rows))
+    assert rows[2].features["chart_plateau_len"] == 7.0
+    assert not [k for k in rows[2].features if "chart_" in k and k != "chart_plateau_len"]
+    save_decisions(rows, tmp_path / "d.jsonl")
+    assert load_decisions(tmp_path / "d.jsonl")[1].chart == {"chart_plateau_len": 6.0}
